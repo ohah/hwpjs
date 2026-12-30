@@ -160,21 +160,21 @@ export function malgunListGlyph(format, sourceAt, shape, paragraph, unit, text) 
   );
 }
 
-// The unembedded fixed-pitch BatangChe in the reference tables
-// printed with HCRDotum. Check the classification before using it.
-function externalBatangChe(format, { metadata }) {
+// Mac Viewer prints external Batang (proportional) with HCRBatang and
+// BatangChe (fixed pitch) with HCRDotum. Keep the two faces distinct.
+function externalBatang(format, { name, metadata }, proportion) {
   if (metadata?.substitute !== null || metadata.defaultName) return false;
   const { font, typeInfo: info, attributes } = metadata;
   if (format === 'hwpx')
     return (
       metadata.format === format &&
-      font?.face === '바탕체' &&
+      font?.face === name &&
       font.type === 'TTF' &&
       ['0', 'false'].includes(font.isEmbedded) &&
       !font.binaryItemIDRef &&
       info?.familyType === 'FCAT_GOTHIC' &&
       info.weight === '6' &&
-      info.proportion === '9'
+      info.proportion === String(proportion)
     );
   return (
     format === 'hwp5' &&
@@ -183,7 +183,7 @@ function externalBatangChe(format, { metadata }) {
     info.length === 10 &&
     info[0] === 2 &&
     info[2] === 6 &&
-    info[3] === 9
+    info[3] === proportion
   );
 }
 
@@ -262,12 +262,23 @@ export function createMeasuredFontWidth(
     const pixels = () =>
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
     const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
+    if (
+      !paragraph.tableCell &&
+      !paragraph.drawingText &&
+      source?.name === '바탕' &&
+      shape.italic === false &&
+      externalBatang(content.format, source, 0)
+    ) {
+      if (/^[가-힣]$/.test(text)) return pixels() * 0.97 || null;
+      if (/^[.,()]$/.test(text)) return pixels() * 0.32 || null;
+      if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
+    }
     if (paragraph.tableCell) {
       if (
         source?.name === '바탕체' &&
         shape.bold === false &&
         shape.italic === false &&
-        externalBatangChe(content.format, source)
+        externalBatang(content.format, source, 9)
       ) {
         const em = text === '･' ? 0.485 : hcrDotumWidth(text);
         if (em !== null) return pixels() * em || null;

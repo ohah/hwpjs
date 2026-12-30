@@ -692,3 +692,48 @@ test('외부 바탕체를 쓴 표 셀의 한글, 반각 가운뎃점, 쉼표는 
     assert.equal(width('hwpx', { ...hwpx, font: { ...font, ...attrs } }, '한'), 16);
   assert.equal(width('hwp5', { ...hwp5, attributes: 97, defaultName: 'BatangChe' }, '한'), 16);
 });
+
+test('문서에 내장되지 않은 바탕 일반체와 굵은 본문의 한글 폭을 구분한다', () => {
+  const name = '바탕';
+  const metadata = {
+    hwpx: {
+      format: 'hwpx',
+      font: { face: name, type: 'TTF', isEmbedded: '0' },
+      typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+    },
+    hwp5: { attributes: 65, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] },
+  };
+  for (const [format, meta] of Object.entries(metadata)) {
+    const width = (text, { bold = false, italic = false, tableCell = false, ...rest } = {}) => {
+      const fontFaces = ['hangul', 'latin'].map((language) => ({ language, id: 0, name }));
+      const measure = createMeasuredFontWidth({
+        format,
+        fontFaces,
+        characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+        fontFaceMetadata: fontFaces.map((f) => ({ ...f, substitute: null, ...meta, ...rest })),
+      });
+      return measure(
+        { id: 1, height: 1200, bold, italic },
+        { text, tableCell },
+        0,
+        'text',
+        text,
+        '16px serif',
+      );
+    };
+    for (const bold of [true, false]) {
+      assert.equal(width('다', { bold }), 16 * 0.97);
+      assert.equal(width('.', { bold }), 16 * 0.32);
+      assert.equal(width('3', { bold }), 16 * 0.55);
+    }
+    for (const opts of [
+      { tableCell: true },
+      { italic: true },
+      { substitute: {} },
+      { typeInfo: null },
+    ])
+      assert.equal(width('다', opts), 16);
+    if (format === 'hwpx')
+      assert.equal(width('다', { font: { ...meta.font, isEmbedded: '1' } }), 16);
+  }
+});

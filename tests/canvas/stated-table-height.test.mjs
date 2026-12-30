@@ -164,23 +164,31 @@ test('앞에 글이나 개체가 있는 본문 인라인 표의 셀 줄을 기�
   assert.deepEqual(laidOut(1, 'cell', true, 0), [true, 200]);
 });
 
-test('실측한 영문과 한글, 목록 기호가 있는 셀을 원래 표 높이에 맞추려고 줄이지 않는다', () => {
-  for (const fixedChar of ['W', '∙', '세']) {
-    const text = fixedChar === 'W' ? '가'.repeat(10) + fixedChar : fixedChar + '가'.repeat(10);
+test('실측한 영문과 단위 표제, 목록 기호가 있는 셀을 원래 표 높이에 맞추려고 줄이지 않는다', () => {
+  for (const [fixedChar, text, protect] of [
+    ['W', '가'.repeat(10) + 'W', true],
+    ['∙', '∙' + '가'.repeat(10), true],
+    ['세', '65세 이상', true],
+    ['무', '근무형태와 근로시간', false],
+  ]) {
     const [table] = withStatedTables(withOpenedTables({}, contentOf(text, 20 / UNIT))).tables;
     const read = (_, use) => {
       const width = Array.from(text, (ch, i) => use(ch, { text }, i, 'text').width).reduce(
         (a, b) => a + b,
       );
-      return { height: width > 100 ? 40 : 20, rows: width > 100 ? [{}, {}] : [{}] };
+      const wraps = width > text.length * 9;
+      return { height: wraps ? 40 : 20, rows: wraps ? [{}, {}] : [{}] };
     };
     for (const fixed of [false, true]) {
       const run = (ch) =>
         ch === fixedChar ? { width: 10, advance: 9, fitGlyph: fixed } : { width: 9.5 };
       const flows = new Map([[7, read(7, run)]]);
       const total = () => flows.get(7).height;
-      assert.equal(settleStatedHeight(table, flows, total(), total, run, read), !fixed);
-      assert.equal(total(), fixed ? 40 : 20);
+      assert.equal(
+        settleStatedHeight(table, flows, total(), total, run, read),
+        !(fixed && protect),
+      );
+      assert.equal(total(), fixed && protect ? 40 : 20);
     }
   }
 });
@@ -231,4 +239,33 @@ test('그림과 나란히 놓인 병합 셀의 새 줄을 표 높이에 맞춰 �
     assert.deepEqual(layout(top, true, false), [true, 200]);
     assert.deepEqual(layout(top, true, true, 0), [true, 200]);
   }
+});
+
+test('실측한 한글 표제는 한 칸 인라인 표에서 줄을 지키고 일반 셀은 조정할 수 있다', () => {
+  const text = '글'.repeat(11);
+  const run = () => ({ width: 10, advance: 9, fitGlyph: true });
+  const read = (_, use) => {
+    const width = Array.from(text, (ch, i) => use(ch, { text }, i, 'text').width).reduce(
+      (a, b) => a + b,
+    );
+    return { height: width > 109 ? 40 : 20, rows: width > 109 ? [{}, {}] : [{}] };
+  };
+  function height(inline, columns, parent = null) {
+    const content = contentOf(text, 20 / UNIT);
+    const source = content.tables[0];
+    source.sourceGeometry.geometry.treat_as_character = inline;
+    source.parentTableNode = parent;
+    source.rows = 1;
+    source.columns = columns;
+    source.cells[0].columnSpan = columns;
+    const [table] = withStatedTables(withOpenedTables({}, content)).tables;
+    const flows = new Map([[7, read(7, run)]]);
+    const total = () => flows.get(7).height;
+    settleStatedHeight(table, flows, total(), total, run, read);
+    return total();
+  }
+  assert.equal(height(false, 1), 20);
+  assert.equal(height(true, 1), 40);
+  assert.equal(height(true, 2), 20);
+  assert.equal(height(true, 1, 8), 20);
 });

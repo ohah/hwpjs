@@ -232,22 +232,27 @@ function mergedLabel(table, flows) {
   return null;
 }
 
-const scaled = (measure, factor, trial) => {
+const scaled = (measure, factor, trial, singleInline) => {
   // A printed number can be just wider than its column. A sign, decimal
   // point or thousands separator does not make it safe to squeeze.
-  let lastText, numeric;
+  let lastText, numeric, unitLabel;
   return (text, paragraph, unit, kind) => {
     const size = measure(text, paragraph, unit, kind);
-    // Keep measured Latin letters, Hangul syllables and list marks at their printed width.
-    if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z∙가-힣]$/.test(text))
+    // Keep measured Latin letters and list marks at their printed width.
+    if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z∙]$/.test(text))
       trial.fixedWidth = true;
     if (factor < 1 && paragraph?.text && kind === 'text') {
       if (lastText !== paragraph.text) {
         lastText = paragraph.text;
+        // A number with a unit and qualifier can wrap in a narrow column.
+        // Ordinary prose in a large cell still follows the stored height.
+        unitLabel = /^[0-9]+[가-힣]+ +[가-힣]+$/.test(lastText);
         numeric =
           /^ *\([0-9]+(?:\.[0-9]+)?\) *$/.test(lastText) ||
           /^[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?$/.test(lastText);
       }
+      if ((singleInline || unitLabel) && size?.fitGlyph === true && /^[가-힣]$/.test(text))
+        trial.fixedWidth = true;
       if (numeric) return size;
     }
     if (kind !== 'text' || !text || text === '\ufffc' || text === '\t') return size;
@@ -288,12 +293,17 @@ export function settleStatedHeight(table, flows, before, total, measure, again) 
   const number = stated.number?.();
   if (number == null) return false;
   const label = missing < 0 ? mergedLabel(table, flows) : null;
-  const key = `${number} ${Math.round(before * 10)} ${label !== null}`,
+  const singleInline =
+    table.parentTableNode == null &&
+    table.rows === 1 &&
+    table.columns === 1 &&
+    table.sourceGeometry?.geometry?.treat_as_character === true;
+  const key = `${number} ${Math.round(before * 10)} ${label !== null} ${singleInline}`,
     settled = () => Math.abs(stated.height - total()) <= SAME;
   const change = (listNode, factor) => {
     if (label !== null && label === listNode) return null;
     const trial = { fixedWidth: false };
-    const flow = again(listNode, scaled(measure, factor, trial));
+    const flow = again(listNode, scaled(measure, factor, trial, singleInline));
     if (trial.fixedWidth) return null;
     return flow && Math.abs(flow.height - flows.get(listNode).height) > SAME ? flow : null;
   };
