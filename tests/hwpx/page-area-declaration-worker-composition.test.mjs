@@ -191,3 +191,60 @@ sys.stdout.buffer.write(output.getvalue())
     }
   },
 );
+
+test(
+  'paired footer PAGE and pageNum keep their source without changing body numbering',
+  { skip: !process.env.HWPJS_TEST_WASM },
+  async () => {
+    const { createHwpxEditor } = await import('../../js/hwpx-editor.mjs');
+    const editor = await createHwpxEditor(readFileSync(process.env.HWPJS_TEST_WASM));
+    try {
+      for (const field of ['PAGE', 'PICTURE']) {
+        const input = execFileSync(
+          'python3',
+          [
+            '-I',
+            '-S',
+            '-c',
+            `
+import io,sys,zipfile,xml.etree.ElementTree as E
+p="{http://www.hancom.co.kr/hwpml/2011/paragraph}"
+source=zipfile.ZipFile(sys.argv[1]); out=io.BytesIO()
+with zipfile.ZipFile(out,'w') as target:
+ for item in source.infolist():
+  data=source.read(item)
+  if item.filename=='Contents/section0.xml':
+   doc=E.fromstring(data)
+   def ctrl(parent,name,attrs):
+    run=E.SubElement(parent,p+'run',{'charPrIDRef':'0'})
+    E.SubElement(E.SubElement(run,p+'ctrl'),p+name,attrs)
+   footer=doc.find('.//'+p+'footer/'+p+'subList/'+p+'p')
+   footer[:]=[]
+   ctrl(footer,'autoNum',{'num':'1','numType':sys.argv[2]})
+   ctrl(footer,'pageNum',{'pos':'BOTTOM_CENTER','formatType':'DIGIT','sideChar':'-'})
+   ctrl(doc.find(p+'p'),'pageNum',{'pos':'TOP_RIGHT','formatType':'DIGIT','sideChar':''})
+   data=E.tostring(doc,encoding='utf-8',xml_declaration=True)
+  target.writestr(item,data)
+sys.stdout.buffer.write(out.getvalue())
+`,
+            'legacy/rust/crates/hwp-core/tests/fixtures/headerfooter.hwpx',
+            field,
+          ],
+          { timeout: 30000 },
+        );
+        editor.open(input);
+        const [section] = editor.pageNumberDisplaySource().sections;
+        assert.deepEqual(
+          [section.position, ...section.laterPositions].map((v) => v.position),
+          field === 'PAGE' ? ['TOP_RIGHT'] : ['TOP_RIGHT', 'BOTTOM_CENTER'],
+        );
+        const saved = editor.save();
+        assert.deepEqual(Buffer.from(saved), Buffer.from(input));
+        editor.open(saved);
+        assert.deepEqual(editor.pageNumberDisplaySource().sections, [section]);
+      }
+    } finally {
+      editor.close();
+    }
+  },
+);

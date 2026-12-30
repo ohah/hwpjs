@@ -67,3 +67,17 @@ test('a page number of a HWPX header follows the page, and other numbers stay as
   assert.equal(automaticNumberText(paragraph('PAGE'), 0), '- 1 -');
   assert.equal(automaticNumberText(paragraph('PICTURE'), 0, 3), '- 1 -');
 });
+
+test('a PAGE field without autoNumFormat uses digits on its actual page only', () => {
+  const source = { values: { num: 1, raw: ['1', 'PAGE'], type_known: true }, format: null };
+  const p = { text: '\ufffc', automaticNumbers: [{ unit: 0, source }] };
+  assert.equal(automaticNumberText(p, 0, 12), '12');
+  assert.equal(automaticNumberText(p, 0), null);
+  assert.equal(automaticNumberText(p, 0, 0), null);
+  assert.equal(source.values.num, 1);
+  source.format = { type_known: false };
+  assert.equal(automaticNumberText(p, 0, 2), null);
+  source.format = null;
+  source.values.raw[1] = 'PICTURE';
+  assert.equal(automaticNumberText(p, 0, 2), null);
+});

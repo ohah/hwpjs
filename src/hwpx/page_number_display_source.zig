@@ -110,6 +110,33 @@ fn bodyOwner(tree: *const Tree, node: usize, needs_ctrl: bool) !usize {
     return body;
 }
 
+// A footer can carry its own inline PAGE followed by the position metadata.
+// This is not a position declaration on the body paragraph that owns the footer.
+fn pairedFooterPosition(a: std.mem.Allocator, tree: *const Tree, node: usize) !bool {
+    const elements = tree.elements;
+    const ctrl = elements[node].parent orelse return false;
+    const run = elements[ctrl].parent orelse return false;
+    const paragraph = elements[run].parent orelse return false;
+    const list = elements[paragraph].parent orelse return false;
+    const footer = elements[list].parent orelse return false;
+    const uri = xml.paragraph_uri;
+    if (!elements[footer].is(uri, "footer") or !elements[list].is(uri, "subList") or
+        elements[list].first_child != paragraph or elements[paragraph].next_sibling != null or
+        elements[run].next_sibling != null or elements[run].first_child != ctrl or
+        elements[ctrl].next_sibling != null or elements[ctrl].first_child != node or
+        elements[node].next_sibling != null or elements[node].first_child != null) return false;
+    const first = elements[paragraph].first_child orelse return false;
+    if (!elements[first].is(uri, "run") or elements[first].next_sibling != run) return false;
+    const anchor = elements[first].first_child orelse return false;
+    if (!elements[anchor].is(uri, "ctrl") or elements[anchor].next_sibling != null) return false;
+    const field = elements[anchor].first_child orelse return false;
+    if (!elements[field].is(uri, "autoNum") or elements[field].next_sibling != null or
+        elements[field].first_child != null) return false;
+    const kind = (try attr(a, tree, field, "numType")) orelse return false;
+    defer a.free(kind);
+    return std.mem.eql(u8, normalize(kind), "PAGE");
+}
+
 const Owners = std.AutoHashMapUnmanaged(usize, usize);
 
 fn currentOwner(section: *const editor.Section, cache: *?Owners, a: std.mem.Allocator, node: usize) !Owner {
@@ -203,6 +230,8 @@ fn sectionPacket(a: std.mem.Allocator, scratch: std.mem.Allocator, source: *cons
                 .format = normalize(fields.get(.format_type) orelse "DIGIT"),
                 .sideChar = side,
             };
+            if (std.mem.eql(u8, position.position, "BOTTOM_CENTER") and std.mem.eql(u8, position.format, "DIGIT") and
+                std.mem.eql(u8, position.sideChar, "-") and try pairedFooterPosition(scratch, tree, node)) continue;
             if (result.position == null) result.position = position else try later.append(a, position);
         } else if (element.is(xml.paragraph_uri, "newNum")) {
             const raw_kind = (try attr(scratch, tree, node, "numType")) orelse continue;

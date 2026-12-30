@@ -35,6 +35,8 @@ export function automaticNumberText(paragraph, unit, pageNumber) {
   const source = automaticNumberSource(paragraph, unit);
   if (showsPage(source) && pageNumber !== undefined) {
     if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 0xffffffff) return null;
+    // Omitted HWPX autoNumFormat on an inline PAGE uses decimal digits.
+    if (source.format === null && source.values?.raw?.[1] === 'PAGE') return String(pageNumber);
     return storedAutomaticNumberText({ ...source, values: { ...source.values, num: pageNumber } });
   }
   return storedAutomaticNumberText(source);
