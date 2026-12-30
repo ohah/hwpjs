@@ -846,12 +846,7 @@ export function layoutTableBodyContent(
   const ordered = columnZones
     ? { sequence, entries }
     : fitFollowingInlineTable(
-        withLinesAboveTables(
-          sequence,
-          entries,
-          flows,
-          content.format === 'hwpx' ? measure : undefined,
-        ),
+        withLinesAboveTables(sequence, entries, flows, measure),
         entries,
         flows,
       );

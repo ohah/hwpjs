@@ -1,3 +1,4 @@
+import { fieldEndAtHeldTable } from './held-page-table.mjs';
 import { layoutContent } from './layout.mjs';
 import { paragraphSpacePixels } from './paragraph-geometry.mjs';
 import { structuralAnchorUnits } from './structural-anchor-units.mjs';
@@ -68,6 +69,8 @@ export function measureBlockTableHost(
   ) {
     for (const control of controls) pageMarks.add(control.unit);
   }
+  const fieldEnd = entries.length === 1 && fieldEndAtHeldTable(paragraph, entries[0].table);
+  if (fieldEnd) pageMarks.add(0);
   anchors.sort((a, b) => a.unit - b.unit);
   const sequence = [];
   let rows = 0,
@@ -126,6 +129,7 @@ export function measureBlockTableHost(
             height: 0,
             textHeight: 0,
             textTop: 0,
+            ...(fieldEnd && { heldFieldEnd: true }),
             // A page control still owns a position for the initial caret.
             ...(!onlyPageMarks && { editable: false, selectable: false, sourceObjectAnchor: true }),
           }))

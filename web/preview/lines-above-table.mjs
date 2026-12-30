@@ -1,3 +1,5 @@
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
+import { tableAnchorHold } from './held-page-table.mjs';
 import { keepsTextBelow, tableTop } from './below-host-floating-table-flow.mjs';
 import { paragraphLineAdvance, paragraphSpacePixels } from './paragraph-geometry.mjs';
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
@@ -67,13 +69,13 @@ function placeAboveCellTable(rows, at, entry, turned, measure) {
   const next = rows[at + 1];
   if (
     !(top > 0) ||
-    table.sourceGeometry.hold_anchor !== false ||
+    !usesDocumentFontMetrics(shape?.spacingFormat) ||
+    tableAnchorHold(table) !== false ||
     table.sourceCaption ||
     table.anchorUnit !== 0 ||
     host?.text !== '\ufffc' ||
     host.paragraph !== table.hostParagraph ||
     host.section !== table.section ||
-    shape?.spacingFormat !== 'hwpx' ||
     turned.has(table.hostParagraph) ||
     !plain(next) ||
     next.startUnit !== 0 ||

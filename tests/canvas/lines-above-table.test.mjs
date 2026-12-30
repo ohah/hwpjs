@@ -200,6 +200,17 @@ test('a CELL table with its own HWPX marker leaves a line before the next paragr
       }),
       lines,
     );
+  const hwp = structuredClone(entry);
+  hwp.host.paragraphShape.spacingFormat = 'hwp5';
+  hwp.table.sourceGeometry.hold_anchor = null;
+  hwp.table.layoutSource = { prevent_page_break: 0 };
+  const hwpResult = arrange(lines, [], hwp);
+  assert.equal(Math.round(hwpResult[0].height * 75), 1600);
+  assert.deepEqual(hwpResult, [{ ...result[0], height: hwpResult[0].height }, ...result.slice(1)]);
+  for (const value of [1, 2, -1, undefined]) {
+    hwp.table.layoutSource.prevent_page_break = value;
+    assert.deepEqual(arrange(lines, [], hwp), lines);
+  }
   source.geometry.vertical_offset = 4199;
   assert.deepEqual(arrange(), lines);
 });

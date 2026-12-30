@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { measureBlockTableHost } from '../../web/preview/block-table-host-flow.mjs';
+import { isZeroAdvanceTextAnchor } from '../../web/preview/row-geometry.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
 import { reserveTableVerticalFlow } from '../../web/preview/table-vertical-flow-reservation.mjs';
 import {
@@ -127,6 +129,65 @@ test('하단에 고정한 표와 조판 기준 문단은 앞 문단 아래에 �
     });
   }
   assert.equal(place(675).state, 'next-page');
+  const hwp = {
+    ...table,
+    tableNode: 5,
+    sourceGeometry: { ...source, hold_anchor: null },
+    layoutSource: { prevent_page_break: 1 },
+  };
+  const p = { ...host, paragraphShape: { ...host.paragraphShape, spacingFormat: 'hwp5' } };
+  assert.equal(place(675, hwp, p).state, 'next-page');
+  assert.equal(place(674.4, hwp, p).state, 'reserved');
+  for (const value of [0, undefined, -1, 2, true])
+    assert.equal(
+      place(675, { ...hwp, layoutSource: { prevent_page_break: value } }, p).state,
+      'reserved',
+    );
+  const end = { ...hwp, anchorUnit: 1 };
+  const field = {
+    ...p,
+    text: '»\ufffc',
+    sourceOffsets: [
+      { at: 0, source: 0 },
+      { at: 1, source: 8 },
+      { at: 2, source: 16 },
+    ],
+  };
+  const before = structuredClone(field);
+  function line(paragraph) {
+    const measured = measureBlockTableHost(
+      paragraph,
+      [{ table: end, tableIndex: 0 }],
+      800,
+      measure,
+      4,
+    );
+    assert.equal(measured.state, 'measured');
+    assert.deepEqual(measured.sequence[1], { tableIndex: 0 });
+    return measured.sequence[0];
+  }
+  const mark = line(field);
+  assert.equal(isZeroAdvanceTextAnchor(mark), true);
+  assert.deepEqual([mark.startUnit, mark.endUnit, mark.text], [0, 1, '»']);
+  assert.equal(place(675, end, field).state, 'next-page');
+  assert.deepEqual(field, before);
+  for (const plain of [
+    {
+      ...field,
+      sourceOffsets: [
+        { at: 0, source: 0 },
+        { at: 1, source: 1 },
+        { at: 2, source: 9 },
+      ],
+    },
+    { ...field, sourceOffsets: undefined },
+    { ...field, text: '글\ufffc' },
+  ]) {
+    assert.ok(line(plain).height > 0);
+    assert.equal(place(675, end, plain).state, 'reserved');
+  }
+  assert.equal(isZeroAdvanceTextAnchor({ ...mark, heldFieldEnd: false }), false);
+  assert.equal(isZeroAdvanceTextAnchor({ ...mark, boundaries: [{ x: 0 }, { x: 10 }] }), false);
   assert.equal(place(674.4).state, 'reserved');
   assert.equal(place(680, table, { ...host, text: '\ufffc글' }).state, 'reserved');
   for (const change of [

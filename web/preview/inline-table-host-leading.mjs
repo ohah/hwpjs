@@ -1,3 +1,4 @@
+import { fieldEndAtHeldTable, heldPageTable } from './held-page-table.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { tableHostProfile } from './table-host-profile.mjs';
 import { textMeasurement } from './text-measurement.mjs';
@@ -8,20 +9,9 @@ import { paragraphLineAdvance, paragraphSpacePixels } from './paragraph-geometry
 // 하단 표를 기준 문단과 같이 옮길 때는 빈 기준 줄의 줄 간격까지 필요하다.
 // 이 높이는 쪽을 고를 때만 쓰며 표 자체의 위치나 크기에는 더하지 않는다.
 export function heldTableAnchorAdvance(table, host, measure) {
-  const source = table?.sourceGeometry;
-  if (
-    source?.hold_anchor !== true ||
-    source.vertical_relative !== 1 ||
-    source.vertical_alignment !== 2 ||
-    source.text_wrap !== 1 ||
-    source.flow_with_text !== true ||
-    source.allow_overlap !== false ||
-    source.geometry?.treat_as_character !== false ||
-    typeof measure !== 'function'
-  )
-    return 0;
+  if (!heldPageTable(table) || typeof measure !== 'function') return 0;
   const profile = tableHostProfile(host, table);
-  if (!profile?.tableOnly) return 0;
+  if (!profile || (!profile.tableOnly && !fieldEndAtHeldTable(host, table))) return 0;
   const shape = host.paragraphShape;
   const { height, spacingBasisHeight } = textMeasurement(measure('', host, profile.unit, 'text'));
   return (

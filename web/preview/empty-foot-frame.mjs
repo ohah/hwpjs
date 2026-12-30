@@ -1,3 +1,4 @@
+import { heldPageTable } from './held-page-table.mjs';
 import { tableBorderPaintIndex, tableBorderPlanForBox } from './table-border-plan.mjs';
 
 // 같은 쪽 아래에 겹치는 표 중 한 셀짜리 빈 틀은 본문을 밀지 않는다.
@@ -11,13 +12,7 @@ function fixedFoot(entry) {
     !table.sourceCaption &&
     table.pagination?.page_break === 'none' &&
     entry.splitMode === 'whole' &&
-    source?.geometry?.treat_as_character === false &&
-    source.hold_anchor === true &&
-    source.flow_with_text === true &&
-    source.allow_overlap === false &&
-    source.text_wrap === 1 &&
-    source.vertical_relative === 1 &&
-    source.vertical_alignment === 2 &&
+    heldPageTable(table) &&
     source.geometry.width_relative === 4 &&
     source.geometry.height_relative === 2 &&
     source.geometry.width > 0 &&
@@ -41,7 +36,13 @@ function sameFoot(a, b) {
 }
 
 export function markEmptyFootFrames(entries, content) {
-  if (content.format !== 'hwpx' || !content.tableBorderSources?.length) return;
+  const binary = content.format === 'hwp5';
+  if (
+    binary
+      ? !content.hwp5BorderFillSources?.length
+      : content.format !== 'hwpx' || !content.tableBorderSources?.length
+  )
+    return;
   let after, paints, paragraphs, zones, breaks;
   // 표 위치를 한 번씩만 비교하고 같은 구역의 강제 쪽 나눔을 넘지 않는다.
   for (let i = entries.length - 1; i >= 0; i--) {
@@ -80,12 +81,16 @@ export function markEmptyFootFrames(entries, content) {
       p.dutmal?.length
     )
       continue;
-    zones ??= new Set(
-      content.tableBorderSources.flatMap((report) =>
-        (report.zones ?? []).map((zone) => report.section + ':' + zone.table_node),
-      ),
-    );
-    if (zones.has(table.section + ':' + table.tableNode)) continue;
+    if (binary) {
+      if (table.layoutSource?.zone_count !== 0 || table.layoutSource?.zones?.length !== 0) continue;
+    } else {
+      zones ??= new Set(
+        content.tableBorderSources.flatMap((report) =>
+          (report.zones ?? []).map((zone) => report.section + ':' + zone.table_node),
+        ),
+      );
+      if (zones.has(table.section + ':' + table.tableNode)) continue;
+    }
     if (!breaks) {
       breaks = new Map();
       let group = 0;

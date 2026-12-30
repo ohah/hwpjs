@@ -53,7 +53,13 @@ export function isZeroAdvanceTextAnchor(row) {
       row.boundaries?.every((point) => point.x === row.boundaries[0].x) === true);
   return (
     row?.kind === 'text' &&
-    (row.text === '' || marks) &&
+    (row.text === '' ||
+      marks ||
+      (row.heldFieldEnd === true &&
+        row.text === '»' &&
+        row.startUnit === 0 &&
+        row.boundaries?.length === 2 &&
+        row.boundaries[0].x === row.boundaries[1].x)) &&
     !row.numberPrefix &&
     row.height === 0 &&
     Number.isSafeInteger(row.startUnit) &&

@@ -149,7 +149,7 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
     source.geometry.treat_as_character !== false ||
     source.text_wrap !== 1 ||
     source.text_flow !== 0 ||
-    // HWP5 does not say whether the anchor is held.
+    // This paragraph path also accepts an unspecified hold_anchor.
     ![false, null].includes(source.hold_anchor) ||
     !Number.isSafeInteger(tableIndex) ||
     tableIndex < 0

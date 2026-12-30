@@ -611,6 +611,42 @@ test('겹쳐 있는 하단 틀은 앞 표에 그릴 것이 없을 때만 글줄 
     return !!first.emptyFootFrame;
   }
   assert.equal(shares(), true);
+  function binary(change) {
+    return shares((content) => {
+      content.format = 'hwp5';
+      delete content.tableBorderSources;
+      content.hwp5BorderFillSources = [{ id: 1 }];
+      for (const table of content.tables) {
+        table.sourceGeometry.hold_anchor = null;
+        table.layoutSource = {
+          prevent_page_break: 1,
+          table_record_node: table.tableNode,
+          border_fill_id: 0,
+          zone_count: 0,
+          zones: [],
+        };
+        const cell = table.cells[0];
+        cell.layoutSource = {
+          table_record_node: table.tableNode,
+          list_node: cell.listNode,
+          border_fill_id: 0,
+        };
+      }
+      change?.(content, content.tables[0]);
+    });
+  }
+  assert.equal(binary(), true);
+  for (const change of [
+    (c, t) => (t.layoutSource.prevent_page_break = 0),
+    (c, t) => (t.layoutSource.zone_count = 1),
+    (c, t) => (t.layoutSource.zones = [[0, 0, 0, 0, 1]]),
+    (c, t) => (t.cells[0].layoutSource.border_fill_id = 2),
+    (c) => (c.hwp5BorderFillSourceError = 'unknown'),
+    (c) => (c.paragraphFlows[2].page_break = true),
+    (c) => (c.paragraphs[0].text = '확인'),
+    (c) => (c.paragraphs[0].text = '\ufffc'),
+  ])
+    assert.equal(binary(change), false);
   for (const change of [
     (c) => {
       c.paragraphs[0].text = '새 글';
