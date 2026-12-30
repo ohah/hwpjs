@@ -162,11 +162,12 @@ export function malgunListGlyph(format, sourceAt, shape, paragraph, unit, text) 
 
 // 바탕과 바탕체, 한컴돋움은 글꼴 이름과 외부 TTF의 분류·비율을 함께 확인한다.
 export function externalGothicTtf(format, { name, metadata }, proportion) {
-  if (metadata?.substitute !== null || metadata.defaultName) return false;
-  const { font, typeInfo: info, attributes } = metadata;
+  if (metadata?.substitute !== null) return false;
+  const { font, typeInfo: info, attributes, defaultName } = metadata;
   if (format === 'hwpx')
     return (
       metadata.format === format &&
+      !defaultName &&
       font?.face === name &&
       font.type === 'TTF' &&
       ['0', 'false'].includes(font.isEmbedded) &&
@@ -177,12 +178,17 @@ export function externalGothicTtf(format, { name, metadata }, proportion) {
     );
   return (
     format === 'hwp5' &&
-    attributes === 0x41 &&
     Array.isArray(info) &&
     info.length === 10 &&
     info[0] === 2 &&
     info[2] === 6 &&
-    info[3] === proportion
+    info[3] === proportion &&
+    ((attributes === 0x41 && !defaultName) ||
+      (attributes === 0x61 &&
+        name === '바탕' &&
+        defaultName === 'Batang' &&
+        proportion === 0 &&
+        info[1] === 3))
   );
 }
 

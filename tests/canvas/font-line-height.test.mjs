@@ -375,6 +375,17 @@ test('바탕 본문의 글자 폭과 자간을 각각 4단위로 반올림한다
       [7, [1456, 828, 480]],
     ])
       run(percent, percent === -11).forEach((actual, i) => near(actual, expected[i]));
+    if (format === 'hwp5') {
+      for (const face of meta) {
+        face.attributes = 0x61;
+        face.defaultName = 'Batang';
+        face.typeInfo[1] = 3;
+      }
+      run(-9).forEach((actual, i) => near(actual, [1236, 704, 408][i]));
+      meta[0].defaultName = 'BatangChe';
+      near(run(0)[0], 1400);
+      meta[0].defaultName = 'Batang';
+    }
     near(run(0, false, true)[0], 1400);
     meta[0].substitute = { name: '대체' };
     near(run(0)[0], 1400);
