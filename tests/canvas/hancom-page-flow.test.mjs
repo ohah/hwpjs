@@ -513,3 +513,71 @@ test('HWPX 넓은 표 앞의 제어가 쓰는 글자 모양은 표 본문의 모
   ])
     assert.throws(() => decodeTablePlacements(b), /InvalidTablePlacements/);
 });
+
+test('오른쪽 마지막 단의 하단 표 위로 이어지는 본문은 표 윗변을 넘지 않는다', () => {
+  const place = (height, patch = {}, before = {}, after = {}) => {
+    const source = {
+      geometry: {
+        treat_as_character: false,
+        vertical_offset: 0,
+        horizontal_offset: 0,
+        width: 18000,
+      },
+      vertical_relative: 1,
+      vertical_alignment: 2,
+      horizontal_relative: 1,
+      horizontal_alignment: 2,
+      text_wrap: 1,
+      flow_with_text: true,
+      allow_overlap: false,
+      ...patch,
+    };
+    const table = { ...gap(1, 20), bandOrdinal: 0, tableIndex: 0, tableVerticalSource: source };
+    const columns = {
+      count: 2,
+      same_size: true,
+      gap: 750,
+      direction: 'left',
+      kind: 'newspaper',
+      ambiguous: false,
+      sizes: [],
+    };
+    const result = paginateBodyRows(
+      [line(0, 10), line(1, 10), table, line(2, height, height)],
+      setting,
+      [flow(0), flow(1, { column_break: true, ...before }), flow(2, after)],
+      { columnDeclaration: columns },
+    );
+    assert.equal(result.state, 'paginated', result.error);
+    return result.rows;
+  };
+  const [, question, band, answer] = place(70);
+  assert.equal(answer.columnOrdinal, 1);
+  assert.equal(answer.pageOrdinal, 0);
+  assert.equal(answer.y, question.y + question.height);
+  assert.equal(band.y + band.verticalReservationGap, answer.y + answer.height);
+  assert.equal(place(71).at(-1).pageOrdinal, 1);
+  assert.equal(place(1, {}, {}, { page_break: true }).at(-1).pageOrdinal, 1);
+  assert.equal(place(1, {}, { column_break: false }).at(-1).columnOrdinal, 1);
+  for (const other of [
+    { horizontal_alignment: 0 },
+    { text_wrap: 0 },
+    {
+      geometry: {
+        treat_as_character: false,
+        vertical_offset: 0,
+        horizontal_offset: 0,
+        width: 22000,
+      },
+    },
+    {
+      geometry: {
+        treat_as_character: false,
+        vertical_offset: 0,
+        horizontal_offset: 1,
+        width: 18000,
+      },
+    },
+  ])
+    assert.equal(place(10, other).at(-1).pageOrdinal, 1);
+});

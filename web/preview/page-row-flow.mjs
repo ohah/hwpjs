@@ -269,6 +269,9 @@ export function paginateBodyRows(
       pageHasContent = true;
     }
   };
+  // The last column can carry a page-aligned table at its foot. Its
+  // cells keep the original reference box while later lines use the space above.
+  let columnFoot;
   const next = () => {
     if (pages.length >= maxPages) return false;
     const placed = pageSequenceReference(setting, pages.length, { x, y, gap });
@@ -495,7 +498,7 @@ export function paginateBodyRows(
       }
       const column = current.columns[columnOrdinal],
         fullBottom = column.y + column.height;
-      const bottom =
+      const availableBottom =
         columnBottom && !logicalAnchor
           ? columnBottom(row, {
               column,
@@ -505,8 +508,14 @@ export function paginateBodyRows(
               placedRows: result,
             })
           : fullBottom;
-      if (!Number.isFinite(bottom) || bottom < column.y || bottom > fullBottom)
+      if (
+        !Number.isFinite(availableBottom) ||
+        availableBottom < column.y ||
+        availableBottom > fullBottom
+      )
         return unavailable('InvalidPageColumnBottom');
+      const aboveFoot = columnFoot?.column === column;
+      const bottom = aboveFoot ? Math.min(availableBottom, columnFoot.y) : availableBottom;
       const fitContext = {
         column,
         paper: current.paper,
@@ -544,7 +553,13 @@ export function paginateBodyRows(
         }
       }
 
-      if (fits && cursor + hiddenSpace + requiredHeight <= bottom) break;
+      // Another positioned table needs its own vertical reservation.
+      if (
+        fits &&
+        !(aboveFoot && row.tableVerticalSource) &&
+        cursor + hiddenSpace + requiredHeight <= bottom
+      )
+        break;
       const hides = (candidate) =>
         flowAnchorY === cursor &&
         canHideOverflowEmptyLine(candidate, flow, setting, {
@@ -642,16 +657,48 @@ export function paginateBodyRows(
         if (attempt === 1) return unavailable('TableVerticalFlowPageOverflow');
         if (!nextColumn()) return unavailable('PageFlowLimit');
       }
+      if (
+        !defers &&
+        current.columns.length > 1 &&
+        columnOrdinal === current.columns.length - 1 &&
+        previous === key &&
+        result.at(-1)?.pageOrdinal === current.ordinal &&
+        result.at(-1).columnOrdinal === columnOrdinal &&
+        row.bandOrdinal === 0 &&
+        !row.cutMargins &&
+        row.tableVerticalSource.vertical_relative === 1 &&
+        row.tableVerticalSource.vertical_alignment === 2 &&
+        row.tableVerticalSource.horizontal_relative === 1 &&
+        row.tableVerticalSource.horizontal_alignment === 2 &&
+        row.tableVerticalSource.geometry.horizontal_offset === 0 &&
+        row.tableVerticalSource.text_wrap === 1 &&
+        row.tableVerticalSource.flow_with_text === true &&
+        row.tableVerticalSource.allow_overlap === false &&
+        !columnBottom
+      ) {
+        const column = current.columns[columnOrdinal];
+        const previousColumn = current.columns[columnOrdinal - 1];
+        const right = current.page.x + current.page.width;
+        const tableLeft = right - hwpUnitPixels(row.tableVerticalSource.geometry.width);
+        if (
+          Math.abs(column.x + column.width - right) < 1e-6 &&
+          tableLeft >= previousColumn.x + previousColumn.width
+        ) {
+          columnFoot = { column, y: reservation.y };
+          zoneBottom = Math.max(zoneBottom, reservation.bottom);
+        }
+      }
       if (!defers)
         row = {
           ...row,
           // 셀은 본래의 하단 위치에 투영하고, 앞서 놓은 기준 글줄만 본문에서 센다.
           height:
-            row.emptyFootFrame &&
-            previous === key &&
-            current.columns.length === 1 &&
-            result.at(-1)?.pageOrdinal === current.ordinal &&
-            result.at(-1)?.kind === 'text'
+            columnFoot?.column === current.columns[columnOrdinal] ||
+            (row.emptyFootFrame &&
+              previous === key &&
+              current.columns.length === 1 &&
+              result.at(-1)?.pageOrdinal === current.ordinal &&
+              result.at(-1)?.kind === 'text')
               ? 0
               : row.height + reservation.gap,
           verticalReservationGap: reservation.gap,
