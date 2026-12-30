@@ -136,7 +136,7 @@ export function batangBodyWidth(format, sourceAt, source, shape, ch) {
   if (
     shape.italic !== false ||
     !source ||
-    (ch !== '/' && (shape.bold !== false || !/^[A-Z:~]$/.test(ch))) ||
+    (ch !== '/' && (shape.bold !== false || !/^[A-Za-z:~%-]$/.test(ch))) ||
     (source.language !== 'latin' && !(ch === '/' && source.language === 'hangul'))
   )
     return null;
@@ -145,8 +145,10 @@ export function batangBodyWidth(format, sourceAt, source, shape, ch) {
   const hangul = source.language === 'hangul' ? source : sourceAt(shape.id, '가', 0);
   if (hangul?.name !== '휴먼명조' || !humanBatang(format, hangul, '가')) return null;
   if (ch === ':') return 0.32;
-  if (ch === '/' || ch === '~') return 0.55;
-  return upper[ch.charCodeAt(0) - 65] / 1000;
+  if (ch === '/' || ch === '~' || ch === '-') return 0.55;
+  if (ch === '%') return 0.83;
+  const code = ch.charCodeAt(0);
+  return (upper[code - 65] ?? lower[code - 97]) / 1000;
 }
 
 // Neutral punctuation may inherit Hangul, even in the middle of a Latin run.

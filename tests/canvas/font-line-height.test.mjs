@@ -356,6 +356,15 @@ test('HFT 표 셀은 영문과 한글 뒤 괄호의 자간을 적용하고 맨 �
       [8, 0.55],
     ])
       near(letters[index].width, 20 * em);
+    const units = measure('km-22.4%o', body);
+    for (const [index, em] of [
+      [0, 0.582],
+      [1, 0.907],
+      [2, 0.55],
+      [7, 0.83],
+      [8, 0.588],
+    ])
+      near(units[index].width, 20 * em);
     near(measure('가/나', { ...body, bold: true })[1].width, 11);
     for (const meta of metadata.slice(0, 2)) {
       meta.substitute = { name: '대체' };
