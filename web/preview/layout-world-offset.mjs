@@ -59,6 +59,13 @@ export function moveLayoutRow(row, offset, ordinal, xOffset = 0) {
       ]),
     );
   if (row.pageClip !== undefined) result.pageClip = moveLayoutBox(row.pageClip, offset, xOffset);
+  if (row.reservedGroupPaper)
+    result.reservedGroupPaper = moveLayoutPlacement(
+      row.reservedGroupPaper,
+      offset,
+      ordinal,
+      xOffset,
+    );
   if (row.inlineGroupPlacements !== undefined) {
     if (!Array.isArray(row.inlineGroupPlacements)) throw new Error('InvalidSectionLayoutOffset');
     result.inlineGroupPlacements = row.inlineGroupPlacements.map((item) =>

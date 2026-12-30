@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
 import { tableDeferral } from '../../web/preview/own-line-below-table.mjs';
 import { resolveComponentWrapReservations } from '../../web/preview/component-wrap-reservations.mjs';
@@ -313,4 +314,98 @@ test('각주가 든 단의 마지막 글자 뒤 간격과 숨긴 빈 줄은 각�
   assert.equal(run(shift).error, 'PageColumnReservationOverflow');
   const invalid = (row, { column }) => (row.hiddenEmptyLine ? NaN : column.y + column.height);
   assert.equal(run(invalid).error, 'InvalidPageColumnBottom');
+});
+
+test('HWPX 그림 묶음을 피하는 본문에도 각주가 예약한 단 아래쪽을 적용한다', () => {
+  const paragraphs = Array.from({ length: 4 }, (_, paragraph) => ({
+    section: 0,
+    paragraph,
+    text: paragraph === 0 ? '\ufffc가' : '나',
+  }));
+  const source = {
+    container_node: 7,
+    group_context: null,
+    has_caption: false,
+    caption: null,
+    geometry: {
+      width: 3000,
+      height: 1500,
+      width_relative: 4,
+      height_relative: 2,
+      treat_as_character: false,
+      horizontal_offset: 0,
+      vertical_offset: 0,
+    },
+    position: { relations: [0, 0, 0, 0], flags: [false, false, true, false] },
+    flow: { text_wrap: 1, text_flow: 0, z_order: 1, outside_margins: [0, 0, 0, 0] },
+    shape_children: [{ node: 9, kind: 'rectangle' }],
+  };
+  const anchor = { section: 0, hostParagraph: 0, anchorUnit: 0 };
+  const content = {
+    format: 'hwpx',
+    pageSettings: [{ ...setting, height: 8400, section_ordinal: 0 }],
+    paragraphs,
+    paragraphFlows: paragraphs.map((p) => ({
+      ...flow(p.paragraph),
+      host: 'body',
+      column_declaration: null,
+    })),
+    pictures: [],
+    containers: [{ ...anchor, containerNode: 7, source }],
+    rectangles: [
+      {
+        ...anchor,
+        drawingNode: 9,
+        source: {
+          stroke: { style: 0 },
+          paint: { shadow_type: 0, shadow: null },
+          group_context: { parent_container: 7, root_anchor: 7, depth: 1 },
+          rendering_corners: [
+            [0, 0],
+            [3000, 0],
+            [3000, 1500],
+            [0, 1500],
+          ],
+        },
+      },
+    ],
+  };
+  const run = (columnBottom) =>
+    layoutPageContent(content, (text) => ({ width: text.length * 10, height: 20 }), 200, {
+      columnBottom,
+    });
+  const note = {
+    kind: 'footnote',
+    section: 0,
+    hostParagraph: 0,
+    anchorUnit: 1,
+    height: 18,
+    width: 500,
+    noteNode: 11,
+    rows: [line(8, 18, 0)],
+  };
+  const reserve = createFootnoteColumnReservation(
+    [note],
+    {
+      state: 'selected',
+      kind: 'footnote',
+      section: 0,
+      aboveLine: 0,
+      belowLine: 0,
+      betweenNotes: 0,
+    },
+    0,
+  );
+  const layout = run(reserve.columnBottom);
+  assert.equal(layout.state, 'paginated', layout.error);
+  assert.deepEqual(
+    layout.rows.map((row) => row.pageOrdinal),
+    [0, 0, 1, 1],
+  );
+  assert.equal(layout.placedContainers[0].pageOrdinal, 0);
+  assert.deepEqual(
+    run().rows.map((row) => row.pageOrdinal),
+    [0, 0, 0, 1],
+  );
+  assert.equal(run(() => 100).error, 'UnsupportedFloatingGroupReservations');
 });

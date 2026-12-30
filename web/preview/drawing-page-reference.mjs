@@ -1,3 +1,4 @@
+import { paperGroupHost } from './paper-group-anchor.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { nestedParagraphReference } from './nested-paragraph-reference.mjs';
 import { rowsOfParagraph } from './paragraph-row-index.mjs';
@@ -6,7 +7,7 @@ import { rowsOfParagraph } from './paragraph-row-index.mjs';
 export function drawingPageReference(drawing, paragraphs, pageRows) {
   const selected = drawingPageAnchor(drawing, paragraphs, pageRows);
   if (selected.state !== 'selected') return selected;
-  const host = selected.host,
+  const host = paperGroupHost(selected.host, drawing),
     relations = drawing.source?.position?.relations;
   let boxes = host.referenceBoxes;
   if (relations?.[0] === 2 || relations?.[1] === 3) {

@@ -1,3 +1,4 @@
+import { initialGroupPapers } from './paper-group-anchor.mjs';
 import { measureWithoutAnchors } from './anchor-unit-lookup.mjs';
 import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
 import { previewRectangleLayers } from './rectangle-layers.mjs';
@@ -337,6 +338,7 @@ export function layoutFloatingPictureGroupBody(
     anchorUnit: root.anchorUnit,
     source: root.source,
   }));
+  let initialPapers;
   const markRows = (rows) =>
     rows.map((row) => {
       const owners = roots.filter(
@@ -347,7 +349,16 @@ export function layoutFloatingPictureGroupBody(
           row.startUnit <= root.anchorUnit &&
           root.anchorUnit < row.endUnit,
       );
-      return owners.length === 1 ? { ...row, reservedGroupRoot: owners[0].containerNode } : row;
+      if (owners.length !== 1) return row;
+      const reservedGroupRoot = owners[0].containerNode;
+      const paper = initialPapers?.get(reservedGroupRoot);
+      return {
+        ...row,
+        reservedGroupRoot,
+        ...(paper && paper.pageOrdinal + 1 === row.pageOrdinal
+          ? { reservedGroupPaper: paper }
+          : {}),
+      };
     });
   const resolve = (layout) => {
     const rows = markRows(layout.rows),
@@ -610,6 +621,7 @@ export function layoutFloatingPictureGroupBody(
       placedContainers.push({ ...placement, outerRectangle: footprint.footprint.rectangle });
       captionRows.push(...caption.rows, ...nested.rows);
     }
+    initialPapers ??= initialGroupPapers(roots, placedContainers, layout.pages);
     if (wrappedPolygons.length) {
       const polygons = resolveDrawingWrapReservations(
         wrappedPolygons,

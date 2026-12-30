@@ -561,7 +561,7 @@ function layoutPageBody(
   )
     return [rowY, minimumRowPage, paginateRows].some((value) => value !== undefined) ||
       (columnBottom !== undefined &&
-        !(content.format === 'hwp5' && isFootnoteColumnReservation(columnBottom)))
+        !(['hwp5', 'hwpx'].includes(content.format) && isFootnoteColumnReservation(columnBottom)))
       ? unavailable('UnsupportedFloatingGroupReservations')
       : layoutFloatingPictureGroupBody(content, measure, maxRows, layoutBody);
   if (content.drawings?.length) {
