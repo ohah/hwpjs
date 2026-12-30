@@ -3,6 +3,7 @@ import test from 'node:test';
 import { CELL_BORDER_STYLES } from '../js/cell-border-command.mjs';
 import { BORDER_LINE_STYLES, HWP5_BORDER_LINES } from '../js/border-fill-values.mjs';
 import { lineDash, lineStrokeParts } from '../web/preview/line-strokes.mjs';
+import { strikeStyle } from '../web/preview/strike-style.mjs';
 
 test('every line that can be chosen for a cell can be drawn, and no other', () => {
   for (const line of BORDER_LINE_STYLES) {
@@ -40,4 +41,37 @@ test('a line without a width or a known name is not drawn', () => {
   for (const width of [0, -1, NaN, undefined]) assert.equal(lineStrokeParts('SOLID', width), null);
   for (const line of ['NONE', 'WAVE', 'constructor', undefined])
     assert.equal(lineStrokeParts(line, 1), null);
+});
+
+test('HWP5 취소선 모양 7은 HWPX의 가는 이중선과 같은 두 줄로 그린다', () => {
+  const row = { raw_style: 7, raw_color: 0x00332211 };
+  const xml = { raw_style: null, shape: 'DOUBLE_SLIM', color: '#112233' };
+  const style = strikeStyle(true, row);
+  assert.deepEqual(style, { kind: 'center', shape: 'DOUBLE_SLIM', color: '#112233' });
+  assert.deepEqual(style, strikeStyle(true, xml));
+  assert.equal(lineStrokeParts(style.shape, 2).length, 2);
+  for (const enabled of [false, null, undefined]) assert.equal(strikeStyle(enabled, row), null);
+  assert.equal(strikeStyle(true, { ...row, raw_color: 0xffffffff }), null);
+  for (const raw_style of [13, 14, 15])
+    assert.equal(strikeStyle(true, { ...row, raw_style }), null);
+});
+
+test('HWP5 취소선은 테두리 번호를 더하지 않고 글자 모양의 선 번호를 쓴다', () => {
+  for (const [raw_style, shape] of [
+    'SOLID',
+    'DASH',
+    'DOT',
+    'DASH_DOT',
+    'DASH_DOT_DOT',
+    'LONG_DASH',
+    'CIRCLE',
+    'DOUBLE_SLIM',
+    'SLIM_THICK',
+    'THICK_SLIM',
+    'SLIM_THICK_SLIM',
+  ].entries()) {
+    const style = strikeStyle(true, { raw_style, raw_color: 0 });
+    assert.equal(style.shape, shape);
+    assert.ok(lineStrokeParts(style.shape, 2), shape);
+  }
 });
