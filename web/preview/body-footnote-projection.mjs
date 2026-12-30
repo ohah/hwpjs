@@ -2,7 +2,7 @@ import { createFootnoteColumnReservation } from './footnote-column-reservation.m
 import { placeFootnoteArea } from './footnote-area-placement.mjs';
 import { affineBox } from './affine-point-geometry.mjs';
 import { rowLeft } from './row-geometry.mjs';
-import { shownRowHeight } from './page-row-extents.mjs';
+import { isHiddenEmptyLine, shownRowHeight } from './page-row-extents.mjs';
 
 /**
  * Where the body of a page ends: `shown` for what it shows, and `bottom` for where the next line
@@ -34,7 +34,7 @@ import { shownRowHeight } from './page-row-extents.mjs';
   const isOver = (item) => over.has(`${item.section}:${item.drawingNode}`);
   try {
     for (const row of body.rows)
-      if (row.pageOrdinal === page.ordinal && !isOver(row)) {
+      if (row.pageOrdinal === page.ordinal && !isOver(row) && !isHiddenEmptyLine(row)) {
         if (row.transform === undefined) include(row, shownRowHeight(row));
         else
           include(

@@ -6,6 +6,8 @@ import { resolveComponentWrapReservations } from '../../web/preview/component-wr
 import { createFootnoteColumnReservation } from '../../web/preview/footnote-column-reservation.mjs';
 import { documentTextPageFitHeight } from '../../web/preview/document-text-page-fit.mjs';
 import { numberMarks } from '../../web/preview/automatic-number-text.mjs';
+import { bodyPageOccupiedBottom } from '../../web/preview/body-footnote-projection.mjs';
+import { noteColumnBottom } from '../../web/preview/note-slots.mjs';
 import { lineRoom } from '../../web/preview/paragraph-geometry.mjs';
 import { fitEquationFrame } from '../../web/preview/equation-frame.mjs';
 
@@ -263,4 +265,52 @@ test('the space below a paragraph ends with its page, and an empty line is hidde
       [3, 1, false],
     ],
   );
+});
+
+test('각주가 든 단의 마지막 글자 뒤 간격과 숨긴 빈 줄은 각주 자리를 차지하지 않는다', () => {
+  const note = {
+    kind: 'footnote',
+    section: 0,
+    hostParagraph: 1,
+    anchorUnit: 0,
+    noteNode: 9,
+    width: 500,
+    height: 10,
+    rows: [line(8, 10, 0)],
+  };
+  const columnBottom = noteColumnBottom([{ note, top: 1, unit: 0 }], () => ({
+    overhead: 5,
+    between: 3,
+  }));
+  const empty = { ...line(2), text: '', endUnit: 0, boundaries: [{ unit: 0, x: 0 }] };
+  const rows = [line(0, 70), line(1, 35), empty, line(3)];
+  const run = (bottom) =>
+    paginateBodyRows(
+      rows,
+      { ...setting, hide_first_empty_line: true },
+      flows.map((item) => ({ ...item, empty_line_eligible: true })),
+      { columnBottom: bottom },
+    );
+  const result = run(columnBottom);
+  assert.equal(result.state, 'paginated', result.error);
+  assert.deepEqual(
+    result.rows.map((r) => [r.pageOrdinal, r.hiddenEmptyLine === true]),
+    [
+      [0, false],
+      [0, false],
+      [0, true],
+      [1, false],
+    ],
+  );
+  const page = result.pages[0];
+  assert.equal(bodyPageOccupiedBottom(result, page).shown - page.page.y, 80);
+  const column = result.pages[1].columns[0];
+  assert.equal(
+    columnBottom(line(4), { column, pageOrdinal: 1, columnOrdinal: 0, placedRows: result.rows }),
+    column.y + column.height,
+  );
+  const shift = (row, { column }) => column.y + column.height - (row.hiddenEmptyLine ? 25 : 0);
+  assert.equal(run(shift).error, 'PageColumnReservationOverflow');
+  const invalid = (row, { column }) => (row.hiddenEmptyLine ? NaN : column.y + column.height);
+  assert.equal(run(invalid).error, 'InvalidPageColumnBottom');
 });

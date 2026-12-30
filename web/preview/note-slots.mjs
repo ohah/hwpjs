@@ -1,4 +1,4 @@
-import { shownRowHeight } from './page-row-extents.mjs';
+import { isHiddenEmptyLine, shownRowHeight } from './page-row-extents.mjs';
 import { splitFootnotes } from './footnote-splitting.mjs';
 
 const ROUNDING = 1e-6;
@@ -79,7 +79,7 @@ export function noteColumnBottom(items, spacesOf) {
     for (; state.next < rows.length; state.next++) {
       const row = rows[state.next],
         column = row.referenceBoxes?.column;
-      if (!column) continue;
+      if (!column || isHiddenEmptyLine(row)) continue;
       const key = slotKey(row.pageOrdinal, column);
       let slot = state.byKey.get(key);
       if (!slot) {

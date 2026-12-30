@@ -392,6 +392,7 @@ export function paginateBodyRows(
     let flowAnchorY,
       unframed = row,
       defers = false,
+      hiddenAtBottom,
       endsPage = false;
     // 하단에 고정된 표 바로 뒤에서 문서가 빈 줄로 끝나면 그 줄은 표보다
     // 앞에 있는 기준 줄을 따라간다. 다음 글이나 다른 개체의 자리는 바꾸지 않는다.
@@ -558,6 +559,7 @@ export function paginateBodyRows(
         flowAnchorY = cursor;
         hiddenSpace = 0;
         row = { ...row, height: 0, hiddenEmptyLine: true };
+        hiddenAtBottom = bottom;
         hiddenEmptyLines++;
         break;
       }
@@ -647,7 +649,12 @@ export function paginateBodyRows(
       });
       if (!Number.isFinite(bottom) || bottom < column.y || bottom > column.y + column.height)
         return unavailable('InvalidPageColumnBottom');
-      if (cursor + requiredRowHeight(row, keepNextHeight) > bottom)
+      // Hiding already checked the previous line's ink. Its trailing space
+      // may put this zero-height line past the same reserved boundary.
+      if (
+        cursor + requiredRowHeight(row, keepNextHeight) > bottom &&
+        (hiddenAtBottom === undefined || bottom < hiddenAtBottom)
+      )
         return unavailable('PageColumnReservationOverflow');
     }
     const anchorKey = `${current.ordinal}:${columnOrdinal}:${key}`;

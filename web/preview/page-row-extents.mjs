@@ -15,6 +15,15 @@ export function pageRowFitHeight(row) {
 // What the row shows, without the space that only keeps the next row away.
 export const shownRowHeight = (row) => pageRowFitHeight(row) ?? row.height;
 
+// Kept for caret placement only, including when its y is below the page.
+export const isHiddenEmptyLine = (row) =>
+  row?.hiddenEmptyLine === true &&
+  row.kind === 'text' &&
+  row.height === 0 &&
+  row.text === '' &&
+  row.startUnit === 0 &&
+  row.endUnit === 0;
+
 /**
  * A table or an object that no page can hold is not a reason to give up the pages. It starts a page
  * and runs past its text area, and the paper hides the rest.
