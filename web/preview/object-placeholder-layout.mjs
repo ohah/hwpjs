@@ -101,9 +101,24 @@ export function createPlaceholderPageLayout() {
   const layoutBody = (content, measure, maxRows, options) => {
     const frames = captionedPictureFrames(content, measure, maxRows);
     if (!frames) {
+      // Once the search budget runs out, replacing objects across the whole
+      // document can drop a working section's picture reservations.
+      const separate = hasIndependentPictureFlow(content);
+      if (separate) {
+        const strict = layoutStrict(content, measure, maxRows, options);
+        if (paginated(strict) || strict.error?.startsWith('Pending')) {
+          choice = { way: 'objects', selected: new Set() };
+          return strict;
+        }
+        const parts = layoutSections(content, measure, maxRows, options);
+        if (paginated(parts) || parts.error?.startsWith('Pending')) {
+          choice = { way: 'objects', selected: layoutSections.selected() };
+          return parts;
+        }
+      }
       const layout = layoutObjects(content, measure, maxRows, options);
       choice = { way: 'objects', selected: layoutObjects.selected() };
-      if (paginated(layout) || !standsInSections(content, layout)) return layout;
+      if (separate || paginated(layout) || !standsInSections(content, layout)) return layout;
       const sections = layoutSections(content, measure, maxRows, options);
       if (!paginated(sections)) return layout;
       choice = { way: 'objects', selected: layoutSections.selected() };
@@ -220,8 +235,19 @@ function createPlaceholderBodyLayout() {
 /** Whether each section can be laid out alone. Notes at the end of the document join them. */
 const standsInSections = (content, layout) =>
   content.pageSettings?.length > 1 &&
-  !layout.error?.startsWith('Pending') &&
+  !layout?.error?.startsWith('Pending') &&
   !content.paragraphFlows?.some((flow) => flow.host === 'endnote');
+
+function hasIndependentPictureFlow(content) {
+  if (content.format !== 'hwpx' || !standsInSections(content)) return false;
+  const picture = content.pictures?.find(
+    (p) => p.geometry?.treatAsCharacter === false && [0, 1].includes(p.flow?.textWrap),
+  );
+  return (
+    picture !== undefined &&
+    unplacedObjectCandidates(content).some((object) => object.section !== picture.section)
+  );
+}
 
 /**
  * In a document of several sections, what one of them cannot place does not touch the others. Each
@@ -229,14 +255,19 @@ const standsInSections = (content, layout) =>
  */
 function createSectionLayout() {
   const layouts = new Map();
-  const layoutSections = (content, measure, maxRows, options) =>
-    layoutPageSections(content, measure, maxRows, (part, partMeasure, rows) => {
+  let selected;
+  const layoutSections = (content, measure, maxRows, options) => {
+    selected = new Set();
+    return layoutPageSections(content, measure, maxRows, (part, partMeasure, rows) => {
       const section = part.pageSettings[0].section_ordinal;
       if (!layouts.has(section)) layouts.set(section, createPlaceholderBodyLayout());
-      return layouts.get(section)(part, partMeasure, rows, options);
+      const layout = layouts.get(section);
+      const result = layout(part, partMeasure, rows, options);
+      for (const id of layout.selected()) selected.add(id);
+      return result;
     });
-  layoutSections.selected = () =>
-    new Set([...layouts.values()].flatMap((layout) => [...layout.selected()]));
+  };
+  layoutSections.selected = () => selected;
   return layoutSections;
 }
 

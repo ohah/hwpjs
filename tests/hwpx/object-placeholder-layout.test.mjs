@@ -779,3 +779,73 @@ test('a cell equation with no preview keeps a crossed frame, a real preview take
     target[key] = old;
   }
 });
+
+test('a slow search in another section keeps the space below a floating picture', (t) => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => (clock += 5000));
+  const picture = (section) => ({
+    section,
+    pictureNode: 40,
+    paragraph: 0,
+    anchorUnit: 0,
+    state: 'located',
+    owner: { paragraph: 0, anchorNode: 40, anchorUnit: 0 },
+    geometry: {
+      width: 15000,
+      height: 7500,
+      widthRelative: 4,
+      heightRelative: 2,
+      treatAsCharacter: false,
+      horizontalOffset: 0,
+      verticalOffset: 0,
+    },
+    transform: { identity: true },
+    position: { flags: [section === 1, true, false, false], relations: [2, 2, 0, 0] },
+    flow: { textWrap: 1, textFlow: 0, zOrder: 0, outsideMargins: [0, 0, 0, 0] },
+    crop: { clip: [0, 15000, 0, 7500] },
+  });
+  const first = document(['\ufffc', '그림 아래'], { pictures: [picture(0)] });
+  const both = { ...first, pictures: [picture(0), picture(1)] };
+  for (const key of ['paragraphs', 'paragraphFlows', 'pageSettings']) {
+    both[key] = first[key].concat(
+      first[key].map((row) => ({
+        ...row,
+        [key === 'pageSettings' ? 'section_ordinal' : 'section']: 1,
+      })),
+    );
+  }
+  const reference = layoutPageContent(first, measure, 200, options);
+  assert.equal(reference.state, 'paginated', reference.error);
+  assert.equal(layoutPageContent(both, measure, 200, options).state, 'unavailable');
+  const view = createPlaceholderPageLayout();
+  const result = view(both, measure, 200, options);
+  assert.equal(result.state, 'paginated', result.error);
+  assert.deepEqual([...view.choice().selected], ['1:40']);
+  assert.deepEqual(
+    result.objectPlaceholders.map((item) => [item.section, item.node]),
+    [[1, 40]],
+  );
+  assert.equal(textRow(result, 1).y, textRow(reference, 1).y);
+  const placed = result.flowPictures.find((row) => row.section === 0 && row.pictureNode === 40);
+  assert.ok(textRow(result, 1).y >= placed.rectangle.y + placed.rectangle.height - 1e-6);
+
+  const edited = {
+    ...both,
+    paragraphs: both.paragraphs.map((row) =>
+      row.section === 0 && row.paragraph === 1 ? { ...row, text: '고친 글' } : row,
+    ),
+  };
+  const next = view(edited, measure, 200, options);
+  assert.equal(textRow(next, 1).text, '고친 글');
+  assert.equal(textRow(next, 1).y, textRow(reference, 1).y);
+  assert.deepEqual([...view.choice().selected], ['1:40']);
+  const fixed = {
+    ...edited,
+    pictures: edited.pictures.map((p) => ({ ...p, position: picture(0).position })),
+  };
+  assert.deepEqual(
+    view(fixed, measure, 200, options),
+    layoutPageContent(fixed, measure, 200, options),
+  );
+  assert.equal(view.choice().selected.size, 0);
+});
