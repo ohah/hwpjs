@@ -195,3 +195,43 @@ test('an editor change during the first sheet cancels the rest of the print job'
   );
   assert.equal(pages, 1);
 });
+
+test('HWPX 쪽 번호는 두 인쇄 경로에서 같은 꼬리말 위치에 그린다', async (t) => {
+  const yOf = async (applicationMajor, asShown) => {
+    const { document, calls } = host(t);
+    const content = text(1);
+    content.paragraphFlows[0].source_node = 10;
+    content.hwpxPageNumberSource = {
+      version: 1,
+      applicationMajor,
+      initialPage: 1,
+      charShapeId: null,
+      sections: [
+        {
+          section: 0,
+          startPage: 0,
+          parity: 'BOTH',
+          hideFirst: false,
+          controls: [],
+          position: { sourceNode: 10, position: 'BOTTOM_CENTER', format: 'DIGIT', sideChar: '-' },
+        },
+      ],
+    };
+    if (asShown) content.curves = [{}];
+    const target = editor(content);
+    target.readResource = async ({ kind }) =>
+      kind === 'master-pages' ? { pages: { masters: [] } } : { error: 'Unused' };
+    const job = await capturePrintPages(target, document, { scale: 1, encoding: 'jpeg' });
+    assert.equal(Boolean(job.asShown), asShown);
+    const dashes = calls.filter(([, name, value]) => name === 'fillText' && value === '-');
+    // The screen renderer can paint several frames while the sheet settles.
+    const pair = dashes.slice(-2);
+    assert.equal(pair.length, 2);
+    assert.ok(Number.isFinite(pair[0][4]));
+    assert.equal(pair[0][4], pair[1][4]);
+    return pair[0][4];
+  };
+  const bottom = await yOf(11, false);
+  assert.equal(await yOf(12, false), bottom);
+  assert.equal(await yOf(12, true), bottom);
+});

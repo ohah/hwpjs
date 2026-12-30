@@ -8,7 +8,7 @@ const RESOURCE_WAIT_MS = 20000;
 const POLL_MS = 15;
 
 /**
- * Pages exactly as the editor shows them, one sheet at a time. This is for documents with objects
+ * Paint sheets with the editor renderer and printed footer spacing. This is for documents with objects
  * whose printed form no check covers: what is on the screen still belongs on paper. Table grids,
  * marks, the caret and the memo pane are not drawn.
  */
@@ -30,6 +30,7 @@ export async function captureShownPages(
   const frames = [];
   let ratio = 1;
   const { renderer, viewport } = createSheetRenderer(canvas, {
+    printSheet: true,
     devicePixelRatio: () => ratio,
     requestFrame: (frame) => frames.push(frame),
     cancelFrame: () => {},

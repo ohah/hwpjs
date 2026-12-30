@@ -3062,7 +3062,9 @@ export function createRenderer(
         : null;
     if (!draft && cellHeights) cellHeightMeasurement = cellHeights();
     if (pictureDisplay.format === 'hwpx') {
-      layout = attachHwpxPageNumbers(pictureDisplay, layout, measure);
+      layout = attachHwpxPageNumbers(pictureDisplay, layout, measure, {
+        documentOutput: documentOutput || (environment.sheetOnly && environment.printSheet),
+      });
       layout = projectInheritedPageAreas(pictureDisplay, layout, measure);
     }
     if (layout.placedDrawings?.length)

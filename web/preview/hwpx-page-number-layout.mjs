@@ -47,7 +47,7 @@ function pageNumberControlStyle(owner) {
 }
 
 /** Bind source declarations to the completed physical scene, including otherwise empty pages. */
-export function attachHwpxPageNumbers(content, layout, measure) {
+export function attachHwpxPageNumbers(content, layout, measure, { documentOutput = false } = {}) {
   const source = content.hwpxPageNumberSource;
   if (source === null) return { ...layout, pageNumberSourceUnavailable: true };
   if (!source) return layout;
@@ -146,6 +146,10 @@ export function attachHwpxPageNumbers(content, layout, measure) {
       y: page.paper.y + page.paper.height - hwpUnitPixels(margin.bottom + margin.footer),
       height: hwpUnitPixels(margin.footer),
     };
+    // Stored previews include leading below the number. Mac Viewer prints it
+    // against the footer edge when the page supplies a bottom-center area.
+    const printedCenter =
+      documentOutput && active.position === 'BOTTOM_CENTER' && footer.height > 0;
     const result = placePageNumberGlyph(
       { ...page, header, footer },
       position,
@@ -153,7 +157,7 @@ export function attachHwpxPageNumbers(content, layout, measure) {
       styleOwner,
       0,
       measure,
-      { spaced: spacesPageNumbers(source.applicationMajor) },
+      { spaced: !printedCenter && spacesPageNumbers(source.applicationMajor) },
     );
     if (result.state !== 'placed') return fail(result.error);
     glyphs.push({ ...result.glyph, styleOwner });

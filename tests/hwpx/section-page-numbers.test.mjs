@@ -272,3 +272,34 @@ test('HWP 파일 버전만 달라져도 바닥 가운데 쪽 번호의 높이는
     assert.equal(layout.pageNumberGlyphs[0].y, 170);
   }
 });
+
+test('한컴 12 이후 아래 가운데 쪽 번호의 간격은 편집 화면에만 적용한다', () => {
+  const position = { sourceNode: 10, position: 'BOTTOM_CENTER', format: 'DIGIT', sideChar: '-' };
+  const margin = { top: 750, bottom: 750, header: 1500, footer: 1500 };
+  const source = content(0, [section(0, { position })], { margin });
+  const layout = { ...body(0), state: 'paginated' };
+  for (const page of layout.pages) {
+    page.page = { x: 10, width: 100 };
+    page.paper = { y: 0, height: 200 };
+  }
+  const measure = () => ({ width: 5, height: 10 });
+  const ys = (major, documentOutput) => {
+    source.hwpxPageNumberSource.applicationMajor = major;
+    return attachHwpxPageNumbers(source, layout, measure, { documentOutput }).pageNumberGlyphs.map(
+      (glyph) => glyph.y,
+    );
+  };
+  assert.deepEqual(ys(11, false), [180, 180, 180]);
+  assert.deepEqual(ys(11, true), ys(11, false));
+  for (const version of [12, 13]) {
+    assert.deepEqual(ys(version, false), [174, 174, 174]);
+    assert.deepEqual(ys(version, true), [180, 180, 180]);
+  }
+  position.position = 'TOP_CENTER';
+  assert.deepEqual(ys(12, true), [10, 10, 10]);
+  position.position = 'BOTTOM_RIGHT';
+  assert.deepEqual(ys(12, true), ys(12, false));
+  position.position = 'BOTTOM_CENTER';
+  margin.footer = 0;
+  assert.deepEqual(ys(12, true), ys(12, false));
+});
