@@ -55,8 +55,12 @@ export function fitAtomicInlineTable(paragraph, measured, entry, reference, colu
     fit === null ||
     fit <= page.height ||
     !Number.isFinite(row.height) ||
-    row.height > paperCapacity ||
-    anchor.height !== row.height ||
+    // The anchor includes the table's outer margins. Only the line advance
+    // beyond that box may cross the paper edge.
+    !Number.isFinite(anchor.height) ||
+    anchor.height > paperCapacity ||
+    anchor.height > row.height ||
+    fit > anchor.height ||
     measured.rows.some((value) => value !== row && (value.kind !== 'gap' || value.height !== 0))
   )
     return measured;

@@ -9,6 +9,7 @@ import {
 } from '../../web/preview/below-host-floating-table-flow.mjs';
 import { endMarkHeight } from '../../web/preview/paragraph-end-mark.mjs';
 import { measureInlineObjectParagraph } from '../../web/preview/inline-object-paragraph-measurement.mjs';
+import { fitAtomicInlineTable } from '../../web/preview/atomic-inline-table-fit.mjs';
 
 // A page of 100 pixels of text.
 const setting = {
@@ -51,6 +52,57 @@ const pages = (rows, flows) => {
   const top = (row) => row.y - result.pages[row.pageOrdinal].page.y;
   return result.rows.map((row) => [row.paragraph, row.kind, row.pageOrdinal, Math.round(top(row))]);
 };
+
+test('an inline table fits the paper even when the following line spacing extends past it', () => {
+  const paragraph = {
+    section: 0,
+    paragraph: 1,
+    text: '\ufffc',
+    paragraphShape: { ...shape, legacySpacingKind: 0, legacySpacing: 130 },
+  };
+  const table = {
+    tableNode: 77,
+    anchorUnit: 0,
+    parentTableNode: null,
+    hostParagraph: 1,
+    section: 0,
+    sourceGeometry: { geometry: { treat_as_character: true } },
+    pagination: { page_break: 'cell' },
+  };
+  const page = { x: 0, y: 5, width: 500, height: 100 };
+  const paper = { ...page, y: 0, height: 115 };
+  const reference = { state: 'placed', boxes: { paper, page } };
+  const measure = (height) =>
+    measureInlineObjectParagraph(
+      paragraph,
+      [{ objectNode: 77, unit: 0, width: 450, height, pageFitHeight: height - 1 }],
+      page.width,
+      () => ({ width: 10, height: 20 }),
+    );
+  const fit = (measured, source = table, columns = [page]) =>
+    fitAtomicInlineTable(paragraph, measured, { table: source }, reference, columns);
+  const full = measure(110);
+  assert.equal(full.state, 'measured');
+  assert.equal(full.rows[0].height, 110 + 452 / 75);
+  const result = fit(full);
+  assert.equal(result.rows[0].pageFitHeight, 100);
+  assert.equal(result.rows[0].height, full.rows[0].height);
+  assert.equal(result.anchors[0].height, 110);
+  assert.equal(full.rows[0].pageFitHeight, 109);
+  assert.deepEqual(pages([line(0, 10), ...result.rows, line(2, 10)], [flow(0), flow(1), flow(2)]), [
+    [0, 'text', 0, 0],
+    [1, 'text', 1, 0],
+    [2, 'text', 2, 0],
+  ]);
+  const overflow = measure(110.1);
+  assert.equal(fit(overflow), overflow);
+  assert.equal(fit(full, { ...table, sourceCaption: {} }), full);
+  assert.equal(fit(full, table, [page, page]), full);
+  for (const height of [NaN, 108, 117]) {
+    const invalid = { ...full, anchors: [{ ...full.anchors[0], height }] };
+    assert.equal(fit(invalid), invalid);
+  }
+});
 
 test('only the letters of a line beside an object have to fit the page', () => {
   const piece = line(0, 16);
