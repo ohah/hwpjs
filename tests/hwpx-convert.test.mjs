@@ -367,3 +367,96 @@ test('a nested HWP picture keeps the root anchor and the child matrix without hi
   child.source.owner_node = node;
   assert.equal(projectHwp5PictureGeometry(content).error, 'Hwp5PictureGeometryOwnerMismatch');
 });
+
+import { execFileSync } from 'node:child_process';
+import { createExperimentalHwp5Editor } from '../js/hwp5-editor.mjs';
+import { projectHwp5ColumnFlow } from '../web/preview/hwp5-column-flow.mjs';
+import { boundHwp5ColumnSources } from '../web/preview/hwp5-column-window-dependencies.mjs';
+
+test('consecutive identical column controls retain both owners through print layout, edit and reopen', async () => {
+  const data = execFileSync(
+    'python3',
+    [
+      '-I',
+      '-S',
+      '-c',
+      String.raw`
+import sys,io,zipfile
+column = b'<hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="1" sameSz="1" sameGap="0"/></hp:ctrl>'
+buf=io.BytesIO()
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as src, zipfile.ZipFile(buf,"w") as dst:
+    for entry in src.infolist():
+        value=src.read(entry)
+        if entry.filename=="Contents/section0.xml":
+            assert value.count(column)==1
+            value=value.replace(column,column+column)
+        dst.writestr(entry,value)
+sys.stdout.buffer.write(buf.getvalue())
+`,
+    ],
+    { input: fixture('parashape.hwpx') },
+  );
+  const { bytes } = await convertHwpxToHwp5(wasm, data);
+  const { content } = await open('hwp5', bytes);
+  const columns = content.columnDisplaySources;
+  assert.deepEqual(
+    columns.map((d) => [d.current_unit, d.display_unit]),
+    [
+      [8, 1],
+      [16, 2],
+    ],
+  );
+  assert.equal(projectHwp5ColumnFlow(content)[0].single_column, true);
+  assert.ok(layoutRows('hwp5', content).length > 0);
+  const editor = await createExperimentalHwp5Editor(wasm, bytes);
+  const positions = (ed) => ed.columnSources(0).map((d) => d.current_unit);
+  try {
+    const window = boundHwp5ColumnSources(editor, 0, editor.paragraphFlow(0));
+    assert.deepEqual(window.get(0), editor.columnSources(0));
+    editor.enableHistory();
+    editor.splice({ section: 0, paragraph: 0, startUnit: 0, endUnit: 0, text: '가😀' });
+    assert.deepEqual(positions(editor), [11, 19]);
+    const saved = editor.save({ allowStaleLayout: true }).bytes;
+    const second = await createExperimentalHwp5Editor(wasm, saved);
+    try {
+      assert.deepEqual(positions(second), [11, 19]);
+      assert.deepEqual(
+        second.columnSources(0).map((d) => [d.source_node, d.current_unit]),
+        second
+          .structuralAnchors(0)
+          .filter((d) => d.kind === 'column')
+          .map((d) => [d.control_node, d.current_unit]),
+      );
+      assert.equal(second.text(0, 0), editor.text(0, 0));
+    } finally {
+      second.close();
+    }
+    assert.equal(editor.undo(), true);
+    assert.deepEqual(positions(editor), [8, 16]);
+    assert.equal(editor.redo(), true);
+    assert.deepEqual(positions(editor), [11, 19]);
+  } finally {
+    editor.close();
+  }
+  for (const edit of [
+    { spacing: 4 },
+    { extra_bytes: 1 },
+    { count: 2 },
+    { source_node: columns[0].source_node },
+    { current_unit: 17 },
+    { display_unit: 3 },
+    { line_type: 1 },
+  ]) {
+    assert.throws(
+      () =>
+        projectHwp5ColumnFlow({
+          ...content,
+          columnDisplaySources: [columns[0], { ...columns[1], ...edit }],
+        }),
+      /AmbiguousHwp5ColumnFlow/,
+    );
+  }
+  const changed = structuredClone(content);
+  changed.paragraphs[0].structuralAnchors.pop();
+  assert.throws(() => projectHwp5ColumnFlow(changed), /AmbiguousHwp5ColumnFlow/);
+});

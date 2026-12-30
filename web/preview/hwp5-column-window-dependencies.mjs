@@ -1,17 +1,20 @@
+import { repeatedBodyColumn } from './hwp5-column-flow.mjs';
 import { hwp5WindowIdentities } from './hwp5-window-identities.mjs';
 
 export function boundHwp5ColumnSources(editor, section, flows) {
   const declarations = new Map();
   for (const source of editor.columnSources(section)) {
     const owner = flows[source.current_paragraph];
+    const previous = declarations.get(source.current_paragraph);
     if (
       !owner ||
       owner.generated ||
       owner.source_node !== source.paragraph_node ||
-      declarations.has(source.current_paragraph)
+      (previous && !repeatedBodyColumn(previous[0], source, owner))
     )
       throw new Error('WindowDependencyBindingMismatch');
-    declarations.set(source.current_paragraph, source);
+    if (previous) previous.push(source);
+    else declarations.set(source.current_paragraph, [source]);
   }
   return declarations;
 }

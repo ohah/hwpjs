@@ -3589,9 +3589,14 @@ pub const Session = opaque {
         const flows = try self.paragraphFlow(a, section);
         defer a.free(flows);
         try columns.bindCurrent(a, rows, flows);
-        for (rows) |*row| {
-            const p = state.document.sections[section].paragraphs[row.current_paragraph.?];
-            row.current_unit = try @import("column_anchor_position.zig").read(p);
+        var begin: usize = 0;
+        while (begin < rows.len) {
+            const owner = rows[begin].current_paragraph.?;
+            var end = begin + 1;
+            while (end < rows.len and rows[end].current_paragraph == owner) end += 1;
+            const p = state.document.sections[section].paragraphs[owner];
+            try @import("column_anchor_position.zig").bind(p.tokens, rows[begin..end]);
+            begin = end;
         }
         return rows;
     }

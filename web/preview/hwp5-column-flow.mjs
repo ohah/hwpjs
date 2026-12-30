@@ -2,6 +2,39 @@ import { tableCellOwnerLookup } from './table-cell-owner-index.mjs';
 import { hwp5TablePagination } from './hwp5-table-geometry.mjs';
 import { hwp5PageArea } from './hwp5-page-area-content.mjs';
 import { validateHwp5OwnedColumnBreak } from './hwp5-owned-column-break.mjs';
+// Keep both source rows. Only adjacent, identical, plain single-column
+// declarations in the same body paragraph share a layout context.
+export function repeatedBodyColumn(first, next, owner) {
+  const plain = (d) =>
+    d.flags === 0x1004 &&
+    d.count === 1 &&
+    d.kind === 0 &&
+    d.direction === 0 &&
+    d.same_width === true &&
+    d.spacing === 0 &&
+    Array.isArray(d.columns) &&
+    !d.columns.length &&
+    d.line_type === 0 &&
+    d.line_width === 0 &&
+    d.extra_bytes === 0;
+  return (
+    owner?.generated === false &&
+    owner.top_level === true &&
+    first.current_paragraph === next.current_paragraph &&
+    first.paragraph_node === owner.source_node &&
+    next.paragraph_node === owner.source_node &&
+    Number.isSafeInteger(first.source_node) &&
+    first.source_node > owner.source_node &&
+    next.source_node === first.source_node + 1 &&
+    Number.isSafeInteger(first.current_unit) &&
+    first.current_unit >= 0 &&
+    next.current_unit === first.current_unit + 8 &&
+    first.color === next.color &&
+    plain(first) &&
+    plain(next)
+  );
+}
+
 /** Derive common column contexts from current HWP5 provenance and display bounds. */
 export function hwp5ColumnContext(source) {
   if (
@@ -79,7 +112,31 @@ export function projectHwp5ColumnFlow(
   const declarations = new Map();
   for (const source of content.columnDisplaySources ?? []) {
     const key = `${source.section}:${source.current_paragraph}`;
-    if (declarations.has(key)) throw new Error('AmbiguousHwp5ColumnFlow');
+    const first = declarations.get(key);
+    if (first) {
+      const paragraph = paragraphs.get(key);
+      const owner = content.currentParagraphFlows?.find(
+        (flow) => flow.section === source.section && flow.paragraph === source.current_paragraph,
+      );
+      if (
+        repeatedBodyColumn(first, source, owner) &&
+        first.display_end === source.display_unit &&
+        [first, source].every(
+          (d) =>
+            d.display_end === d.display_unit + 1 &&
+            paragraph?.text?.[d.display_unit] === '\ufffc' &&
+            paragraph.structuralAnchors?.some(
+              (a) =>
+                a.kind === 'column' &&
+                a.control_node === d.source_node &&
+                a.unit === d.display_unit &&
+                a.current_unit === d.current_unit,
+            ),
+        )
+      )
+        continue;
+      throw new Error('AmbiguousHwp5ColumnFlow');
+    }
     declarations.set(key, source);
   }
   const cellOwner = tableCellOwnerLookup({ firstListOnly: true });
