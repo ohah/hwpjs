@@ -289,7 +289,9 @@ export function layoutContent(
         const markBeforeWideObject =
           kind === 'text' &&
           p.tableCell &&
-          p.paragraphShape?.spacingFormat === 'hwpx' &&
+          (p.paragraphShape?.spacingFormat === 'hwpx' ||
+            (p.paragraphShape?.spacingFormat === 'hwp5' &&
+              !p.structuralAnchors?.some((anchor) => anchor.unit === 0))) &&
           startUnit === 0 &&
           line === '\ufffc' &&
           segment === '\ufffc' &&

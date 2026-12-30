@@ -145,6 +145,21 @@ test('a leading floating mark keeps its own line before an overwide inline objec
     ],
   );
   assert.equal(result.map((r) => r.text).join(''), cell.text);
+  const binary = { ...cell, paragraphShape: { ...cell.paragraphShape, spacingFormat: 'hwp5' } };
+  assert.deepEqual(
+    lines(240, {}, binary).map(({ startUnit, endUnit, y }) => [startUnit, endUnit, y]),
+    [
+      [0, 1, 0],
+      [1, 2, 32],
+    ],
+  );
+  assert.equal(lines(250, {}, binary).length, 1);
+  assert.equal(lines(240, { noWrap: true }, binary).length, 1);
+  const structural = {
+    ...binary,
+    structuralAnchors: [{ kind: 'column', paragraph: binary.paragraph, unit: 0 }],
+  };
+  assert.equal(lines(240, {}, structural).length, 1);
   assert.equal(lines(250).length, 1);
   assert.equal(lines(240, { noWrap: true }).length, 1);
   assert.equal(lines(240, {}, { ...cell, tableCell: undefined }).length, 1);
