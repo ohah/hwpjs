@@ -281,12 +281,24 @@ export function layoutContent(
               : undefined,
           );
         let measured = measureSegment(lineWidth.nextX(), { naturalX: tabs.naturalX() });
-        const available = lineRoom(geometry().width);
+        const lineRoomWidth = geometry().width;
+        const available = lineRoom(lineRoomWidth);
         const hangs = kind === 'text' && breaker.hangs(segment, lineWidth, measured, available);
+        // The first mark is the anchor of a floating object. Even without
+        // ink it takes a line when the next inline object exceeds the cell.
+        const markBeforeWideObject =
+          kind === 'text' &&
+          p.tableCell &&
+          p.paragraphShape?.spacingFormat === 'hwpx' &&
+          startUnit === 0 &&
+          line === '\ufffc' &&
+          segment === '\ufffc' &&
+          measured.spacingBasisHeight !== undefined &&
+          measured.width > lineRoomWidth + 1e-8;
         const ends =
           unit >= lineEnd ||
           (!noWrap &&
-            holdsWidth(boundaries) &&
+            (holdsWidth(boundaries) || markBeforeWideObject) &&
             !hangs &&
             breaker.overflows(lineWidth, measured, available));
         if (ends) {

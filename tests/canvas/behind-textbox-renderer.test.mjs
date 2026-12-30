@@ -557,3 +557,141 @@ test('the painted ellipse outline selects its group and the unfilled center does
   assert.equal(pick(30, 40), null);
   assert.equal(pick(18, 32), null);
 });
+
+test('a hollow cell rectangle whose negative scale reflects its corners inside the declared bounds', () => {
+  const paragraph = {
+    section: 0,
+    paragraph: 1,
+    text: '\ufffc',
+    tableCell: { tableNode: 4, listNode: 5 },
+  };
+  const rows = [
+    {
+      kind: 'text',
+      ...paragraph,
+      startUnit: 0,
+      endUnit: 1,
+      pageOrdinal: 0,
+      columnOrdinal: 0,
+      x: 25,
+      y: 30,
+      width: 300,
+      height: 90,
+      textTop: 0,
+      textHeight: 90,
+      referenceBoxes: { paragraph: { x: 25, y: 30, width: 300, height: 90 } },
+    },
+  ];
+  const source = {
+    stroke: { color: 0xff0000, width: 100, style: 1 },
+    geometry: {
+      width: 3000,
+      height: 1500,
+      width_relative: 4,
+      height_relative: 2,
+      treat_as_character: false,
+      horizontal_offset: 750,
+      vertical_offset: 1500,
+    },
+    position: { flags: [false, true, false, false], relations: [2, 3, 0, 0] },
+    flow: { text_wrap: 3, text_flow: 0, z_order: 3, outside_margins: [0, 0, 0, 0] },
+    group_context: null,
+    paint: { fill_node: null, shadow_type: 0, shadow: null },
+    rendering: {
+      matrix: [1, 0, 0, 0, -1.5, 1500],
+      matrix_error: null,
+      flip: [false, false],
+      angle: 0,
+      reverse: null,
+    },
+    rectangle: {
+      present: true,
+      points: [
+        [0, 0],
+        [3000, 0],
+        [3000, 1000],
+        [0, 1000],
+      ],
+      point_present: [true, true, true, true],
+      unknown_children: 0,
+    },
+    rendering_corners: [
+      [0, 1500],
+      [3000, 1500],
+      [3000, 0.003],
+      [0, 0.003],
+    ],
+    rectangle_ratio: 0,
+    rectangle_ratio_invalid: false,
+  };
+  const layers = (shape) =>
+    previewRectangleLayers(
+      {
+        format: 'hwpx',
+        paragraphs: [paragraph],
+        rectangles: [
+          {
+            section: 0,
+            drawingNode: 6,
+            hostParagraph: 1,
+            anchorUnit: 0,
+            anchorNode: 6,
+            source: shape,
+          },
+        ],
+      },
+      { rows },
+    );
+  const before = structuredClone(source);
+  const result = layers(source);
+  assert.deepEqual(result.unavailable, []);
+  assert.equal(result.front.length, 1);
+  assert.deepEqual(result.front[0].rectangle, { x: 35, y: 50, width: 40, height: 20 });
+  assert.deepEqual(source, before);
+  const line = { ...rows[0], tableNode: 4, listNode: 5 };
+  const gap = {
+    section: 0,
+    paragraph: 1,
+    kind: 'gap',
+    y: 24,
+    height: 6,
+    tableNode: 4,
+    listNode: 5,
+    pageOrdinal: 0,
+    columnOrdinal: 0,
+  };
+  const y = (changed) =>
+    previewRectangleLayers(
+      {
+        format: 'hwpx',
+        paragraphs: [{ ...paragraph, paragraphShape: { spacingFormat: 'hwpx' } }],
+        rectangles: [
+          { section: 0, drawingNode: 6, hostParagraph: 1, anchorUnit: 0, anchorNode: 6, source },
+        ],
+      },
+      { rows: [{ ...gap, ...changed }, line] },
+    ).front[0].rectangle.y;
+  assert.equal(y({}), 44);
+  for (const change of [
+    { pageOrdinal: 1 },
+    { columnOrdinal: 1 },
+    { tableNode: 3 },
+    { listNode: 6 },
+    { height: 1 },
+  ])
+    assert.equal(y(change), 50);
+  for (const change of [
+    (s) => (s.rendering.matrix[1] = 0.01),
+    (s) => (s.rendering.matrix[4] = -2),
+    (s) => s.rendering_corners[2][0]++,
+    (s) => s.geometry.height++,
+    (s) => (s.paint.fill_node = 5),
+    (s) => (s.rectangle.point_present[3] = false),
+    (s) => (s.rendering.matrix_error = 'unknown'),
+    (s) => (s.text = {}),
+  ]) {
+    const s = structuredClone(source);
+    change(s);
+    assert.equal(layers(s).front.length, 0, String(change));
+  }
+});

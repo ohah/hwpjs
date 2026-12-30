@@ -59,6 +59,34 @@ export function drawingPageReference(drawing, paragraphs, pageRows) {
         referenceError: reference.error,
       };
     let paragraph = reference.rectangle;
+    // A floating mark alone on the first line of a cell uses the start
+    // of the paragraph, including the measured space before its text.
+    const gap = ownRows[0];
+    if (
+      owner?.tableCell &&
+      owner.paragraphShape?.spacingFormat === 'hwpx' &&
+      drawing.anchorUnit === 0 &&
+      host.startUnit === 0 &&
+      host.text === '\ufffc' &&
+      host.paragraphReferenceYOffset === undefined &&
+      relations[0] === 2 &&
+      relations[2] === 0 &&
+      drawing.source?.flow?.text_wrap === 3 &&
+      !drawing.source.columnAnchorLine &&
+      gap?.kind === 'gap' &&
+      gap.height > 0 &&
+      Number.isFinite(gap.y) &&
+      gap.tableNode === owner.tableCell.tableNode &&
+      gap.listNode === owner.tableCell.listNode &&
+      gap.tableNode === host.tableNode &&
+      gap.listNode === host.listNode &&
+      gap.pageOrdinal === host.pageOrdinal &&
+      gap.columnOrdinal === host.columnOrdinal &&
+      Math.abs(gap.y + gap.height - host.y) < 1e-8 &&
+      paragraph.y >= host.y
+    ) {
+      paragraph = { ...paragraph, y: gap.y, height: paragraph.y + paragraph.height - gap.y };
+    }
     if (drawing.source?.columnAnchorLine && relations[2] === 0) {
       const y = host.flowAnchorY ?? host.y;
       const height = paragraph.y + paragraph.height - y;

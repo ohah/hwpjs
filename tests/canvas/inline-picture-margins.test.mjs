@@ -1,3 +1,4 @@
+import { layoutContent } from '../../web/preview/layout.mjs';
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -112,4 +113,39 @@ test('the canvas measures a footer over the same units as inline objects using o
     );
     assert.equal(measure('', anchor, 4, 'text').height, 14);
   }
+});
+
+test('a leading floating mark keeps its own line before an overwide inline object in a cell', () => {
+  const cell = {
+    ...paragraph,
+    tableCell: { tableNode: 2, listNode: 3 },
+    text: '\ufffc\ufffc',
+    paragraphShape: {
+      spacingFormat: 'hwpx',
+      legacySpacingKind: 0,
+      legacySpacing: 160,
+      alignment: 0,
+    },
+  };
+  const lines = (width, options = {}, owner = cell) =>
+    layoutContent(
+      { paragraphs: [owner], limited: false },
+      width,
+      (_, p, unit) =>
+        unit === 0 ? { width: 0, height: 20 } : { width: 250, height: 80, spacingBasisHeight: 20 },
+      10,
+      { documentBody: true, ...options },
+    ).rows;
+  const result = lines(240);
+  assert.deepEqual(
+    result.map(({ startUnit, endUnit, y, height }) => [startUnit, endUnit, y, height]),
+    [
+      [0, 1, 0, 32],
+      [1, 2, 32, 92],
+    ],
+  );
+  assert.equal(result.map((r) => r.text).join(''), cell.text);
+  assert.equal(lines(250).length, 1);
+  assert.equal(lines(240, { noWrap: true }).length, 1);
+  assert.equal(lines(240, {}, { ...cell, tableCell: undefined }).length, 1);
 });

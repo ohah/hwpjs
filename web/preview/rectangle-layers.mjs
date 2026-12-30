@@ -2,8 +2,8 @@ import { placeGroupedRoot } from './grouped-root-placement.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { placeFloatingDrawing, drawingPagePlacementOptions } from './drawing-placement.mjs';
-import { drawingAxisGeometry } from './drawing-axis-geometry.mjs';
-import { drawingRotatedGeometry } from './drawing-rotated-geometry.mjs';
+import { drawingAxisGeometry, sameUnit } from './drawing-axis-geometry.mjs';
+import { drawingRotatedGeometry, knownTurn } from './drawing-rotated-geometry.mjs';
 import { drawingFillPlan } from './drawing-fill-plan.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
 import { drawingPathPoints } from './drawing-path-points.mjs';
@@ -14,6 +14,75 @@ import { drawingShadowSupported } from './drawing-shadow-policy.mjs';
 import { inlineShapeBox, placeInlineShape } from './inline-shape-box.mjs';
 import { drawingPlace, eachPageInstance } from './repeated-shapes.mjs';
 import { underTextTableOrder } from './cell-object-layer.mjs';
+
+// A negative scale in renderingInfo can mirror a plain outline even when
+// flip is off. Only accept the exact four corners of its declared box. A
+// text box or fill needs its own transform policy.
+function reflectedOutline(source) {
+  const { rendering, rectangle, geometry } = source;
+  const m = rendering?.matrix,
+    corners = source.rendering_corners;
+  if (
+    source.text != null ||
+    source.caption != null ||
+    source.paint?.fill_node !== null ||
+    source.paint.shadow_type !== 0 ||
+    source.stroke?.style !== 1 ||
+    source.rectangle_ratio_invalid ||
+    source.rectangle_ratio !== 0 ||
+    source.rendering_polygon !== undefined ||
+    !geometry ||
+    geometry.treat_as_character !== false ||
+    source.flow?.text_wrap !== 3 ||
+    !knownTurn(rendering) ||
+    rendering.angle !== 0 ||
+    rendering.flip.includes(true) ||
+    rendering.matrix_error !== null ||
+    !Array.isArray(m) ||
+    m.length !== 6 ||
+    !m.every(Number.isFinite) ||
+    m[1] !== 0 ||
+    m[3] !== 0 ||
+    !m[0] ||
+    !m[4] ||
+    !(m[0] < 0 || m[4] < 0) ||
+    rectangle?.present !== true ||
+    rectangle.unknown_children !== 0 ||
+    rectangle.points?.length !== 4 ||
+    rectangle.point_present?.length !== 4 ||
+    !Array.isArray(corners) ||
+    corners.length !== 4
+  )
+    return false;
+  const size = [geometry.width, geometry.height];
+  if (!size.every((n) => Number.isSafeInteger(n) && n > 0)) return false;
+  for (let i = 0; i < 4; i++) {
+    const pt = rectangle.points[i],
+      transformed = corners[i];
+    if (
+      rectangle.point_present[i] !== true ||
+      !Array.isArray(pt) ||
+      pt.length !== 2 ||
+      !Array.isArray(transformed) ||
+      transformed.length !== 2
+    )
+      return false;
+    for (let axis = 0; axis < 2; axis++) {
+      const scale = m[axis * 4];
+      const far = axis === 0 ? i === 1 || i === 2 : i >= 2;
+      const reversed = scale < 0;
+      const edge = far !== reversed ? size[axis] : 0;
+      if (
+        !Number.isFinite(pt[axis]) ||
+        !Number.isFinite(transformed[axis]) ||
+        !sameUnit(transformed[axis], edge) ||
+        !sameUnit(transformed[axis], pt[axis] * scale + m[axis * 3 + 2])
+      )
+        return false;
+    }
+  }
+  return true;
+}
 
 export function previewRectangleLayers(content, layout) {
   const result = { behind: [], front: [], unavailable: [] };
@@ -71,7 +140,8 @@ export function previewRectangleLayers(content, layout) {
         source.hwpxPolygon !== true &&
         source.hwp5Polygon !== true &&
         !drawingAxisGeometry(source) &&
-        !drawingRotatedGeometry(source)) ||
+        !drawingRotatedGeometry(source) &&
+        !(content.format === 'hwpx' && reflectedOutline(source))) ||
       !drawingShadowSupported(source.paint) ||
       layer === null
     ) {
