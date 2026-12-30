@@ -633,3 +633,48 @@ test('오른쪽 마지막 단의 하단 표 위로 이어지는 본문은 표 �
   ])
     assert.equal(place(10, other).at(-1).pageOrdinal, 1);
 });
+
+test('a floating table after the opening HWP section and column marks leaves its title above', () => {
+  const source = {
+    section: 0,
+    paragraph: 0,
+    text: '\ufffc\ufffc\ufffc가',
+    paragraphShape: { spacingFormat: 'hwp5' },
+    structuralAnchors: [
+      { kind: 'column', paragraph: 0, control_node: 4, unit: 0 },
+      { kind: 'section', paragraph: 0, control_node: 5, unit: 1 },
+    ],
+  };
+  const title = { ...line(0, 24, 15), startUnit: 3, endUnit: 4, y: 0 };
+  const mark = { tableIndex: 0 };
+  const flow = { state: 'measured', sequence: [mark, title], rowCount: 1 };
+  const order = (paragraph, offset = 1500, anchorUnit = 2) =>
+    belowHostFloatingTableFlow(
+      paragraph,
+      [{ table: { ...table(offset), anchorUnit }, tableIndex: 0 }],
+      flow,
+    );
+  const before = structuredClone(source);
+  for (const anchors of [
+    source.structuralAnchors,
+    source.structuralAnchors.map((a, i) => ({ ...a, unit: 1 - i })),
+  ]) {
+    const placed = order({ ...source, structuralAnchors: anchors });
+    assert.deepEqual(placed.sequence, [{ ...title, height: 20 }, mark]);
+  }
+  assert.deepEqual(source, before);
+  assert.equal(order(source, 750), flow);
+  assert.equal(order(source, 1500, 1), flow);
+  const [column, section] = source.structuralAnchors;
+  for (const anchors of [
+    [],
+    [section],
+    [column, column],
+    [column, { ...section, kind: 'bookmark' }],
+    [column, { ...section, paragraph: 1 }],
+  ]) {
+    assert.equal(order({ ...source, structuralAnchors: anchors }), flow);
+  }
+  assert.equal(order({ ...source, text: '\ufffc\ufffc\ufffc가\ufffc' }), flow);
+  assert.equal(order({ ...source, paragraphShape: shape }), flow);
+});

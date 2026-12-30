@@ -1,3 +1,4 @@
+import { structuralAnchorUnits } from './structural-anchor-units.mjs';
 import { numberMarks } from './automatic-number-text.mjs';
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
@@ -58,11 +59,35 @@ export function pageFootTableFlow(entries, flow) {
 }
 
 // The number of a note is a letter of the line. Any other object may stand in the way.
-function marksAfter(paragraph) {
-  const { numberMarks: numbers = [] } = numberMarks(paragraph, 1, paragraph.text.length);
-  for (let unit = 1; unit < paragraph.text.length; unit++)
+function marksAfter(paragraph, start) {
+  const { numberMarks: numbers = [] } = numberMarks(paragraph, start, paragraph.text.length);
+  for (let unit = start; unit < paragraph.text.length; unit++)
     if (paragraph.text[unit] === '\ufffc' && !numbers.includes(unit)) return true;
   return false;
+}
+
+// Opening section and column controls have display units but no line of
+// their own. Keep those units in the selection and in the measured rows.
+function leadingTable(paragraph, unit) {
+  if (unit === 0) return true;
+  const anchors = paragraph.structuralAnchors;
+  if (
+    unit !== 2 ||
+    paragraph.paragraph !== 0 ||
+    paragraph.paragraphShape.spacingFormat !== 'hwp5' ||
+    paragraph.text[unit] !== '\ufffc' ||
+    !Array.isArray(anchors) ||
+    anchors.length !== 2 ||
+    !anchors.some((a) => a?.kind === 'section') ||
+    !anchors.some((a) => a?.kind === 'column')
+  )
+    return false;
+  try {
+    const units = structuralAnchorUnits(paragraph);
+    return units.has(0) && units.has(1);
+  } catch {
+    return false;
+  }
 }
 
 // How far below its paragraph a table begins, counted before the space above the paragraph.
@@ -131,8 +156,7 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
     typeof entries[0] !== 'object' ||
     !usesDocumentFontMetrics(paragraph?.paragraphShape?.spacingFormat) ||
     typeof paragraph.text !== 'string' ||
-    !paragraph.text.startsWith('\ufffc') ||
-    marksAfter(paragraph)
+    !paragraph.text.startsWith('\ufffc')
   )
     return flow;
   const { table, tableIndex } = entries[0],
@@ -144,7 +168,8 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
     table?.parentTableNode !== null ||
     table.section !== paragraph.section ||
     table.hostParagraph !== paragraph.paragraph ||
-    table.anchorUnit !== 0 ||
+    !leadingTable(paragraph, table.anchorUnit) ||
+    marksAfter(paragraph, table.anchorUnit + 1) ||
     table.pagination.cell_spacing !== 0 ||
     source.geometry.treat_as_character !== false ||
     source.text_wrap !== 1 ||
@@ -163,7 +188,7 @@ export function belowHostFloatingTableFlow(paragraph, entries, flow, { columns =
   const rows = rest,
     above = before[0]?.height ?? 0;
   if (!rows.length || flow.rowCount !== before.length + rows.length + trailing.length) return flow;
-  let unit = 1,
+  let unit = table.anchorUnit + 1,
     previousY = -Infinity,
     prefix = 0;
   for (const [index, row] of rows.entries()) {
