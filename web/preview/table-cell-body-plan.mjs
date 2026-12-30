@@ -1,3 +1,4 @@
+import { shownRowHeight } from './page-row-extents.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
 import { planPageableCellCuts } from './pageable-cell-cuts.mjs';
@@ -98,6 +99,13 @@ export function planCellTableBodyPages(
         )
       : capacity;
   if (pageCapacities === undefined && isFootnoteColumnReservation(pageOptions.columnBottom)) {
+    // When only the final line's trailing space crosses the page edge,
+    // firstCapacity is already zero. Keep that limit and still calculate
+    // the footnote reservations for the following pages.
+    const trailingSpace =
+      last?.kind === 'text' &&
+      last.y + last.height > body.y + body.height &&
+      last.y + shownRowHeight(last) <= body.y + body.height;
     const reserved = footnoteCellPageCapacities(
       setting,
       hostFlow,
@@ -106,7 +114,7 @@ export function planCellTableBodyPages(
       {
         firstPage: (prefix.pages.at(-1)?.ordinal ?? 0) + Number(Boolean(forceBreak)),
         prefixHeight,
-        occupiedBottom: last && !forceBreak ? last.y + last.height : undefined,
+        occupiedBottom: last && !forceBreak && !trailingSpace ? last.y + last.height : undefined,
         maxPages: pageOptions.maxPages,
         x: pageOptions.x,
         y: pageOptions.y,
@@ -116,7 +124,7 @@ export function planCellTableBodyPages(
     if (reserved.state !== 'planned') return reserved;
     // A later page has the same height, but its sum with the pages before rounds differently.
     pageCapacities = reserved.pageCapacities.map((value) => Math.min(value, capacity));
-    firstCapacity = Math.min(reserved.firstCapacity, capacity);
+    firstCapacity = Math.min(reserved.firstCapacity, firstCapacity);
   }
   const offset = paragraphCellOffset(table);
   const occupied = last && !forceBreak ? last.y + last.height : body.y;

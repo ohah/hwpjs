@@ -152,6 +152,21 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
     seen = new Set(),
     minimumPages = new Map();
   const bandPlans = prepared.map((item) => item.bands);
+  // A split table measures all preceding rows again. Bind each new batch
+  // once, so that its cell notes reserve the same space in the final pass.
+  let boundCount = 0;
+  const bindPendingNotes = () => {
+    if (!options.columnBottom || rows.length === boundCount) return null;
+    const pending = wholeTableNoteReferences(
+      entries,
+      rows.slice(boundCount),
+      options.columnBottom,
+      bandPlans,
+    );
+    if (pending.state !== 'bound') return pending;
+    for (const row of pending.rows) rows[boundCount++] = row;
+    return null;
+  };
   const paginate = bandPlans.some((plan) => plan?.repeatedHeader)
     ? (rows, setting, flows, bounds) =>
         paginateRepeatedTableBands(
@@ -250,6 +265,8 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
       else {
         inspections += rows.length;
         if (inspections > maxInspections) return fail('TablePagePlanLimit');
+        const error = bindPendingNotes();
+        if (error) return error;
         const plan = planCellTableBodyPages(current.cellTable, current.measured, setting, host, {
           repeatNestedHeaders: true,
           ...options,
@@ -302,9 +319,9 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
     if (rows.length > maxRows) return fail('TablePagePlanLimit');
   }
   if (seen.size !== entries.length) return fail('IncompleteMultipleTablePlan');
-  const references = wholeTableNoteReferences(entries, rows, options.columnBottom, bandPlans);
-  if (references.state !== 'bound') return references;
-  const layout = paginate(references.rows, setting, flows, { ...options, minimumRowPage });
+  const error = bindPendingNotes();
+  if (error) return error;
+  const layout = paginate(rows, setting, flows, { ...options, minimumRowPage });
   if (!layout || typeof layout !== 'object') return fail('InvalidCellBodyPagination');
   if (layout.state !== 'paginated') return layout;
   if (!Array.isArray(layout.rows) || !Array.isArray(layout.pages))

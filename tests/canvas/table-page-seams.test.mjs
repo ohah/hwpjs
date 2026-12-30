@@ -3,6 +3,8 @@ import test from 'node:test';
 import { layoutFloatingTableBody } from '../../web/preview/floating-table-body-layout.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { withoutSpaceBelowTables } from '../../web/preview/below-host-floating-table-flow.mjs';
+import { createFootnoteColumnReservation } from '../../web/preview/footnote-column-reservation.mjs';
+import { layoutMandatoryCellBreakTable } from '../../web/preview/mandatory-cell-break-table-layout.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
 import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
 import { planCellTableBodyPages } from '../../web/preview/table-cell-body-plan.mjs';
@@ -582,5 +584,133 @@ test('제목 행의 문단 간격을 고려해 첫 본문 행까지 함께 넘�
       [1, 1, 45],
       [2, 2, 35],
     ],
+  );
+});
+
+const noteFlow = (paragraph) => ({
+  section: 0,
+  paragraph,
+  top_level: true,
+  column_break: false,
+  page_break: false,
+  single_column: true,
+});
+const notePaper = {
+  gutter_type: 'left_only',
+  width: 37500,
+  height: 7500,
+  orientation: 'widely',
+  duplicate_margins: 0,
+  margin: { left: 0, right: 0, top: 0, bottom: 0, header: 0, footer: 0, gutter: 0 },
+};
+const noteReservation = (notes) =>
+  createFootnoteColumnReservation(
+    notes,
+    {
+      state: 'selected',
+      kind: 'footnote',
+      section: 0,
+      aboveLine: 4,
+      belowLine: 2,
+      betweenNotes: 3,
+    },
+    0,
+    { split: true },
+  ).columnBottom;
+const tableForNotes = (host, count, whole = false) => {
+  const { table, measured } = oneRow([count]);
+  table.hostParagraph = host;
+  table.tableNode = host + 9;
+  table.pagination = { page_break: whole ? 'none' : 'cell' };
+  table.cells[0].paragraphs = [host + 1];
+  for (const row of measured.flows.get(1).rows)
+    Object.assign(row, {
+      paragraph: host + 1,
+      startUnit: 0,
+      endUnit: 1,
+      boundaries: [
+        { unit: 0, x: 0 },
+        { unit: 1, x: 10 },
+      ],
+    });
+  return {
+    table,
+    measured,
+    splitMode: whole ? 'whole' : 'row-bands',
+    rowHeights: measured.grid.rows,
+    padding: 3,
+    outerInsets: 2,
+    origin: { x: 0, y: 0 },
+  };
+};
+test('본문의 마지막 글자는 맞고 뒤 간격만 넘칠 때 셀 분할은 다음 쪽에서 시작한다', () => {
+  const { table, measured } = tableForNotes(2, 1);
+  const plan = planCellTableBodyPages(table, measured, notePaper, noteFlow(2), {
+    beforeRows: [
+      { kind: 'gap', section: 0, paragraph: 0, height: 85 },
+      {
+        kind: 'text',
+        text: '끝',
+        section: 0,
+        paragraph: 1,
+        startUnit: 0,
+        endUnit: 1,
+        height: 20,
+        textTop: 0,
+        textHeight: 10,
+        paragraphShape: { spacingFormat: 'hwpx' },
+        boundaries: [
+          { unit: 0, x: 0 },
+          { unit: 1, x: 10 },
+        ],
+      },
+    ],
+    bodyFlows: [noteFlow(0), noteFlow(1)],
+    padding: 3,
+    origin: { x: 0, y: 0 },
+    frameInsets: { top: 2, bottom: 2 },
+    columnBottom: noteReservation([]),
+  });
+  assert.equal(plan.state, 'planned', plan.error);
+  assert.equal(plan.placements[0].pageOrdinal, 1);
+});
+test('분할 표 앞의 한 쪽짜리 셀 각주가 계획과 최종 배치에 같은 자리를 차지한다', () => {
+  const note = {
+    kind: 'footnote',
+    section: 0,
+    hostParagraph: 1,
+    anchorUnit: 0,
+    noteNode: 7,
+    width: 500,
+    height: 10,
+    rows: [
+      {
+        kind: 'text',
+        section: 0,
+        paragraph: 9,
+        y: 0,
+        height: 10,
+        text: '주',
+        textTop: 0,
+        textHeight: 10,
+      },
+    ],
+  };
+  const entries = [tableForNotes(0, 1, true), tableForNotes(2, 9)];
+  const page = layoutMandatoryCellBreakTable(
+    entries,
+    [{ tableIndex: 0 }, { tableIndex: 1 }],
+    notePaper,
+    [noteFlow(0), noteFlow(2)],
+    { columnBottom: noteReservation([note]) },
+  );
+  assert.equal(page.state, 'placed', page.error);
+  assert.equal(page.rows.filter((row) => row.paragraph === 3 && row.kind === 'text').length, 9);
+  assert.equal(page.pages.length, 3);
+  assert.deepEqual(
+    page.rows
+      .filter((row) => row.paragraph === 3 && row.kind === 'text')
+      .map((row) => row.pageOrdinal),
+    [0, 0, 0, 1, 1, 1, 1, 2, 2],
   );
 });
