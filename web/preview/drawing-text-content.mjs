@@ -119,7 +119,7 @@ export function attachDrawingTextBindings(editor, content) {
             drawingNode,
             hostParagraph: source.paragraph - 1,
             anchorUnit: source.anchor_unit,
-            source,
+            source: protectedInlineTextBox(source),
             ...(plainUnlinkedGroupText ? { plainUnlinkedGroupText: true } : {}),
           });
         } catch (error) {
@@ -154,4 +154,66 @@ export function attachDrawingTextBindings(editor, content) {
     }
   }
   return content;
+}
+
+// 크기가 보호된 인라인 사각형에 원래 점만 남은 경우가 있다.
+// 글의 마지막 너비가 공통 크기를 확인해 줄 때만 표시용 사본을 바꾼다.
+function protectedInlineTextBox(source) {
+  const { geometry: g, rendering: r, rectangle: rect, text } = source;
+  if (
+    source.size_protected !== true ||
+    !g?.treat_as_character ||
+    source.flow?.text_wrap !== 1 ||
+    source.group_context !== null ||
+    source.caption !== null ||
+    text?.editable !== false ||
+    text.last_width !== g.width ||
+    g.width_relative !== 4 ||
+    g.height_relative !== 2 ||
+    !(g.width > 0 && g.height > 0) ||
+    source.transform_identity !== true ||
+    r?.matrix_error !== null ||
+    r.angle !== 0 ||
+    r.reverse !== null ||
+    !equalPair(r.flip, false, false) ||
+    !equalPair(r.center, 0, 0) ||
+    !Array.isArray(r.matrix) ||
+    r.matrix.length !== 6 ||
+    ![1, 0, 0, 0, 1, 0].every((value, i) => r.matrix[i] === value) ||
+    source.rectangle_ratio_invalid !== false ||
+    source.rectangle_ratio !== 0 ||
+    rect?.present !== true ||
+    rect.unknown_children !== 0 ||
+    ![0, 1, 2, 3].every((i) => rect.point_present?.[i] === true)
+  )
+    return source;
+  const width = rect.points?.[2]?.[0],
+    height = rect.points?.[2]?.[1];
+  if (
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width <= g.width ||
+    height <= g.height
+  )
+    return source;
+  const box = (w, h) => [
+    [0, 0],
+    [w, 0],
+    [w, h],
+    [0, h],
+  ];
+  const points = box(width, height);
+  for (const corners of [rect.points, source.rendering_corners]) {
+    if (
+      !Array.isArray(corners) ||
+      corners.length !== 4 ||
+      !points.every(([x, y], i) => equalPair(corners[i], x, y))
+    )
+      return source;
+  }
+  return { ...source, rendering_corners: box(g.width, g.height) };
+}
+
+function equalPair(values, x, y) {
+  return Array.isArray(values) && values.length === 2 && values[0] === x && values[1] === y;
 }

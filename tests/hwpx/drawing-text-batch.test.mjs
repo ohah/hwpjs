@@ -85,3 +85,91 @@ test('actual grouped and caption drawing batches equal singles with history', as
     }
   }
 });
+
+test('크기 보호 인라인 글상자는 글 너비와 일치하는 표시 크기만 적용한다', () => {
+  const box = (w, h) => [
+    [0, 0],
+    [w, 0],
+    [w, h],
+    [0, h],
+  ];
+  const source = () => ({
+    drawing_node: 7,
+    paragraph: 1,
+    anchor_unit: 0,
+    size_protected: true,
+    transform_identity: true,
+    geometry: {
+      width: 7312,
+      height: 1300,
+      width_relative: 4,
+      height_relative: 2,
+      treat_as_character: true,
+    },
+    flow: { text_wrap: 1 },
+    text: { node: 8, list_node: 9, last_width: 7312, editable: false },
+    group_context: null,
+    caption: null,
+    rectangle_ratio: 0,
+    rectangle_ratio_invalid: false,
+    rectangle: {
+      present: true,
+      point_present: [true, true, true, true],
+      unknown_children: 0,
+      points: box(30880, 6832),
+    },
+    rendering: {
+      matrix: [1, 0, 0, 0, 1, 0],
+      matrix_error: null,
+      angle: 0,
+      flip: [false, false],
+      reverse: null,
+      center: [0, 0],
+    },
+    rendering_corners: box(30880, 6832),
+  });
+  const display = (snapshot) => {
+    const content = {
+      format: 'hwpx',
+      paragraphs: [
+        { section: 0, paragraph: 0 },
+        { section: 0, paragraph: 1 },
+      ],
+    };
+    attachDrawingTextBindings(
+      {
+        drawingTextBindings: () => [
+          { paragraph: 2, drawingNode: 7, textNode: 8, listNode: 9, kind: 'text' },
+        ],
+        drawingTextSnapshots: () => [snapshot],
+        drawingTextSnapshot: () => snapshot,
+      },
+      content,
+    );
+    assert.deepEqual(content.drawingTextSnapshotErrors, []);
+    return content.drawings[0].source;
+  };
+  const original = source();
+  const projected = display(original);
+  assert.deepEqual(projected.rendering_corners, box(7312, 1300));
+  assert.deepEqual(projected.rectangle.points, box(30880, 6832));
+  assert.deepEqual(original, source());
+  for (const change of [
+    (s) => (s.size_protected = false),
+    (s) => (s.geometry.treat_as_character = false),
+    (s) => s.text.last_width++,
+    (s) => (s.caption = {}),
+    (s) => (s.group_context = {}),
+    (s) => (s.geometry.height = 6832),
+    (s) => (s.rendering.angle = 90),
+    (s) => (s.rendering.matrix[2] = 1),
+    (s) => (s.rendering.flip[0] = true),
+    (s) => s.rectangle.points[1][0]++,
+    (s) => s.rendering_corners[2][0]++,
+    (s) => (s.rectangle_ratio = 1),
+  ]) {
+    const other = source();
+    change(other);
+    assert.equal(display(other), other);
+  }
+});
