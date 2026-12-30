@@ -1,3 +1,4 @@
+import { trailingPageControlLine } from './trailing-page-control-line.mjs';
 import { fitEmptyTableTail } from './empty-table-tail.mjs';
 import { hasOnlyHwp5TableLineOverlays } from './hwp5-line-overlay-anchors.mjs';
 import { hwp5InlineChartFlow } from './hwp5-inline-chart-flow.mjs';
@@ -735,6 +736,27 @@ export function layoutTableBodyContent(
           ? tableDeferral(paragraph, first.table, measure)
           : null;
       if (deferral) first.deferral = deferral;
+      if (
+        paragraph === body.at(-1) &&
+        siblings.length === 1 &&
+        first.inline &&
+        !first.inlineFlow &&
+        !columnZones
+      ) {
+        const tail = trailingPageControlLine(
+          content,
+          paragraph,
+          flows.find((flow) => flow.paragraph === paragraph.paragraph),
+          first.table,
+          reference.boxes.page.width,
+          measure,
+        );
+        if (tail) {
+          if (remaining < 1) return unavailable('TablePagePlanLimit');
+          remaining--;
+          sequence.push(tail);
+        }
+      }
     } else {
       if (remaining < 1) return unavailable('TablePagePlanLimit');
       const supplied = measureBodyParagraph?.({

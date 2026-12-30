@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { trailingPageControlLine } from '../../web/preview/trailing-page-control-line.mjs';
 import { hwp5ParagraphBeforeGap } from '../../web/preview/hwp5-paragraph-before-gap.mjs';
 import { withPageBreakMargins } from '../../web/preview/hwpx-page-break-margins.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
@@ -403,4 +404,61 @@ test('merged HWPX margins take effect on the owning page break and persist on ov
     change(input);
     assert.equal(withPageBreakMargins(input, [input.pageSettings[0]]), input, String(change));
   }
+});
+
+test('줄보다 넓은 마지막 표 뒤의 쪽 번호 감추기 표식은 글자가 없는 줄을 차지한다', () => {
+  const paragraph = {
+    section: 0,
+    paragraph: 5,
+    text: '\ufffc',
+    paragraphShape: { ...shape, alignment: 0, legacySpacingKind: 0, legacySpacing: 160 },
+  };
+  const table = {
+    section: 0,
+    hostParagraph: 5,
+    anchorUnit: 0,
+    sourceGeometry: { geometry: { treat_as_character: true, width: 7501 } },
+  };
+  const mark = { unit: 1, char_shape_id: 9 };
+  const source = flow(5, { source_node: 77, host: 'body', control_shapes: [mark] });
+  const hide = {
+    kind: 'hide',
+    sourceNode: 77,
+    paragraph: null,
+    value: true,
+    hideHeader: false,
+    hideFooter: false,
+  };
+  const content = {
+    format: 'hwpx',
+    hwpxPageNumberSource: { sections: [{ section: 0, controls: [hide] }] },
+  };
+  const read = (_, p) => ({
+    width: 0,
+    height: p.characterRanges?.[0]?.charShapeId === 9 ? 20 : 15,
+  });
+  const place = (width = 100) =>
+    trailingPageControlLine(content, paragraph, source, table, width, read);
+  const row = place();
+  assert.equal(row.height, 32);
+  assert.equal(row.textHeight, 20);
+  assert.equal(row.editable, false);
+  assert.deepEqual([row.text, row.startUnit, row.endUnit], ['', 1, 1]);
+  assert.deepEqual(row.boundaries, [{ unit: 1, x: 0 }]);
+  assert.equal(place(101), null);
+  const reject = (obj, key, val) => {
+    const before = obj[key];
+    obj[key] = val;
+    assert.equal(place(), null);
+    obj[key] = before;
+  };
+  reject(mark, 'unit', 0);
+  reject(source, 'control_shapes', [mark, mark]);
+  reject(source, 'source_node', 78);
+  reject(source, 'single_column', false);
+  reject(hide, 'value', false);
+  reject(hide, 'paragraph', 4);
+  reject(hide, 'kind', 'restart');
+  reject(table.sourceGeometry.geometry, 'treat_as_character', false);
+  reject(paragraph, 'text', '\ufffc나');
 });
