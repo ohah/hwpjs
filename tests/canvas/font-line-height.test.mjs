@@ -175,6 +175,46 @@ test('the external HFT Human Myeongjo and Poppy pair prints Hangul in HCR Batang
   );
 });
 
+test('a Batang dot operator in a cell keeps a full syllable advance before the next word', () => {
+  const faces = ['휴먼명조', 'HCI Poppy', '한양신명조'].map((name, i) => ({
+    language: ['hangul', 'latin', 'symbol'][i],
+    id: 0,
+    name,
+  }));
+  const cell = { ...paragraph('∙공', {}), tableCell: true };
+  for (const format of ['hwpx', 'hwp5']) {
+    for (const percent of [0, -6]) {
+      const metadata = faces.map(({ language, name, id }) => ({
+        language,
+        id,
+        substitute: null,
+        ...(format === 'hwpx'
+          ? { format, font: { type: 'HFT', face: name, isEmbedded: '0' } }
+          : { attributes: 66, typeInfo: Array(10).fill(0) }),
+      }));
+      const measure = () =>
+        createPreviewTextMeasure(
+          context,
+          style('', {
+            format,
+            fontFaces: faces,
+            fontFaceMetadata: metadata,
+            characterShapes: [{ id: 0, height: 1200, bold: false, italic: false }],
+            characterFontMetrics: [
+              { id: 0, values: { ratio: Array(7).fill(95), spacing: Array(7).fill(percent) } },
+            ],
+          }),
+        );
+      const dot = measure()('∙', cell, 0, 'text');
+      near(dot.width, (1200 * 0.95 * 0.97) / 75);
+      const actual = (dot.advance ?? dot.width) * 75;
+      assert.ok(Math.abs(actual - (percent === 0 ? 1104 : 1044)) < 6);
+      metadata[2].substitute = { name: '대체' };
+      assert.notEqual(measure()('∙', cell, 0, 'text').width, dot.width);
+    }
+  }
+});
+
 test('the letters of such a line stand on the baseline of the font', () => {
   const own = paragraph('가나', { fontLineHeight: true }),
     row = {

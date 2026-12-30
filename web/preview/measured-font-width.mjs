@@ -144,17 +144,25 @@ export function createMeasuredFontWidth(
       humanBatang(content.format, source, text)
     )
       return pixels() * (/^[가-힣]$/.test(text) ? 0.97 : 0.32) || null;
-    // The regular and bold faces both print at 970/1000 em in this HFT pair.
+    // A dot operator in this HFT combination prints in the same square as
+    // a syllable. Other middle dots and explicit substitutes have their own metrics.
+    const dot =
+      text === '∙' &&
+      paragraph.tableCell &&
+      source?.language === 'symbol' &&
+      source.name === '한양신명조' &&
+      shape.bold === false &&
+      externalHft(content.format, source);
     if (
-      source?.language === 'hangul' &&
-      source.name === '휴먼명조' &&
       shape.italic === false &&
-      /^[가-힣]$/.test(text) &&
-      externalHft(content.format, source)
+      (dot || (source?.language === 'hangul' && /^[가-힣]$/.test(text)))
     ) {
-      const latin = sourceAt(shape.id, 'A', 0);
-      if (latin?.name === 'HCI Poppy' && externalHft(content.format, latin))
-        return pixels() * 0.97 || null;
+      const hangul = dot ? sourceAt(shape.id, '가', 0) : source;
+      if (hangul?.name === '휴먼명조' && externalHft(content.format, hangul)) {
+        const latin = sourceAt(shape.id, 'A', 0);
+        if (latin?.name === 'HCI Poppy' && externalHft(content.format, latin))
+          return pixels() * 0.97 || null;
+      }
     }
     if (
       source?.name === 'HCI Poppy' &&
