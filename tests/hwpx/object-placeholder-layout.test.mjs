@@ -100,6 +100,51 @@ test('a standalone OLE object keeps the page view and leaves its stored size fre
   assert.ok(textRow(result, 1).y >= box.rectangle.y + 100 - 1e-6);
 });
 
+test('HWP5 body reservations flow before page numbering, preserving the position mark', () => {
+  const control = {
+    kind: 'position',
+    control_node: 12,
+    paragraph: 0,
+    source_unit: 0,
+    current_unit: 0,
+    attributes: 1280,
+    number: null,
+    symbol: 0,
+    prefix: 0,
+    suffix: 0,
+    dash: 45,
+    char_shape_id: null,
+    extra_bytes: 0,
+    extra_nonzero: false,
+    section: 0,
+    unit: 0,
+  };
+  const contents = (wrap) =>
+    document(['\ufffc쪽 번호', '\ufffc', '다음 문단 '.repeat(24)], {
+      format: 'hwp5',
+      oles: [ole(placement(wrap), { paragraph: 1 })],
+      hwp5PageNumberSource: { supported: true, start_page: 3, page_controls: [control] },
+    });
+  const plain = layout(contents(3));
+  assert.equal(plain.state, 'paginated', plain.error);
+  const text = (result) => textRow(result, 2);
+  for (const wrap of [0, 1]) {
+    const result = layout(contents(wrap));
+    assert.equal(result.state, 'paginated', result.error);
+    const box = result.objectPlaceholders[0].rectangle;
+    if (wrap === 0) {
+      assert.ok(rowLeft(text(result)) >= box.x + box.width - 1e-6);
+      assert.ok(text(result).width < text(plain).width);
+    } else assert.ok(text(result).y >= box.y + box.height - 1e-6);
+    assert.equal(textRow(result, 0).text, '\ufffc쪽 번호');
+    assert.deepEqual(result.pageNumberGlyphs, plain.pageNumberGlyphs);
+    assert.deepEqual(
+      result.pageNumberGlyphs.map((g) => g.text),
+      ['- 3 -'],
+    );
+  }
+});
+
 test('an object in front of the text takes no room', () => {
   const plain = layout(document(['\ufffc', '다음 문단']));
   const result = layout(document(['\ufffc', '다음 문단'], { oles: [ole(placement(3))] }));

@@ -430,6 +430,18 @@ function layoutAround(content, selected, measure, maxRows, options) {
     (object) => !object.inCell && [0, 1].includes(object.source?.flow.text_wrap),
   );
   const layoutAll = (source) => {
+    // Number the pages after wrapping. The controlled layout removes the
+    // number source before calling back with the body and its object anchors.
+    const numbering = source.hwp5PageNumberSource;
+    if (
+      reserved.length &&
+      options.pageNumbers === undefined &&
+      (numbering?.page_controls?.length || numbering?.section_starts?.length) &&
+      source.pageSettings?.length === 1 &&
+      !source.createdTables?.length &&
+      !source.paragraphFlows?.some((flow) => flow.host === 'footnote' || flow.host === 'endnote')
+    )
+      return layoutHwp5ControlledPages(source, bodyMeasure, maxRows, layoutAll);
     // The pages of a section begin anew, so the room is kept in each section by itself.
     if (
       reserved.length &&
