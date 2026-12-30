@@ -7,16 +7,20 @@ const opening = new WeakMap();
 const describe = (paragraph) =>
   JSON.stringify([paragraph.paraShapeId, paragraph.paragraphShape, paragraph.characterRanges]);
 
+const pageSource = (content) =>
+  content.format === 'hwp5' ? content.pageSources : content.pageSettings;
 function eligible(content, flows, paragraphs) {
+  const binary = content.format === 'hwp5';
   return (
     !content.window &&
     !content.limited &&
-    content.pageSettings?.length === 1 &&
+    pageSource(content)?.length === 1 &&
+    (!binary || (content.columnSources?.length === 1 && content.columnSources[0].count === 1)) &&
     paragraphs?.length === flows.length &&
     flows.every(
       (flow, i) =>
         flow.top_level &&
-        flow.single_column &&
+        (binary ? flow.generated === false : flow.single_column) &&
         flow.host === 'body' &&
         flow.section === paragraphs[i].section &&
         flow.paragraph === paragraphs[i].paragraph,
@@ -25,9 +29,10 @@ function eligible(content, flows, paragraphs) {
 }
 
 export function withOpeningLines(editor, content, fresh) {
-  if (!editor || content?.format !== 'hwpx') return;
+  if (!editor || !['hwpx', 'hwp5'].includes(content?.format)) return;
   if (fresh) opening.delete(editor);
-  const { paragraphs, paragraphFlows: flows } = content;
+  const key = content.format === 'hwp5' ? 'currentParagraphFlows' : 'paragraphFlows';
+  const { paragraphs, [key]: flows } = content;
   if (!flows?.length) return;
   let prior = opening.get(editor);
   if (!prior && !flows.some((flow) => flow.stored_single_line)) return;
@@ -47,7 +52,7 @@ export function withOpeningLines(editor, content, fresh) {
     if (rows.some(Boolean)) {
       prior = {
         characters: JSON.stringify(content.characterShapes),
-        pages: JSON.stringify(content.pageSettings),
+        pages: JSON.stringify(pageSource(content)),
         rows,
       };
       opening.set(editor, prior);
@@ -57,13 +62,14 @@ export function withOpeningLines(editor, content, fresh) {
     plain &&
     prior &&
     prior.rows.length === flows.length &&
-    prior.pages === JSON.stringify(content.pageSettings) &&
+    prior.pages === JSON.stringify(pageSource(content)) &&
     prior.characters === JSON.stringify(content.characterShapes);
   let next;
   for (const [i, flow] of flows.entries()) {
     const original = match && prior.rows[i];
     const keep =
       original &&
+      (content.format !== 'hwp5' || !!flow.stored_single_line) &&
       original.source === flow.source_node &&
       original.text === paragraphs[i].text &&
       original.shape === describe(paragraphs[i]);
@@ -83,5 +89,5 @@ export function withOpeningLines(editor, content, fresh) {
     else delete copy.stored_single_line;
     next[i] = copy;
   }
-  if (next) content.paragraphFlows = next;
+  if (next) content[key] = next;
 }

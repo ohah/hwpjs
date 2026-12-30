@@ -1741,11 +1741,13 @@ export function createReaderRuntime({
       try {
         withOpenedTextBoxes(editor, value.content);
         withOpenedTables(editor, value.content);
-        const flowsBefore = value.content?.paragraphFlows;
+        const flowKey =
+          value.content?.format === 'hwp5' ? 'currentParagraphFlows' : 'paragraphFlows';
+        const flowsBefore = value.content?.[flowKey];
         withOpeningLines(editor, value.content, message.kind === 'load');
         // A saved-line change is not part of the paragraph splice sent by follow().
         // Let the worker diff the corrected content, including those flows.
-        if (followed && flowsBefore !== value.content?.paragraphFlows) followed = null;
+        if (followed && flowsBefore !== value.content?.[flowKey]) followed = null;
         forgetStoredLines(value.content);
         let historyRevision, historyRevisions, historyStats;
         if (

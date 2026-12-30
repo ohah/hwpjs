@@ -27,3 +27,9 @@ Flows는 관측 노드 수에 비례한 소속 배열을 소유합니다. Groups
 ## 현재 코드 재검증 (2026-09-28)
 
 현재 `paragraph_flows.zig`의 구역 내부 LIST_HEADER 키·직접 자식 순회·누락/중복 거부와 `memo_range_collection.zig`의 관측 이벤트가 있을 때만 생성하는 경로를 대조했습니다. ReleaseSafe `zig test src/root.zig --test-filter 'paragraph flows'`는 3/3개(root 포함·직접 2) 통과했습니다. 같은 제품 코드의 직전 ReleaseSafe HWP5 감사에는 `paragraphFlowEdges`·`paragraphFlowActual`이 포함됐지만 이번에는 6개 실파일/41개 구역의 전체 WASM 행 대조와 세 모드 전체 audit를 재실행하지 않았습니다. 흐름 키는 원본 Tree에 묶이며 문서 전역 메모 번호가 아닙니다.
+
+## 본문 한 줄의 원본 높이와 간격
+
+`paragraph_flow_snapshot.zig`는 본문의 원본 문단에 표 62의 줄 조각 하나가 있을 때 `stored_single_line`으로 높이·간격·폭을 전달할 수 있습니다. 구역과 단 설정 외의 제어, 편집으로 달라진 본문·글자 모양 구간·문단 모양 참조, 중복 레코드, 선언 수와 실제 수의 차이는 제외합니다. `stored_single_line.zig`는 직접 소속된 36바이트 레코드의 시작 위치와 가로 위치, 폭, 텍스트 높이와 기준선, 줄의 처음·끝 표시, 간격과 덧셈 범위를 검사합니다. 저장된 세로 좌표와 쪽 시작 비트로 쪽을 나누지 않습니다. 원본 줄이 없는 편집본과 예전 엔진은 측정값을 사용합니다.
+
+`decodeHwp5ParagraphFlow`는 선택 속성의 소속과 정수 범위를 검증합니다. 동일한 편집 세션에서 언제 이 값을 쓰는지는 [한컴 조판 규칙](hancom-line-layout.md)이 소유합니다. 읽기용 치수는 원본 줄의 재사용을 저장기에 허용하는 근거가 아닙니다.

@@ -1,3 +1,5 @@
+import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
+import { structuralAnchorUnits } from './structural-anchor-units.mjs';
 import { hwp5LineSpacing } from './hwp5-line-spacing.mjs';
 import { LINE_ASCENT } from './row-baseline.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
@@ -6,9 +8,34 @@ import { paragraphSpacing, lineRoom } from './paragraph-geometry.mjs';
 // A HWP-to-HWPX conversion may repeat the style's percentage in every saved line.
 // Such a line must neither replace current metrics nor invalidate unrelated paragraphs.
 export function hasStoredAdvance(line, shape) {
-  if (!line || shape?.spacingFormat !== 'hwpx') return false;
+  if (!line || !usesDocumentFontMetrics(shape?.spacingFormat)) return false;
   const { kind, value } = paragraphSpacing(shape);
   return kind === 0 && hwp5LineSpacing(kind, value, line.height)?.extra !== line.spacing;
+}
+
+// HWP5 keeps the section and column marks in the first line's display units.
+// The text after that prefix must still be a single, ordinary body line.
+function plainBodyText(paragraph, format, index) {
+  const text = paragraph.text;
+  if (!text.length || /[\n\r\t]/u.test(text)) return false;
+  if (!text.includes('\ufffc')) return true;
+  if (format !== 'hwp5' || index !== 0) return false;
+  const anchors = paragraph.structuralAnchors;
+  if (
+    anchors?.length !== 2 ||
+    anchors[0]?.kind !== 'section' ||
+    anchors[1]?.kind !== 'column' ||
+    anchors[0].unit !== 0 ||
+    anchors[1].unit !== 1 ||
+    text.length <= 2 ||
+    text.includes('\ufffc', 2)
+  )
+    return false;
+  try {
+    return structuralAnchorUnits(paragraph).size === 2;
+  } catch {
+    return false;
+  }
 }
 
 // A plain line can have an original advance different from that of its style.
@@ -16,7 +43,7 @@ export function hasStoredAdvance(line, shape) {
 // keep the entire measured flow. Never reuse a saved page coordinate.
 export function storedBodyAdvances(content, rows, flows, page) {
   if (
-    content.format !== 'hwpx' ||
+    !usesDocumentFontMetrics(content.format) ||
     content.limited ||
     content.window ||
     !flows.some((flow) => flow.stored_single_line) ||
@@ -44,11 +71,10 @@ export function storedBodyAdvances(content, rows, flows, page) {
       row.startUnit !== 0 ||
       row.endUnit !== paragraph.text.length ||
       row.text !== paragraph.text ||
-      !row.text.length ||
-      /[\uFFFC\n\r\t]/u.test(row.text) ||
+      !plainBodyText(paragraph, content.format, i) ||
       row.numberPrefix ||
       row.textTop !== 0 ||
-      row.paragraphShape?.spacingFormat !== 'hwpx' ||
+      row.paragraphShape?.spacingFormat !== content.format ||
       spacing.kind !== 0
     )
       return rows;

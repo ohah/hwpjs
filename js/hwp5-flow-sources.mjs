@@ -6,6 +6,21 @@ export function decodeHwp5ParagraphFlow(bytes) {
   const rows = parse(bytes);
   if (!Array.isArray(rows)) throw new Error('InvalidHwp5ParagraphFlow');
   for (const [index, row] of rows.entries()) {
+    if (row?.stored_single_line != null) {
+      const { height, spacing, width } = row.stored_single_line;
+      if (
+        ![height, spacing, width].every((n) => Number.isInteger(n) && n >= 0 && n <= 0x7fffffff) ||
+        !height ||
+        !width ||
+        height + spacing > 0x7fffffff ||
+        row.top_level !== true ||
+        row.host !== 'body' ||
+        row.generated !== false ||
+        !uint(row.source_node) ||
+        row.source_node !== row.template_node
+      )
+        throw new Error('InvalidHwp5ParagraphFlow');
+    } else if (row) delete row.stored_single_line;
     if (
       row?.empty_line_eligible !== undefined &&
       (typeof row.empty_line_eligible !== 'boolean' ||

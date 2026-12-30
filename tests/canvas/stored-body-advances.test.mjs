@@ -151,3 +151,75 @@ test('worker patches and a full read agree on original line ownership through a 
     assert.deepEqual(reply.content.paragraphFlows, current.paragraphFlows);
   }
 });
+
+test('HWP5 reads one-line metrics from unchanged records, retaining the section and column units', async (t) => {
+  const wasmModule = await WebAssembly.compile(
+    await readFile(
+      process.env.HWPJS_TEST_WASM ??
+        new URL('../../apps/docs/docs/public/editor/hwpjs/hwpjs.wasm', import.meta.url),
+    ),
+  );
+  const { convertHwpxToHwp5 } = await import('../../js/hwpx-convert.mjs');
+  const { decodeHwp5ParagraphFlow } = await import('../../js/hwp5-flow-sources.mjs');
+  const { layoutHwp5PageContent } = await import('../../web/preview/hwp5-page-layout.mjs');
+  const converted = await convertHwpxToHwp5(wasmModule, sample());
+  const runtime = createReaderRuntime({ wasmModule });
+  t.after(() => runtime.dispose());
+  const send = async (message) => {
+    const result = await runtime.request(message);
+    assert.equal(result.error, undefined);
+    return result;
+  };
+  const { content } = await send({ kind: 'load', format: 'hwp5', bytes: converted.bytes });
+  const project = (value) =>
+    layoutHwp5PageContent(value, (text) => ({ width: text.length * 7, height: 1000 / 75 }));
+  const doc = project(content);
+  assert.equal(doc.state, 'paginated', doc.error);
+  const rows = content.currentParagraphFlows;
+  assert.equal(rows.filter((r) => r.stored_single_line).length, 35);
+  assert.deepEqual(rows[28].stored_single_line, { height: 1200, spacing: 3000, width: 48188 });
+  assert.deepEqual(
+    doc.pages.map((page) => doc.rows.filter((row) => row.pageOrdinal === page.ordinal).length),
+    [29, 6],
+  );
+  assert.equal(doc.rows[28].height, 56);
+  assert.equal(doc.rows[29].y, doc.pages[1].page.y);
+  assert.equal(doc.rows[0].text, content.paragraphs[0].text);
+  const noLines = structuredClone(content);
+  for (const row of noLines.currentParagraphFlows) delete row.stored_single_line;
+  assert.equal(project(noLines).pages.length, 1);
+  for (const patch of [
+    { spacing: -1 },
+    { height: 0 },
+    { width: 0 },
+    { height: 0x7fffffff, spacing: 1 },
+  ]) {
+    const bad = structuredClone(rows);
+    Object.assign(bad[1].stored_single_line, patch);
+    assert.throws(
+      () => decodeHwp5ParagraphFlow(new TextEncoder().encode(JSON.stringify(bad))),
+      /InvalidHwp5ParagraphFlow/,
+    );
+  }
+  await send({ kind: 'enable' });
+  const changed = (
+    await send({ kind: 'splice', section: 0, paragraph: 1, startUnit: 1, endUnit: 2, text: 'X' })
+  ).content;
+  assert.equal(changed.paragraphs[1].text, '문X01');
+  assert.equal(changed.currentParagraphFlows[1].stored_single_line, undefined);
+  assert.equal(project(changed).rows[2].height, 32);
+  assert.ok(project(changed).rows[1].height < 32);
+  const restored = (await send({ kind: 'undo' })).content;
+  assert.equal(project(restored).rows[1].height, 32);
+  const redo = (await send({ kind: 'redo' })).content;
+  assert.equal(redo.paragraphs[1].text, '문X01');
+  const saved = await send({ kind: 'save', allowStaleLayout: true });
+  const other = createReaderRuntime({ wasmModule });
+  t.after(() => other.dispose());
+  const opened = await other.request({ kind: 'load', format: 'hwp5', bytes: saved.bytes });
+  assert.equal(opened.error, undefined);
+  assert.equal(opened.content.paragraphs[1].text, '문X01');
+  const geometry = (value) =>
+    project(value).rows.map((row) => [row.text, row.height, row.pageOrdinal]);
+  assert.deepEqual(geometry(opened.content), geometry(changed));
+});
