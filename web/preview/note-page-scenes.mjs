@@ -1,4 +1,5 @@
 import { moveLayoutRow, moveLayoutPlacement } from './layout-world-offset.mjs';
+import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
 import { endnoteLineScenes } from './endnote-line-scenes.mjs';
 import { affineBox } from './affine-point-geometry.mjs';
 import { rowLeft } from './row-geometry.mjs';
@@ -65,6 +66,7 @@ export function notePageScenes(
     paintedPages.get(owners[0].ordinal).push(box);
   }
   const scenePages = [];
+  let needsLineFit = false;
   for (const [index, page] of layout.pages.entries()) {
     if (
       page.ordinal !== index ||
@@ -87,8 +89,24 @@ export function notePageScenes(
       ...bounds.map((b) => b.y + b.height),
       ...paintedPages.get(page.ordinal).map((b) => b.y + b.height - origin.y),
     );
-    if (!Number.isFinite(height) || height <= 0 || height > origin.height + 1e-8)
+    if (!Number.isFinite(height) || height <= 0 || !Number.isFinite(origin.height))
       return fail('InvalidGroupedNoteGeometry');
+    if (height > origin.height + 1e-8) {
+      // A column can end within the spacing below its final text line. Keep
+      // the advance intact and require the line planner to prove the split.
+      const last = rows.at(-1);
+      const ink = plainDocumentTextInkHeight(last);
+      if (
+        !columnParagraphs?.has(last.paragraph) ||
+        layout.flowPictures?.some((p) => p.pageOrdinal === page.ordinal) ||
+        last.inlineGroupPlacements?.length ||
+        ink === null ||
+        last.y + ink > origin.height + 1e-8 ||
+        bounds.slice(0, -1).some((b) => b.y + b.height > origin.height + 1e-8)
+      )
+        return fail('InvalidGroupedNoteGeometry');
+      needsLineFit = true;
+    }
     const local = (list) =>
       list
         .filter((item) => item.pageOrdinal === page.ordinal)
@@ -142,6 +160,7 @@ export function notePageScenes(
       return fail('AmbiguousGroupedNotePageOwner');
   }
   const lines = columnParagraphs && endnoteLineScenes(scenePages, columnParagraphs);
+  if (needsLineFit && !lines) return fail('InvalidGroupedNoteGeometry');
   return {
     state: 'measured',
     scenePages: lines || scenePages,

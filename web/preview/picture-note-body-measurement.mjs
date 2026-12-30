@@ -1,7 +1,11 @@
 import { layoutPictureBodyContent } from './picture-body-content-layout.mjs';
 import { notePicturesBound } from './picture-endnote-lines.mjs';
 import { notePageScenes } from './note-page-scenes.mjs';
-import { notePlanningFrame, columnNotePictureReference } from './note-planning-frame.mjs';
+import {
+  notePlanningFrame,
+  columnNotePictureReference,
+  columnNotePictureFrame,
+} from './note-planning-frame.mjs';
 import { previewPictureLayers } from './picture-layers.mjs';
 import { equationTextAnchors, equationTextMeasure } from './equation-text-anchors.mjs';
 import { textMeasurement } from './text-measurement.mjs';
@@ -134,7 +138,7 @@ export function measurePictureNoteBody(
     pageSettings: [frame.setting],
     paragraphs,
     paragraphFlows: flows,
-    pictures,
+    pictures: frame.localColumn ? pictures.map(columnNotePictureFrame) : pictures,
     tables: [],
     drawings: [],
     lines: [],
