@@ -327,3 +327,97 @@ test('블록 표 앞의 쪽 번호 위치와 새 번호는 편집 경계만 남�
   );
   assert.equal(place('', [controls[0], { ...controls[1], unit: 2 }]).state, 'unavailable');
 });
+
+test('여러 블록 표 뒤의 한 줄과 문항 번호가 있는 본문을 표 앞 제어와 분리한다', () => {
+  const place = (kind, count, suffix, numbered = false, limit = 10) => {
+    const restart = kind === 'restart';
+    const p = {
+      section: 0,
+      paragraph: 0,
+      text: '\ufffc'.repeat(2 + count) + suffix,
+      editable: true,
+      paragraphShape: { spacingFormat: 'hwp5' },
+      structuralAnchors: [{ kind: 'footer', paragraph: 0, control_node: 2, unit: 1 }],
+      pageControls: [
+        {
+          kind,
+          section: 0,
+          paragraph: 0,
+          unit: 0,
+          control_node: 1,
+          source_unit: 0,
+          current_unit: 0,
+          attributes: restart ? 0 : 1280,
+          extra_bytes: 0,
+          extra_nonzero: false,
+          number: restart ? 1 : null,
+          symbol: restart ? null : 0,
+          prefix: restart ? null : 0,
+          suffix: restart ? null : 0,
+          dash: restart ? null : 45,
+        },
+      ],
+      ...(numbered && {
+        numberingLabel: {
+          kind: 'number',
+          text: '1.',
+          widthText: '1.',
+          markerPlacement: {
+            alignment: 'LEFT',
+            useInstanceWidth: true,
+            autoIndent: false,
+            widthAdjust: 10,
+            offsetType: 'PERCENT',
+            textOffset: 0,
+            charShapeId: 25,
+          },
+        },
+      }),
+    };
+    const entries = Array.from({ length: count }, (_, i) => ({
+      tableIndex: i,
+      table: {
+        section: 0,
+        hostParagraph: 0,
+        tableNode: i + 3,
+        anchorUnit: i + 2,
+        sourceGeometry: {
+          geometry: { treat_as_character: false },
+          text_wrap: 1,
+          vertical_relative: 2,
+        },
+      },
+    }));
+    if (!restart) {
+      p.structuralAnchors[0].unit = 0;
+      Object.assign(p.pageControls[0], { unit: 1, source_unit: 8, current_unit: 8 });
+    }
+    return measureBlockTableHost(
+      p,
+      entries,
+      300,
+      (s) => ({ height: 16, em: 16, width: 8 * s.length }),
+      limit,
+    );
+  };
+  const stack = place('position', 3, '');
+  assert.equal(stack.rowCount, 2);
+  assert.equal(stack.sequence[0].height, 0);
+  assert.deepEqual(
+    stack.sequence.slice(1, 4).map((v) => v.tableIndex),
+    [0, 1, 2],
+  );
+  assert.equal(stack.sequence[4].ownLine, true);
+  assert.ok(stack.sequence[4].height >= 16);
+  assert.equal(place('position', 3, '', false, 1).error, 'TablePagePlanLimit');
+  const written = place('position', 3, '줄');
+  assert.equal(written.sequence.length, 5);
+  assert.equal(written.sequence.at(-1).text, '줄');
+  const [anchor, table, line] = place('restart', 1, '문항', true).sequence;
+  assert.equal(anchor.height, 0);
+  assert.equal(anchor.numberPrefix, undefined);
+  assert.equal(table.tableIndex, 0);
+  assert.equal(line.text, '문항');
+  assert.equal(line.numberPrefix.text, '1.');
+  assert.ok(place('restart', 1, '문항').sequence[0].height > 0);
+});

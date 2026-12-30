@@ -67,20 +67,28 @@ function emptyOwnLine(paragraph, measure, taken = 0) {
  * leaves the rest of it. Several tables in one paragraph stand one below the other, and the line
  * comes after the last: 3 of 3 saved ones on a single page do so.
  */
+function hasBlockTablesOnly(entries) {
+  return !entries.some(({ table }) => {
+    const source = table.sourceGeometry;
+    return (
+      source?.geometry?.treat_as_character !== false ||
+      source.text_wrap !== 1 ||
+      source.vertical_relative !== 2
+    );
+  });
+}
+
+// Called only after the host has accounted for every structural and table unit.
+export function lineBelowStackedTables(paragraph, entries, measure) {
+  return entries.length > 1 && hasBlockTablesOnly(entries)
+    ? emptyOwnLine(paragraph, measure)
+    : null;
+}
+
 export function ownLineBelowTables(paragraph, entries, measure) {
-  if (
-    !holdsOnlyTables(paragraph, entries.length) ||
-    entries.some(({ table }) => {
-      const source = table.sourceGeometry;
-      return (
-        source?.geometry?.treat_as_character !== false ||
-        source.text_wrap !== 1 ||
-        source.vertical_relative !== 2
-      );
-    })
-  )
-    return null;
-  if (entries.length > 1) return emptyOwnLine(paragraph, measure);
+  if (!holdsOnlyTables(paragraph, entries.length)) return null;
+  if (entries.length !== 1) return lineBelowStackedTables(paragraph, entries, measure);
+  if (!hasBlockTablesOnly(entries)) return null;
   const [{ table, height }] = entries;
   return (
     ownLineBelowTable(paragraph, table, measure) ??

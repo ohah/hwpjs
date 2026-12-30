@@ -1,5 +1,6 @@
 // Requests only; current state remains native/Worker-owned until its response.
 import { canvasDocumentPoint } from './canvas-pointer-coordinates.mjs';
+import { choiceCaptionText } from './form-face-geometry.mjs';
 export function createCheckBoxCanvasControls({ canvas, viewport, renderer, note, ready, request }) {
   let pending = false,
     selected = null,
@@ -8,7 +9,7 @@ export function createCheckBoxCanvasControls({ canvas, viewport, renderer, note,
   const label = (row) =>
     canvas.setAttribute(
       'aria-label',
-      `${row.caption ?? '체크박스'} · ${row.state} · ${row.editable ? (row.kind === 'radio_button' ? 'Space로 선택' : 'Space로 상태 변경') : '읽기 전용'}`,
+      `${choiceCaptionText(row.caption ?? '체크박스')} · ${row.state} · ${row.editable ? (row.kind === 'radio_button' ? 'Space로 선택' : 'Space로 상태 변경') : '읽기 전용'}`,
     );
   const reset = () => {
     pending = false;

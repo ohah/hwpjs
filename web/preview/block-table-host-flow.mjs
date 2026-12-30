@@ -1,3 +1,4 @@
+import { lineBelowStackedTables } from './own-line-below-table.mjs';
 import { fieldEndAtHeldTable } from './held-page-table.mjs';
 import { layoutContent } from './layout.mjs';
 import { paragraphSpacePixels } from './paragraph-geometry.mjs';
@@ -69,6 +70,17 @@ export function measureBlockTableHost(
   ) {
     for (const control of controls) pageMarks.add(control.unit);
   }
+  // A numbered paragraph may start with a page restart and a header table.
+  // The list marker belongs to the text after the table.
+  if (
+    entries.length === 1 &&
+    entries[0].table.sourceGeometry?.geometry?.treat_as_character === false &&
+    paragraph.numberingLabel?.kind === 'number' &&
+    controls[0]?.kind === 'restart' &&
+    controls[0].unit < anchors[0].unit &&
+    /[^\ufffc]/u.test(paragraph.text.slice(anchors[0].unit + 1))
+  )
+    pageMarks.add(controls[0].unit);
   // A position directly before the first block table can share its line.
   // The text pass below still measures a prefix containing actual letters.
   if (
@@ -118,7 +130,7 @@ export function measureBlockTableHost(
     }
     // 처음 놓는 글이 문단의 첫 줄이다. 앞에 표만 있어도 들여쓰기와 머리표는 여기서 시작한다.
     if (!onlyObjects) opening ??= cursor;
-    const slice = paragraphSlice(paragraph, cursor, end, opening ?? cursor);
+    const slice = paragraphSlice(paragraph, cursor, end, onlyObjects ? end : (opening ?? cursor));
     const measured = layoutContent(
       { paragraphs: [slice], limited: false },
       width,
@@ -153,6 +165,20 @@ export function measureBlockTableHost(
     cursor = anchor.unit + 1;
   }
   if (!text(paragraph.text.length)) return unavailable('TablePagePlanLimit');
+  // A leading position keeps its caret, but a stack with no following text
+  // still owns one empty line below the last table, as in HWPX.
+  if (
+    controls.length === 1 &&
+    controls[0].kind === 'position' &&
+    pageMarks.has(controls[0].unit) &&
+    paragraph.text.length === structural.size + 1 + entries.length
+  ) {
+    const below = lineBelowStackedTables(paragraph, entries, measure);
+    if (below) {
+      sequence.push(below);
+      rows++;
+    }
+  }
   gap(paragraph.paragraphShape?.after);
   if (rows > maxRows) return unavailable('TablePagePlanLimit');
   return { state: 'measured', sequence, rowCount: rows };

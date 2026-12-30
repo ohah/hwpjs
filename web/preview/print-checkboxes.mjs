@@ -1,6 +1,7 @@
 import { inlineHwpxFormTextIndex } from './hwpx-form-inline.mjs';
 import { inlineCheckBoxIndex, checkBoxPositionKey } from './checkbox-inline-layout.mjs';
 import {
+  choiceCaptionText,
   FORM_CHOICE_GAP,
   FORM_CHOICE_SIZE,
   FORM_COMBO_TEXT_CUT,
@@ -261,7 +262,7 @@ export function assertPrintFormCaption(ctx, { form, width, height }, key) {
     const choice = form.checkBox;
     const button = form.form?.source.kind === 'push_button';
     const combo = form.form?.source.kind === 'combo_box';
-    const label = choice?.caption ?? form.label;
+    const label = choice?.caption != null ? choiceCaptionText(choice.caption) : form.label;
     if (!label) return;
     ctx.textAlign = button ? 'center' : 'left';
     const caption = ctx.measureText(label);

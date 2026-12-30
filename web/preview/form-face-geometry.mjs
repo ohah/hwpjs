@@ -15,3 +15,9 @@ export function formTextWrapWidth(width, kind, textOffset = FORM_TEXT_LEFT) {
       : Math.max(FORM_TEXT_WRAP_SIDES, textOffset + FORM_TEXT_CLIP);
   return Math.max(0, width - inset);
 }
+
+// A doubled ampersand in a choice caption prints as one literal ampersand.
+// The serialized caption stays intact for edits and source comparisons.
+export function choiceCaptionText(caption) {
+  return caption.replaceAll('&&', '&');
+}
