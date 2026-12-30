@@ -682,10 +682,17 @@ export function layoutTableBodyContent(
         if (hostFlow.state !== 'measured') return hostFlow;
         remaining -= hostFlow.rowCount;
         const lines = pageFootTableFlow(hostEntries, hostFlow);
-        sequence.push(
-          ...belowHostFloatingTableFlow(paragraph, hostEntries, lines, { columns: columnZones })
-            .sequence,
-        );
+        const around = belowHostFloatingTableFlow(paragraph, hostEntries, lines, {
+          columns: columnZones,
+        });
+        // With a prefix above an indivisible floating table, the rest of
+        // the paragraph can fill the page while the table waits for the next.
+        if (around !== lines && hostEntries.length === 1) {
+          const [{ table, tableIndex }] = hostEntries;
+          const deferral = tableDeferral(paragraph, table, measure);
+          if (deferral) entries[tableIndex].deferral = deferral;
+        }
+        sequence.push(...around.sequence);
         continue;
       }
       const first = entries[siblings[0]];

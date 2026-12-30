@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { layoutTableBodyContent } from '../../web/preview/table-body-content-layout.mjs';
 import { layoutFloatingTableBody } from '../../web/preview/floating-table-body-layout.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { withoutSpaceBelowTables } from '../../web/preview/below-host-floating-table-flow.mjs';
@@ -713,4 +714,36 @@ test('분할 표 앞의 한 쪽짜리 셀 각주가 계획과 최종 배치에 �
       .map((row) => row.pageOrdinal),
     [0, 0, 0, 1, 1, 1, 1, 2, 2],
   );
+});
+
+test('나눌 수 없는 표가 문단 첫 줄 아래에 다 들어가지 않으면 표만 다음 쪽으로 보낸다', () => {
+  const run = (height) => {
+    const content = tableBody(),
+      [table] = content.tables;
+    content.paragraphs[0].text = '\ufffc앞';
+    content.paragraphs[2].paragraphShape.after = 0;
+    content.paragraphs.pop();
+    content.paragraphFlows.pop();
+    table.sourceGeometry.geometry.vertical_offset = 1800;
+    table.sourceGeometry.geometry.height = table.cells[0].height = height * 75;
+    const before = structuredClone(content);
+    const layout = layoutTableBodyContent(
+      content,
+      (text) => ({ width: [...text].length * 10, height: 20 }),
+      100,
+    );
+    assert.equal(layout.state, 'paginated', layout.error);
+    assert.deepEqual(content, before);
+    return layout.rows.filter((row) => row.text).map((row) => [row.text, row.pageOrdinal]);
+  };
+  assert.deepEqual(run(90), [
+    ['앞', 0],
+    ['글', 0],
+    ['칸', 1],
+  ]);
+  assert.deepEqual(run(50), [
+    ['앞', 0],
+    ['칸', 0],
+    ['글', 0],
+  ]);
 });
