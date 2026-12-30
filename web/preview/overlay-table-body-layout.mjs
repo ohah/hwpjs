@@ -1,3 +1,4 @@
+import { followWrappedTable } from './overlay-table-companion.mjs';
 import { continueOverlayCells } from './overlay-table-continuation.mjs';
 import { blockTable } from './block-table-source.mjs';
 import { layoutInlineGroupTableCells } from './inline-group-table-cell-layout.mjs';
@@ -273,6 +274,16 @@ export function layoutOverlayTableBody(
       );
       if (split) return split;
     }
+    placed = followWrappedTable(
+      table,
+      content.tables,
+      base,
+      host,
+      reference,
+      placed,
+      (boxes, location) =>
+        projectOverlayTablePage(table, measured, boxes, { ...location, maxRows: remaining }),
+    );
     placed = continueOverlayCells(
       content,
       table,

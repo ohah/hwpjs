@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { followWrappedTable } from '../../web/preview/overlay-table-companion.mjs';
 import assert from 'node:assert/strict';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { layoutTableBodyContent } from '../../web/preview/table-body-content-layout.mjs';
@@ -456,4 +457,83 @@ test('actual nested inline fixture reports child width overflow instead of omitt
   assert(result.objects.some((object) => object.width > result.availableWidth));
   assert.equal(layoutTableBodyContent(loaded.content, measure, 20000).error, 'UnsupportedPageFlow');
   assert.deepEqual(loaded.content, before);
+});
+
+test('a label behind a wrapped table follows the same paragraph onto the next sheet', () => {
+  const t = frontTableFixture().tables[0];
+  const source = t.sourceGeometry;
+  Object.assign(source, { allow_overlap: true, text_wrap: 2, horizontal_relative: 2 });
+  source.geometry.vertical_offset = 7500;
+  t.rows = 1;
+  t.cells = t.cells.slice(0, 1);
+  t.cells[0].height = 1200;
+  source.geometry.height = 1200;
+  t.pagination.page_break = 'none';
+  const sibling = structuredClone(t);
+  sibling.tableNode = 2;
+  sibling.anchorUnit = 2;
+  sibling.sourceGeometry.text_wrap = 0;
+  sibling.sourceGeometry.geometry.vertical_offset = 750;
+  const host = {
+    section: 0,
+    paragraph: 0,
+    text: '\ufffc\ufffc',
+    startUnit: 0,
+    endUnit: 2,
+    height: 0,
+    pageOrdinal: 0,
+  };
+  const paper = { x: 20, y: 340, width: 600, height: 300 };
+  const page = { x: 20, y: 370, width: 600, height: 240 };
+  const boxes = { paper, page, column: page };
+  const base = {
+    pages: [{ ordinal: 1, section: 0, paper, page, columns: [page] }],
+    tableAnchors: [{ section: 0, tableNode: 2, hostParagraph: 0, anchorUnit: 2 }],
+    boxes: [
+      {
+        section: 0,
+        tableNode: 2,
+        pageOrdinal: 1,
+        x: 20,
+        y: 380,
+        width: 300,
+        height: 160,
+        referenceBoxes: boxes,
+      },
+    ],
+  };
+  const original = {
+    rectangle: { x: 20, y: 330, width: 200, height: 16 },
+    tablePaintLayer: 'behind',
+  };
+  const ref = {
+    pageOrdinal: 0,
+    referenceBoxes: { paper: { ...paper, y: 20 }, paragraph: { height: 0 } },
+  };
+  const all = [t, sibling];
+  const before = structuredClone([all, base, ref, host, original]);
+  const repeat = (refs, opts) => ({
+    state: 'placed',
+    rectangle: { x: 20, y: refs.paragraph.y + 100, width: 200, height: 16 },
+    ...opts,
+  });
+  const follow = () => followWrappedTable(t, all, base, host, ref, original, repeat);
+  const moved = follow();
+  assert.equal(moved.pageOrdinal, 1);
+  assert.equal(moved.rectangle.y, 470);
+  assert.deepEqual([all, base, ref, host, original], before);
+  host.text = '\ufffcA';
+  assert.equal(follow(), original);
+  host.text = '\ufffc\ufffc';
+  original.rectangle.y = 100;
+  assert.equal(follow(), original);
+  original.rectangle.y = 330;
+  base.boxes[0].height = 50;
+  assert.equal(follow(), original);
+  base.boxes[0].height = 160;
+  sibling.hostParagraph = 3;
+  assert.equal(follow(), original);
+  sibling.hostParagraph = 0;
+  source.allow_overlap = false;
+  assert.equal(follow(), original);
 });
