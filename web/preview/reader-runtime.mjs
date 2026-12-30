@@ -158,6 +158,7 @@ import { attachHwpxTables } from './hwpx-table-content.mjs';
 import { attachHwpxTableBorders } from './hwpx-table-border-content.mjs';
 import { attachCreatedTableAbilities, attachCreatedTables } from './created-table-content.mjs';
 import { attachDrawingTextBindings } from './drawing-text-content.mjs';
+import { withOpeningLines } from './opening-lines.mjs';
 import { withOpenedTables } from './stated-table-height.mjs';
 import { withOpenedTextBoxes } from './text-box-growth.mjs';
 import { attachEllipses } from './ellipse-content.mjs';
@@ -1739,6 +1740,7 @@ export function createReaderRuntime({
       try {
         withOpenedTextBoxes(editor, value.content);
         withOpenedTables(editor, value.content);
+        withOpeningLines(editor, value.content, message.kind === 'load');
         forgetStoredLines(value.content);
         let historyRevision, historyRevisions, historyStats;
         if (

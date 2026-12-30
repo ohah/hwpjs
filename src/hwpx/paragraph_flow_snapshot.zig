@@ -2,6 +2,7 @@
 const std = @import("std");
 const editor = @import("editor_session.zig");
 const Tree = @import("xml_part_tree.zig").Tree;
+const single = @import("stored_single_line.zig");
 pub const Host = enum { body, header, footer, footnote, endnote, drawing, other };
 pub const Row = struct {
     paragraph: usize,
@@ -23,6 +24,7 @@ pub const Row = struct {
     empty_line_eligible: bool = false,
     /// False in the text of a drawing or a table that has no lines in the file, as after an edit.
     stored_lines: bool = true,
+    stored_single_line: ?single.Line = null,
     /// Controls that show nothing but whose character shape makes their line higher.
     control_shapes: []@import("hidden_control_shapes.zig").Mark = &.{},
 };
@@ -179,6 +181,8 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
         row.column_zone_gap = zone_gap;
         row.empty_line_eligible = try emptyLineAt(&section.tree, paragraph);
         row.host = try host(&section.tree, node);
+        if (session.mutation_serial == 0 and session.sections.len == 1 and single_column and row.top_level and !continuation and !has_page_area)
+            row.stored_single_line = try single.read(a, &section.tree, node);
         row.stored_lines = row.top_level or (!continuation and storedLines(&section.tree, node));
         row.control_shapes = try @import("hidden_control_shapes.zig").read(a, &section.tree, &view.paragraphs[index]);
         row.note_context = try @import("note_paragraph_context.zig").read(&section.tree, node);
@@ -362,4 +366,30 @@ test "HWPX paragraph flow reads the columns of a section that starts with a book
     }
     try std.testing.expectEqual(@as(usize, 1), rows.len);
     try std.testing.expectEqual(@as(u32, 2), rows[0].column_declaration.?.count);
+}
+
+test "HWPX paragraph flow retains only complete single lines until mutation" {
+    const a = std.testing.allocator;
+    const start = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'>";
+    const run = "<p:run><p:t>A</p:t></p:run>";
+    const line = "<p:lineseg textpos='0' vertpos='2400' vertsize='1200' textheight='1200' baseline='1020' spacing='3000' horzpos='0' horzsize='48188' flags='393216'/>";
+    const array = "<p:linesegarray>" ++ line ++ "</p:linesegarray>";
+    const bytes = try @import("test_formula_fixture.zig").zipWithSection(a, start ++
+        "<p:p>" ++ run ++ array ++ "</p:p>" ++
+        "<p:p>" ++ run ++ "<p:linesegarray>" ++ line ++ line ++ "</p:linesegarray></p:p>" ++
+        "<p:p>" ++ run ++ array ++ array ++ "</p:p>" ++
+        "<p:p>" ++ run ++ "<p:linesegarray><p:lineseg textpos='0'/></p:linesegarray></p:p>" ++
+        "<p:p>" ++ run ++ "</p:p></s:sec>");
+    defer a.free(bytes);
+    var session = try editor.open(a, bytes, .{});
+    defer session.deinit();
+    const rows = try read(a, &session, 0);
+    defer free(a, rows);
+    try std.testing.expectEqual(@as(usize, 5), rows.len);
+    try std.testing.expectEqual(single.Line{ .height = 1200, .spacing = 3000, .width = 48188 }, rows[0].stored_single_line.?);
+    for (rows[1..]) |other| try std.testing.expect(other.stored_single_line == null);
+    session.mutation_serial += 1;
+    const changed = try read(a, &session, 0);
+    defer free(a, changed);
+    for (changed) |row| try std.testing.expect(row.stored_single_line == null);
 }

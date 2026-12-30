@@ -1,3 +1,4 @@
+import { storedBodyAdvances } from './stored-body-advances.mjs';
 import { isFootnoteColumnReservation } from './footnote-column-reservation.mjs';
 import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { isHwp5FloatingGroupCaption } from './hwp5-floating-group-caption.mjs';
@@ -650,7 +651,13 @@ function layoutPageBody(
   };
   const rows =
     !columnZones && rowY === undefined && columnBottom === undefined && minimumRowPage === undefined
-      ? paragraphKeepRows(measured.rows, bodyFlows, reference.boxes.page.height)
+      ? paragraphKeepRows(
+          measured.limited
+            ? measured.rows
+            : storedBodyAdvances(body, measured.rows, bodyFlows, reference.boxes.page),
+          bodyFlows,
+          reference.boxes.page.height,
+        )
       : measured.rows;
   const paginated = paginateRows
     ? paginateRows(rows, setting, bodyFlows, options, paginateBodyRows)

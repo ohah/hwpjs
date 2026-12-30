@@ -13,3 +13,5 @@
 2026-09-25 최종 소스에서 독립 조사기 반례·476개 corpus 집계와 ReleaseFast 실파일 shard 0~7이 모두 통과했습니다. 전용 합성 테스트는 Debug·ReleaseSafe·ReleaseFast에서 각각 6/6, 전체 Debug `zig build test --summary all`은 2,328/2,328, `zig build -Doptimize=ReleaseSafe`와 두 최적화 모드 전체 `audit --summary all`은 종료 코드 0입니다. 문서 진입점 합성 ZIP 테스트에서 실제 숫자·상위 비트·한도 오류도 확인했습니다. 적대적 반례는 namespace 선언/동명 요소 혼동, 빈 배열의 손실, signed 필드 상위 비트 강제 음수화, 음수 좌표의 거부, 손상 숫자의 0 대체, 정확한 예산과 할당 실패를 각각 겨냥했습니다. 이 검증은 직접 줄 조각 원값에 한정되며 레이아웃/문서 모델/편집·저장을 증명하지 않습니다.
 
 2026-09-28 현재 소스 재검증: Debug·ReleaseSafe·ReleaseFast `HWPX line segments` 집중 각 6/6개와 독립 Python 조사기 자체 반례가 통과했습니다. 허용 476개 문서의 직접 배열 213,905개·줄 조각 254,480개·빈 배열 6개, `flags` 상위 비트 5,790개·`spacing` 음수 1,660개·`horzpos` 음수 203개를 재확인했습니다. 빈 배열 표본의 SHA-256과 `version.xml` 5.1.1.0도 다시 확인했습니다. 과거 전체 audit와 Zig known 실파일 8개 shard는 이번 묶음에서 재실행하지 않았고, XSD 전반·실제 조판·재저장 의미는 검증하지 않습니다.
+
+편집기에서 저장된 한 줄의 높이를 다시 쓰는 조건과 한컴 인쇄 결과는 [단일 글줄이 남은 HWPX 본문](hancom-line-layout.md#단일-글줄이-남은-hwpx-본문)에 기록합니다.

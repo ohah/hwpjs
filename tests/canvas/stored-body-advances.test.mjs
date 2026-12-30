@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createReaderRuntime } from '../../web/preview/reader-runtime.mjs';
+import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
+import { decodeParagraphFlow } from '../../js/hwpx-page-settings.mjs';
+
+const fixture = fileURLToPath(
+  new URL('../../apps/docs/docs/public/editor/fixtures/chart-data-edit.hwpx', import.meta.url),
+);
+const sample = () =>
+  execFileSync('python3', [
+    '-I',
+    '-c',
+    `
+import io, sys, zipfile, re
+out = io.BytesIO()
+with zipfile.ZipFile(sys.argv[1]) as source, zipfile.ZipFile(out, 'w') as target:
+    for part in source.infolist():
+        data = source.read(part)
+        if part.filename == "Contents/section0.xml":
+            text = data.decode()
+            first = text[:text.index("<hp:p ")]
+            settings = re.search("<hp:secPr .*?</hp:secPr>", text, re.S)[0]
+            settings = re.sub('<hp:pagePr [^>]+>', '<hp:pagePr landscape="WIDELY" width="59528" height="84188" gutterType="LEFT_ONLY">', settings)
+            settings = re.sub('<hp:margin [^>]+/>', '<hp:margin header="2834" footer="2834" gutter="0" left="5669" right="5669" top="4251" bottom="4251"/>', settings)
+            parts = []
+            for i in range(35):
+                lead = 3000 if i==28 else 1200
+                parts.append(f'<hp:p id="{i+1}" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="0">{settings if i==0 else ""}<hp:t>문단{i:02}</hp:t></hp:run><hp:linesegarray><hp:lineseg textpos="0" vertpos="{i*1200}" vertsize="1200" textheight="1200" baseline="1020" spacing="{lead}" horzpos="0" horzsize="48188" flags="393216"/></hp:linesegarray></hp:p>')
+            data = (first + ''.join(parts) + '</hs:sec>').encode()
+        target.writestr(part,data)
+sys.stdout.buffer.write(out.getvalue())
+`,
+    fixture,
+  ]);
+
+const layout = (content) =>
+  layoutPageContent(content, (text) => ({ width: text.length * 7, height: 1000 / 75 }));
+test('complete HWPX lines fit by ink, advance by saved height and retain only unchanged owners', async (t) => {
+  const wasmModule = await WebAssembly.compile(
+    await readFile(
+      process.env.HWPJS_TEST_WASM ??
+        new URL('../../apps/docs/docs/public/editor/hwpjs/hwpjs.wasm', import.meta.url),
+    ),
+  );
+  const open = async (bytes) => {
+    const runtime = createReaderRuntime({ wasmModule });
+    t.after(() => runtime.dispose());
+    const send = async (message) => {
+      const response = await runtime.request(message);
+      assert.equal(response.error, undefined);
+      return response;
+    };
+    const { content } = await send({ kind: 'load', format: 'hwpx', bytes });
+    return { content, send };
+  };
+  const bytes = sample();
+  const { content, send } = await open(bytes);
+  const initial = layout(content);
+  assert.equal(initial.state, 'paginated', initial.error);
+  assert.deepEqual(
+    initial.pages.map((p) => initial.rows.filter((r) => r.pageOrdinal === p.ordinal).length),
+    [29, 6],
+  );
+  assert.equal(initial.rows[28].height, 56);
+  assert.equal(initial.rows[28].pageFitHeight, 16);
+  assert.equal(initial.rows[28].textHeight, 1000 / 75);
+  assert.ok(Math.abs(initial.rows[28].textTop - (200 / 75) * 0.85) < 1e-8);
+  assert.equal(initial.rows[29].y, initial.pages[1].page.y);
+  const enabled = await send({ kind: 'enable' });
+  assert.equal(layout(enabled.content).pages.length, 2);
+  const edit = await send({
+    kind: 'splice',
+    section: 0,
+    paragraph: 1,
+    startUnit: 1,
+    endUnit: 2,
+    text: 'X',
+  });
+  const changed = layout(edit.content);
+  assert.equal(changed.pages.length, 2);
+  assert.equal(changed.rows[1].text, '문X01');
+  assert.ok(changed.rows[1].height < 32);
+  assert.equal(changed.rows[0].height, 32);
+  assert.equal(changed.rows[2].height, 32);
+  const saved = await send({ kind: 'save', allowStaleLayout: true });
+  const reopened = layout((await open(saved.bytes)).content);
+  const rowInfo = (doc) => doc.rows.map((r) => [r.text, r.height, r.y, r.pageOrdinal]);
+  assert.deepEqual(rowInfo(reopened), rowInfo(changed));
+  assert.deepEqual(rowInfo(layout((await send({ kind: 'undo' })).content)), rowInfo(initial));
+  assert.deepEqual(rowInfo(layout((await send({ kind: 'redo' })).content)), rowInfo(changed));
+  for (const key of ['width', 'height', 'spacing']) {
+    const copy = structuredClone(content);
+    copy.paragraphFlows[3].stored_single_line[key] = -1;
+    assert.equal(layout(copy).pages.length, 1);
+    assert.throws(
+      () => decodeParagraphFlow(new TextEncoder().encode(JSON.stringify(copy.paragraphFlows))),
+      /InvalidParagraphFlow/,
+    );
+  }
+  const noCache = structuredClone(content);
+  for (const flow of noCache.paragraphFlows) delete flow.stored_single_line;
+  assert.equal(layout(noCache).pages.length, 1);
+});
