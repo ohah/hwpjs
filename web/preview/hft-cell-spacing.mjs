@@ -1,4 +1,4 @@
-import { externalHft, externalHftDotum } from './character-font-display.mjs';
+import { externalHft, externalHftDotum, plainHft } from './character-font-display.mjs';
 import { characterSpacingDelta } from './character-spacing-arithmetic.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 
@@ -100,6 +100,25 @@ export function hftCellSpacing(format, sourceAt, metrics, shape, { text, unit },
   };
 }
 
+// HWP5 may name both external faces in English. HWPX omits the names.
+// This pair still prints in HCRBatang when both faces have the plain serif profile.
+export function externalBatangPair(format, hangul, latin) {
+  if (hangul?.name !== '휴먼명조' || latin?.name !== 'HCI Poppy') return false;
+  if (externalHft(format, hangul) && externalHft(format, latin)) return true;
+  if (format !== 'hwp5') return false;
+  const named = (source, name) => {
+    const meta = source.metadata;
+    return (
+      meta?.attributes === 0x62 &&
+      meta.defaultName === name &&
+      plainHft(format, source) &&
+      !meta.font?.binaryItemIDRef &&
+      meta.typeInfo.every((value, index) => value === (index === 0 ? 1 : 0))
+    );
+  };
+  return named(hangul, 'Human Myeongjo') && named(latin, 'HCI Poppy');
+}
+
 // Mac Viewer print widths for the external HFT pair in thousandths of an em.
 const upper = [
   706, 605, 685, 719, 627, 617, 683, 734, 305, 315, 660, 605, 839, 734, 732, 603, 705, 660, 627,
@@ -131,7 +150,7 @@ export function batangCellWidth(format, sourceAt, source, shape, ch) {
   }
   if (!em) return null;
   const hangul = language === 'hangul' ? source : sourceAt(shape.id, '가', 0);
-  if (hangul?.name !== '휴먼명조' || !externalHft(format, hangul)) return null;
+  if (hangul?.name !== '휴먼명조') return null;
   const latin = language === 'latin' ? source : sourceAt(shape.id, 'A', 0);
-  return latin?.name === 'HCI Poppy' && externalHft(format, latin) ? em / 1000 : null;
+  return externalBatangPair(format, hangul, latin) ? em / 1000 : null;
 }

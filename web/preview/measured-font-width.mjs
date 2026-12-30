@@ -5,7 +5,12 @@ import {
   externalHftDotum,
   plainHft,
 } from './character-font-display.mjs';
-import { batangCellWidth, dotumNumericMarks, humanBatang } from './hft-cell-spacing.mjs';
+import {
+  batangCellWidth,
+  dotumNumericMarks,
+  externalBatangPair,
+  humanBatang,
+} from './hft-cell-spacing.mjs';
 import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
 import { automaticNumberSource } from './automatic-number-text.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
@@ -372,11 +377,11 @@ export function createMeasuredFontWidth(
       (dot || (source?.language === 'hangul' && /^[가-힣]$/.test(text)))
     ) {
       const hangul = dot ? sourceAt(shape.id, '가', 0) : source;
-      if (hangul?.name === '휴먼명조' && externalHft(content.format, hangul)) {
-        const latin = sourceAt(shape.id, 'A', 0);
-        if (latin?.name === 'HCI Poppy' && externalHft(content.format, latin))
-          return pixels() * 0.97 || null;
-      }
+      if (
+        hangul?.name === '휴먼명조' &&
+        externalBatangPair(content.format, hangul, sourceAt(shape.id, 'A', 0))
+      )
+        return pixels() * 0.97 || null;
     }
     if (
       source?.name === 'HCI Poppy' &&

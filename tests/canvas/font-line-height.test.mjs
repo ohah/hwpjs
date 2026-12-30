@@ -173,6 +173,29 @@ test('the external HFT Human Myeongjo and Poppy pair prints Hangul in HCR Batang
       );
     }
   }
+  const named = (rows) => {
+    for (const [i, row] of rows.entries()) {
+      row.attributes = 0x62;
+      row.defaultName = i === 0 ? 'Human Myeongjo' : 'HCI Poppy';
+      row.typeInfo[0] = 1;
+    }
+  };
+  for (const bold of [false, true]) near(width('hwp5', bold, named), 19.4);
+  for (const i of [0, 1]) {
+    for (const change of [
+      { defaultName: 'Some other font' },
+      { substitute: { name: '다른 글꼴' } },
+      { typeInfo: [1, 0, 2, 0, 0, 0, 0, 0, 0, 0] },
+    ]) {
+      near(
+        width('hwp5', false, (rows) => {
+          named(rows);
+          Object.assign(rows[i], change);
+        }),
+        20,
+      );
+    }
+  }
   near(
     width('hwpx', false, (rows) => {
       rows[1].font.isEmbedded = '1';
