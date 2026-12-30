@@ -270,7 +270,7 @@ export async function capturePrintPages(
       renderer = createDocumentOutputRenderer(measurement);
       connect(renderer, charts.length ? { includePrintTitleSource: true } : null);
       const output = renderer.documentOutputPort;
-      const initialLayout = renderer.show(content);
+      const initialLayout = renderer.show(content, { sourceState: snapshot.state });
       if (charts.length) await wait(output.settleChartResources());
       const settledLayout = charts.length ? output.reflow() : initialLayout,
         used = fitPrintScale(settledLayout.pages, scale);
@@ -344,6 +344,7 @@ export async function capturePrintPages(
       allow(DEADLINE_MS + MAX_PRINT_PAGES * PAGE_DEADLINE_MS);
       await wait(document.fonts.ready);
       const shown = await captureShownPages(content, {
+        sourceState: snapshot.state,
         canvas: measurementCanvas(),
         realm,
         scale,

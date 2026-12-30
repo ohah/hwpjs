@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { EditorState } from '@hwpjs/core';
 import assert from 'node:assert/strict';
 import { capturePrintPages } from '../../web/preview/host-print.mjs';
 
@@ -40,7 +41,7 @@ const text = (count) => ({
   pageSettings: [setting],
 });
 
-function host(t) {
+function host(t, onPage) {
   const calls = [];
   const context = (canvas) =>
     new Proxy(
@@ -79,6 +80,7 @@ function host(t) {
       return (this.context ??= context(this));
     }
     async convertToBlob({ type }) {
+      onPage?.();
       return new Blob([`${this.width}x${this.height}`], { type });
     }
   }
@@ -143,4 +145,53 @@ test('a document without pages keeps its first reason', async (t) => {
     capturePrintPages(editor(content), document, { scale: 1 }),
     /IncompletePrintLayout/,
   );
+});
+
+function printSource(isCurrent = () => true) {
+  const state = new EditorState({
+    editorId: 'print',
+    documentId: 'sheet',
+    generation: 1,
+    operationRevision: 0,
+    viewRevision: 0,
+    stateVersion: 0,
+    status: 'ready',
+    content: { ...text(150), curves: [{}] },
+  });
+  return {
+    ...editor(state.content),
+    captureDocumentOutput: async () => ({ state, isCurrent, confirmCurrent: async () => {} }),
+  };
+}
+
+test('shown sheets from a captured EditorState paint each paragraph once in order', async (t) => {
+  const { document, calls } = host(t);
+  const job = await capturePrintPages(printSource(), document, { scale: 1, encoding: 'jpeg' });
+  assert.equal(job.asShown, true);
+  assert.ok(job.pages.length > 1);
+  const painted = calls
+    .filter(([, name]) => name === 'fillText')
+    .map(([, , value]) => value)
+    .join('')
+    .replaceAll(' ', '');
+  assert.equal(
+    painted,
+    text(150)
+      .paragraphs.map((p) => p.text.replace(' ', ''))
+      .join(''),
+  );
+});
+
+test('an editor change during the first sheet cancels the rest of the print job', async (t) => {
+  let pages = 0;
+  const { document } = host(t, () => pages++);
+  await assert.rejects(
+    capturePrintPages(
+      printSource(() => pages === 0),
+      document,
+      { scale: 1, encoding: 'jpeg' },
+    ),
+    /StalePrintDocument/,
+  );
+  assert.equal(pages, 1);
 });

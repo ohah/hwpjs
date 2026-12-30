@@ -14,7 +14,18 @@ const POLL_MS = 15;
  */
 export async function captureShownPages(
   content,
-  { canvas, realm, scale, singleSection, shownRange, connect, check, wait, page: keepPage },
+  {
+    canvas,
+    realm,
+    scale,
+    singleSection,
+    shownRange,
+    connect,
+    check,
+    wait,
+    page: keepPage,
+    sourceState,
+  },
 ) {
   const frames = [];
   let ratio = 1;
@@ -42,7 +53,7 @@ export async function captureShownPages(
   try {
     connect(renderer);
     const letters = recordPageText(canvas.getContext('2d'));
-    renderer.show(content);
+    renderer.show(content, { sourceState });
     await settle();
     const layout = renderer.layout();
     if (layout.state !== 'paginated' || layout.limited || layout.pageLayoutError)

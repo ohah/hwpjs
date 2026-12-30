@@ -45,6 +45,7 @@ const importer = (relative) => pathToFileURL(resolve(root, relative)).href;
 const surface = importer('packages/vanilla/src/surface.ts');
 const indexImporters = new Set([
   importer('web/preview/owned-body-draft-paragraph-index.mjs'),
+  importer('tests/hwpx/print-shown-pages.test.mjs'),
   surface,
   importer('packages/vanilla/tests/undo-onset-surface-fixture.ts'),
   importer('packages/vanilla/tests/table-grid-view-surface.test.ts'),

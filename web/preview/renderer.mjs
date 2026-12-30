@@ -581,6 +581,8 @@ export function createRenderer(
   let pictureStamp;
   let strokeOwners, strokeOwnersOf;
   let sourceObservationState = null;
+  // Detached print sheets can reuse the verified immutable paragraph coordinates across pages.
+  let sheetParagraphLookup = null;
   let ownedBodyDraftProjection = null;
   // What the current layout was measured with, for a change of text that keeps its lines.
   let draftMeasurement = null;
@@ -1546,6 +1548,7 @@ export function createRenderer(
     const paintParagraphLookup =
       output?.paragraphLookup ??
       ownedBodyDraftProjection?.beginFrame() ??
+      (display === content ? sheetParagraphLookup : null) ??
       createStatePaintParagraphLookup(display.paragraphs, sourceObservationState, display);
     const formattingMarkCellScope = displayOptions.formattingMarks
       ? createFormattingMarkCellScope(display, layout.rows, layout.repeatedTableHeaderRows ?? [])
@@ -3809,6 +3812,10 @@ export function createRenderer(
         selectedObject = selectedObjectSource = selectedObjectEpoch = null;
       const laidOut = projectionDeferred ? null : { content, display, draft };
       content = value;
+      sheetParagraphLookup =
+        environment.sheetOnly && sourceObservationState
+          ? createStatePaintParagraphLookup(content.paragraphs, sourceObservationState, content)
+          : null;
       geometryEvidence = nextGeometryEvidence;
       // Source version continuity must survive skipped intermediate layouts.
       // observe issues no measurement scope or geometry/selection authority.
@@ -4142,6 +4149,7 @@ export function createRenderer(
       )
         return false;
       sourceObservationState = state;
+      sheetParagraphLookup = null;
       return true;
     },
     captureSourceTableCellHeightMinimums(table, rectangle) {
@@ -4229,6 +4237,7 @@ export function createRenderer(
       canvas.width = resetWidth;
       ownedBodyDraftProjection = null;
       sourceObservationState = null;
+      sheetParagraphLookup = null;
       content = { paragraphs: [], limited: false };
       paragraphLookup.clear();
       draft = null;
@@ -4585,6 +4594,7 @@ export function createRenderer(
       cellHeightMeasurement = cellHeightCapture = null;
       queuedTypingHold = null;
       rendererGlyphMetrics.close();
+      sheetParagraphLookup = null;
       clearTimeout(pageStep);
       pageLayoutSession.clear();
       nativeGeometry.clear();
