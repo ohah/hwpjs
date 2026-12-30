@@ -1,3 +1,4 @@
+import { projectColumnCells } from './column-cell-cuts.mjs';
 import { planMultipleTablePages } from './multiple-table-page-plan.mjs';
 import { projectTablePageFragments } from './table-page-fragments.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
@@ -16,7 +17,7 @@ export function layoutMeasuredMultipleTables(
 ) {
   if (
     Array.isArray(entries) &&
-    // Text in columns has no cuts within a cell, so its tables part between their rows alone.
+    // Oversized cells in columns are split when preparing their table bands.
     !cellCutBodyOptionsError(options, { positionedRows: true }) &&
     (cutCells ||
       entries.some(
@@ -69,16 +70,24 @@ export function layoutMeasuredMultipleTables(
     const padding = resolveTablePadding(entry.table, entry.padding);
     if (entry.padding === 'source' && !padding)
       return { state: 'unavailable', error: 'MissingTableSourceInsets' };
-    const projected = projectTablePageFragments(
-      entry.table,
-      entry.measured.grid,
-      entry.measured.flows,
-      plan.plans[index],
-      { origin: entry.origin, padding, maxRows: maxRows - rows.length },
-    );
+    const projected = plan.plans[index].columnCells
+      ? projectColumnCells(entry, plan.plans[index], {
+          origin: entry.origin,
+          padding,
+          maxRows: maxRows - rows.length - repeatedTableHeaderRows.length,
+        })
+      : projectTablePageFragments(
+          entry.table,
+          entry.measured.grid,
+          entry.measured.flows,
+          plan.plans[index],
+          { origin: entry.origin, padding, maxRows: maxRows - rows.length },
+        );
     if (projected.state !== 'placed') return projected;
     rows.push(...projected.rows);
     boxes.push(...projected.boxes);
+    repeatedTableHeaderRows.push(...(projected.repeatedTableHeaderRows ?? []));
+    repeatedTableHeaderBoxes.push(...(projected.repeatedTableHeaderBoxes ?? []));
     tableCaptionBounds.push(...(projected.tableCaptionBounds ?? []));
     flowPictures.push(...(projected.flowPictures ?? []));
     const repeated = projectRepeatedTableHeaders(

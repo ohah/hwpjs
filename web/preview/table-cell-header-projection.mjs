@@ -6,7 +6,7 @@ export function projectCellTableHeaders(
   table,
   measured,
   placements,
-  { origin, padding, firstTop = 0, maxRows = 20000 } = {},
+  { origin, padding, firstTop = 0, maxRows = 20000, columnFragments = false } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   const header = selectRepeatedTableHeader(table, measured?.grid?.rows);
@@ -27,7 +27,7 @@ export function projectCellTableHeaders(
     cells: header.cells,
     y: row.y + (index === 0 ? firstTop : 0),
   }));
-  const options = { origin, padding, maxRows };
+  const options = { origin, padding, maxRows, columnFragments };
   const canonical = projectRepeatedTableHeaders(table, measured, fragments.slice(0, 1), {
     ...options,
     canonical: true,

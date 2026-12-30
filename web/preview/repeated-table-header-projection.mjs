@@ -47,13 +47,12 @@ export function projectRepeatedTableHeaders(table, measured, fragments, options 
     boxes = [],
     pages = new Set();
   for (const fragment of fragments) {
-    if (
-      pages.has(fragment.pageOrdinal) ||
-      fragment.startRow !== 0 ||
-      fragment.endRow !== header.endRow
-    )
+    const key = options.columnFragments
+      ? fragment.pageOrdinal + ':' + fragment.columnOrdinal
+      : fragment.pageOrdinal;
+    if (pages.has(key) || fragment.startRow !== 0 || fragment.endRow !== header.endRow)
       return fail('InvalidRepeatedTableHeader');
-    pages.add(fragment.pageOrdinal);
+    pages.add(key);
     const projected = projectTablePageFragments(
       scoped,
       grid,

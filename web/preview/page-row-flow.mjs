@@ -370,9 +370,10 @@ export function paginateBodyRows(
         cursor = zoneTop;
       }
     } else if (
-      key !== previous &&
-      flow.column_break === true &&
-      result.length + flowAnchors.length > 0
+      (key !== previous && flow.column_break === true && result.length + flowAnchors.length > 0) ||
+      (source.continuingColumnCell === true &&
+        source.tableIndex !== undefined &&
+        source.bandOrdinal > 0)
     ) {
       if (!nextColumn()) return unavailable('PageFlowLimit');
     }

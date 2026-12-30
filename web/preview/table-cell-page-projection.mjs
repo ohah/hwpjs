@@ -32,6 +32,7 @@ export function projectCellPageCuts(
     maxRows = 20000,
     maxInspections = 400000,
     maxFragments = 2000,
+    columnFragments = false,
   } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
@@ -126,7 +127,12 @@ export function projectCellPageCuts(
       !placement ||
       ![placement.x, placement.y].every(Number.isFinite) ||
       !Number.isSafeInteger(placement.pageOrdinal) ||
-      placement.pageOrdinal <= previousPage
+      placement.pageOrdinal < previousPage ||
+      (columnFragments &&
+        (!Number.isSafeInteger(placement.columnOrdinal) || placement.columnOrdinal < 0)) ||
+      (placement.pageOrdinal === previousPage &&
+        (!columnFragments ||
+          placement.columnOrdinal <= placements[fragmentIndex - 1].columnOrdinal))
     )
       return unavailable('InvalidCellPageProjection');
     previousPage = placement.pageOrdinal;
