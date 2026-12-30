@@ -71,7 +71,19 @@ export function externalHft(format, source) {
 }
 
 export function externalHftDotum(format, source) {
-  return source?.name === '한양중고딕' && externalHft(format, source);
+  if (source?.name !== '한양중고딕') return false;
+  if (externalHft(format, source)) return true;
+  // These HWP5 faces also record a Latin default name. The Mac viewer
+  // still prints the digits in HCRDotum, as for the HFT without that name.
+  const meta = source.metadata;
+  return (
+    format === 'hwp5' &&
+    meta?.attributes === 0x62 &&
+    (meta.defaultName === 'HY Junggothic' || meta.defaultName === 'HY JungGothic') &&
+    plainHft(format, source) &&
+    !meta.font?.binaryItemIDRef &&
+    meta.typeInfo.every((value, index) => value === (index === 0 ? 2 : 0))
+  );
 }
 
 export function createCharacterFontSource(content) {

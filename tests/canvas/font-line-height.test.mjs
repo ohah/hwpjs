@@ -58,7 +58,8 @@ test('external HFT Latin and Hangul runs use different lines in the same table c
       fontFaceMetadata: ['hangul', 'latin'].map((language) => ({ language, id: 0, ...metadata })),
     });
   const cell = { ...paragraph('가1A나', { fontLineHeight: true }), tableCell: true };
-  for (const metadata of [xml, binary]) {
+  const named = { ...binary, attributes: 0x62, defaultName: 'HY Junggothic' };
+  for (const metadata of [xml, binary, named, { ...named, defaultName: 'HY JungGothic' }]) {
     const fontAt = configured(metadata);
     const measure = createPreviewTextMeasure(context, fontAt, { projectionMemo: true });
     const off = { ...cell, paragraphShape: {} };
@@ -83,6 +84,11 @@ test('external HFT Latin and Hangul runs use different lines in the same table c
     { ...binary, attributes: 65 },
     { ...binary, substitute: { kind: 1, name: '다른 글꼴' } },
     { ...binary, typeInfo: [] },
+    { ...named, attributes: 0x61 },
+    { ...named, attributes: 0x42 },
+    { ...named, defaultName: '다른 글꼴' },
+    { ...named, substitute: { kind: 1, name: '다른 글꼴' } },
+    { ...named, typeInfo: [2, 1, ...Array(8).fill(0)] },
   ]) {
     assert.equal(configured(metadata).fontLine(cell, 1), null);
   }
