@@ -879,11 +879,14 @@ export function createRenderer(
       canvas.width = paintedSize.width = pixelWidth;
       canvas.height = paintedSize.height = pixelHeight;
     }
+    // Both print paths map the whole sheet to the rounded raster, including
+    // its last partial pixel. The PDF text layer uses this same transform.
+    const printSheet = environment.sheetOnly && environment.printSheet && width > 0 && height > 0;
     ctx.setTransform(
-      output?.scaleX ?? ratio * metrics.scale,
+      output?.scaleX ?? (printSheet ? pixelWidth / width : ratio * metrics.scale),
       0,
       0,
-      output?.scaleY ?? ratio * metrics.scale,
+      output?.scaleY ?? (printSheet ? pixelHeight / height : ratio * metrics.scale),
       0,
       0,
     );

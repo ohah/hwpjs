@@ -128,6 +128,17 @@ test('a document with an object no print check covers is printed as the screen s
     job.pages.map((page) => [page.ordinal, page.pixelWidth, page.pixelHeight, page.jpeg.type]),
     job.pages.map((_, index) => [index, 1588, 2246, 'image/jpeg']),
   );
+  // The sheet fills the rounded pixel dimensions, just as on the verified path.
+  const [page] = job.pages;
+  const transforms = calls.filter(([kind, name]) => kind === 'screen' && name === 'setTransform');
+  assert.deepEqual(transforms.at(-1).slice(2), [
+    page.pixelWidth / page.widthCssPx,
+    0,
+    0,
+    page.pixelHeight / page.heightCssPx,
+    0,
+    0,
+  ]);
   // Every line is painted once, on white paper and without the gray around the sheets.
   const lines = calls.filter(([, name, value]) => name === 'fillText' && value === '줄');
   assert.equal(lines.length, 150);
