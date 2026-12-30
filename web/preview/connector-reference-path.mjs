@@ -25,7 +25,21 @@ export function connectorReferencePath(source, rendering) {
     const route = rendering.controls.map((p) => p.slice());
     return { state: 'planned', policy: 'rhwp_reference', endpoints: [route[0], route[3]], route };
   }
-  if (!raw || !['STRAIGHT_NOARROW', 'STRAIGHT_ONEWAY', 'STRAIGHT_BOTH'].includes(raw.raw_type))
+  const flattened = raw?.flattened_native_id === 610496364;
+  if (
+    flattened &&
+    (raw.raw_type !== null ||
+      raw.start !== null ||
+      raw.end !== null ||
+      raw.controls_present !== false ||
+      raw.controls?.length !== 0 ||
+      rendering.controls?.length !== 0)
+  )
+    return fail('UnsupportedConnectorControlPath');
+  if (
+    !raw ||
+    (!flattened && !['STRAIGHT_NOARROW', 'STRAIGHT_ONEWAY', 'STRAIGHT_BOTH'].includes(raw.raw_type))
+  )
     return fail('UnsupportedConnectorPathType');
   let points;
   if (!raw.controls_present && raw.controls?.length === 0) points = rendering.endpoints;
@@ -41,6 +55,13 @@ export function connectorReferencePath(source, rendering) {
     !Array.isArray(points) ||
     points.length !== 2 ||
     !points.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+  )
+    return fail('InvalidConnectorPathPoints');
+  if (
+    flattened &&
+    (points[0].some((v) => v !== 0) ||
+      !points[1].every((v) => Number.isInteger(v) && v >= 0 && v <= 0x7fffffff) ||
+      points[1].filter((v) => v > 0).length !== 1)
   )
     return fail('InvalidConnectorPathPoints');
   return { state: 'planned', policy: 'rhwp_reference', endpoints: points.map((p) => p.slice()) };

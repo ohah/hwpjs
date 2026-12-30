@@ -7,7 +7,7 @@ pub fn nodes(a: std.mem.Allocator, tree: *const Tree, max_nodes: usize) ![]u32 {
     var result: std.ArrayList(u32) = .empty;
     defer result.deinit(a);
     for (tree.elements, 0..) |element, index| {
-        if (!element.is(@import("document_xml.zig").paragraph_uri, "connectLine")) continue;
+        if (!element.is(@import("document_xml.zig").paragraph_uri, "connectLine") and !(element.is(@import("document_xml.zig").paragraph_uri, "unknownObj") and try @import("flattened_connector.zig").read(a, tree, index) != null)) continue;
         if (result.items.len == max_nodes) return error.LimitExceeded;
         try result.append(a, std.math.cast(u32, index) orelse return error.LimitExceeded);
     }
@@ -15,6 +15,7 @@ pub fn nodes(a: std.mem.Allocator, tree: *const Tree, max_nodes: usize) ![]u32 {
 }
 
 pub fn encode(a: std.mem.Allocator, tree: *const Tree, node: usize) ![]u8 {
+    if (try @import("flattened_connector.zig").read(a, tree, node) != null) return std.json.Stringify.valueAlloc(a, .{ .sourceOnly = true, .node = node, .geometry = .{ .flattened_native_id = @as(u32, 610496364), .raw_type = null, .known_type = false, .start = null, .end = null, .controls_present = false, .controls = [0]u32{}, .unexpected_children = 0 } }, .{});
     var value = try geometry.read(a, tree, node, .{});
     defer value.deinit();
     return std.json.Stringify.valueAlloc(a, .{ .sourceOnly = true, .node = node, .geometry = .{
@@ -28,6 +29,13 @@ pub fn encode(a: std.mem.Allocator, tree: *const Tree, node: usize) ![]u8 {
     } }, .{});
 }
 pub fn encodeRendering(a: std.mem.Allocator, tree: *const Tree, node: usize) ![]u8 {
+    if (try @import("flattened_connector.zig").read(a, tree, node)) |points| return std.json.Stringify.valueAlloc(a, .{
+        .sourceOnly = true,
+        .coordinateSpace = "renderingInfo",
+        .node = node,
+        .endpoints = points,
+        .controls = [0]u32{},
+    }, .{});
     var points = try @import("connector_rendering_points.zig").read(a, tree, node, 1024);
     defer points.deinit(a);
     return std.json.Stringify.valueAlloc(a, .{ .sourceOnly = true, .coordinateSpace = "renderingInfo", .node = node, .endpoints = points.endpoints, .controls = points.controls }, .{});

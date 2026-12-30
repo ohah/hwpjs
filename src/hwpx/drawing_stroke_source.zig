@@ -8,7 +8,7 @@ pub fn encode(a: std.mem.Allocator, tree: *const Tree, node: usize, profile: pol
     if (node >= tree.elements.len) return error.InvalidDrawingStrokeNode;
     const element = tree.elements[node];
     const uri = @import("document_xml.zig").paragraph_uri;
-    if (!element.is(uri, "line") and !element.is(uri, "connectLine")) return error.InvalidDrawingStrokeNode;
+    if (!element.is(uri, "line") and !element.is(uri, "connectLine") and try @import("flattened_connector.zig").read(a, tree, node) == null) return error.InvalidDrawingStrokeNode;
     var value = try @import("line_shape_values.zig").read(a, tree, node, 4096);
     defer value.deinit();
     if (value.attributes.color) |raw| value.attributes.color = try policy.decodeText(value.arena.allocator(), profile, .line_color, raw);

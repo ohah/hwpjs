@@ -6,13 +6,16 @@ pub const Snapshot = struct { current: bool = true, node: usize, paragraph: usiz
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index: usize, node: usize) !Snapshot {
     if (section_index >= session.sections.len) return error.InvalidSectionIndex;
     const section = &session.sections[section_index];
-    const anchor = try host.sourceAnchor(&section.tree, node);
+    const flat = try @import("flattened_connector.zig").read(a, &section.tree, node) != null;
+    const common = @import("drawing_display_host.zig");
+    const policy: common.Policy = .{ .local = "unknownObj", .kind = .unknown_object, .invalid_node = error.InvalidConnectorGeometryNode, .switch_host = error.UnsupportedConnectorSwitchHost, .missing_paragraph = error.MissingConnectorDisplayParagraph, .unsupported_anchor = error.UnsupportedConnectorAnchor };
+    const anchor = if (flat) try common.sourceAnchor(&section.tree, node, policy) else try host.sourceAnchor(&section.tree, node);
     var view = try @import("display_current_paragraphs.zig").read(a, section, session.options);
     defer view.deinit(a);
-    const paragraph = try host.currentOrdinal(&section.tree, view.paragraphs, section.first_paragraph, node);
+    const paragraph = if (flat) try common.currentOrdinal(&section.tree, view.paragraphs, section.first_paragraph, node, policy) else try host.currentOrdinal(&section.tree, view.paragraphs, section.first_paragraph, node);
     const index = std.math.sub(usize, paragraph, section.first_paragraph) catch return error.SourceBindingMismatch;
     if (index >= view.paragraphs.len) return error.SourceBindingMismatch;
-    return .{ .node = node, .paragraph = paragraph, .anchor_node = anchor, .anchor_unit = try host.anchorUnit(a, &section.tree, &view.paragraphs[index], node) };
+    return .{ .node = node, .paragraph = paragraph, .anchor_node = anchor, .anchor_unit = if (flat) try common.anchorUnit(a, &section.tree, &view.paragraphs[index], node, policy) else try host.anchorUnit(a, &section.tree, &view.paragraphs[index], node) };
 }
 
 test "connector owner snapshot releases every failed allocation without changing source" {

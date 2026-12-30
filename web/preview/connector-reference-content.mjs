@@ -25,16 +25,20 @@ export function connectorPaintPlan(node, points, stroke) {
 
 export function connectorReferenceContent(editor, section, node, source, stroke, owner) {
   try {
-    for (const point of [source.geometry.start, source.geometry.end]) {
-      if (!point || point.subject_id_ref !== '0') throw new Error('UnresolvedConnectorSubject');
-    }
+    const flat = source.geometry.flattened_native_id === 610496364;
+    if (flat && (owner?.anchor_node !== node || owner?.node !== node || owner?.current !== true))
+      throw Error('ConnectorOwnerBindingMismatch');
+    if (!flat)
+      for (const point of [source.geometry.start, source.geometry.end]) {
+        if (!point || point.subject_id_ref !== '0') throw new Error('UnresolvedConnectorSubject');
+      }
     if (!stroke) throw new Error('ConnectorStrokeUnavailable');
     const head = stroke.attributes?.headStyle,
       tail = stroke.attributes?.tailStyle;
     const type = source.geometry.raw_type;
     if (
       (type === 'STRAIGHT_NOARROW' && (head !== 'NORMAL' || tail !== 'NORMAL')) ||
-      (['STRAIGHT_ONEWAY', 'STROKE_ONEWAY'].includes(type) &&
+      ((flat || ['STRAIGHT_ONEWAY', 'STROKE_ONEWAY'].includes(type)) &&
         (head !== 'NORMAL' || tail !== 'ARROW')) ||
       (type === 'STRAIGHT_BOTH' && (head !== 'ARROW' || tail !== 'ARROW'))
     )

@@ -29,7 +29,7 @@ pub fn readOle(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
     return readComponent(a, tree, node);
 }
 pub fn readConnector(a: std.mem.Allocator, tree: *const Tree, node: usize) !Values {
-    if (node >= tree.elements.len or !fields.childIs(tree, node, "connectLine")) return error.InvalidConnectorGeometryNode;
+    if (node >= tree.elements.len or (!fields.childIs(tree, node, "connectLine") and try @import("flattened_connector.zig").read(a, tree, node) == null)) return error.InvalidConnectorGeometryNode;
     return readComponent(a, tree, node);
 }
 

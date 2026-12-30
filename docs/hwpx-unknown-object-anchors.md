@@ -29,3 +29,9 @@ API·실제 Worker/WASM+Canvas 대역 두 파일은2/2·fail/skip/cancel0·exit0
 최초 API 준비에서64MiB history 옵션은 ABI 한도를 넘어 LimitExceeded였고16MiB로 고친 뒤 실제 검사를 실행했습니다. 최초 회귀 실행의3개 실패는 기존 anchor-editor 테스트가 명시 후보 환경변수를 무시하고 없는 기본 경로를 읽은 ENOENT입니다. 작업 트리에 있던 세 경로 수정만 채택한 `unknown-anchor-regressions-explicit.log`는5파일13/13·fail/skip/cancel0·exit0(60270.892542ms)입니다. 기존 pageNum·자동 번호·주석·MEMO·제목·빈 run 보존을 포함합니다. 앞의2개와 범위가 다르므로 합산하지 않습니다. 전체 native gate와 기본 WASM/외부 데모 승격은 별도이며, 기본 산출물은 교체하지 않았습니다.
 
 재현은 `HWPJS_TEST_WASM=/absolute/candidate.wasm node --test --test-concurrency=1 tests/hwpx/unknown-object-anchor.test.mjs tests/hwpx/unknown-object-anchor-canvas.test.mjs`입니다. 두 파일은 HWPX gate에 등록합니다. native 집중 검사는 `zig test src/root.zig -O ReleaseSafe --test-filter 'HWPX unknown object anchor'`이며 Debug도 같습니다.
+
+## 한 축으로 접힌 연결선의 표시
+
+원본 보존과 삭제 거부는 위 계약을 따릅니다. HWPX 313번의 `unknownObj` 네 개에는 `nativectrlid="610496364"`가 있고 가로나 세로 한 방향의 길이만 남아 있습니다. `flattened_connector.zig`는 직접 run의 보호 앵커, 100 × 100 원래 크기, 현재 크기, 회전·이동 없는 축척 행렬, 꼭짓점 네 개와 한쪽 화살표를 함께 확인합니다. 규격에 맞지 않거나 다른 이름 공간의 점이 섞인 경우에는 선으로 표시하지 않습니다.
+
+현재 문단 번호와 표식 위치는 보호 앵커에서 읽습니다. 시작·끝 XML 요소와 선 종류가 없는 원본은 그 값을 비워 두고 표시 경로에만 두 끝점을 제공합니다. 표식 종류 21과 편집 권한은 바뀌지 않습니다. Zig 검사에서는 잘못된 꼭짓점과 이름 공간을 거부하고, 아무 편집 없이 저장했을 때 입력 바이트가 보존되는지 확인합니다. 2026-12-30 로컬 Chrome에서 313번 원본과 변환본의 45쪽은 각각 연결선 4개와 일반 선 5개를 표시했습니다. 두 웹 PDF는 48쪽 전체가 바이트까지 같았습니다. 한컴 인쇄본보다 표 테두리가 가늘었습니다.
