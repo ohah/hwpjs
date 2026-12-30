@@ -139,7 +139,22 @@ export function measureCellSqueezeFlow(
       if (!item || item.picture.caption || item.picture.captionPartial) return null;
       items.push(item);
     }
-  } else if (paragraphs.some((p) => /[\t\ufffc]/u.test(p.text))) return null;
+  } else {
+    for (const p of paragraphs) {
+      // A leading column definition has no glyph. Keep its source unit
+      // and let the text use the same spacing as a cell without the mark.
+      const column = p.structuralAnchors?.[0];
+      const start =
+        p.text.startsWith('\ufffc') &&
+        p.structuralAnchors?.length === 1 &&
+        column?.kind === 'column' &&
+        column.paragraph === p.paragraph &&
+        column.unit === 0
+          ? 1
+          : 0;
+      if (p.text.includes('\t') || p.text.includes('\ufffc', start)) return null;
+    }
+  }
   const flow = layoutContent({ paragraphs, limited: false }, width, measure, maxRows, {
     documentBody: true,
     compactLines,

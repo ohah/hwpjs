@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { measureDisplayRun } from '../../web/preview/text-measurement.mjs';
+import { measureCellSqueezeFlow } from '../../web/preview/cell-squeeze-flow.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { nextTextRow } from '../../web/preview/next-text-row.mjs';
 import { regionTextFragments } from '../../web/preview/region-text-fragments.mjs';
@@ -275,4 +276,43 @@ test('큰 인라인 개체 뒤에 붙은 필드 끝 표식은 새 줄을 만들�
   };
   check(8, 2);
   check(1, 1);
+});
+
+test('a column mark keeps its editing unit while the cell squeezes the visible letters', () => {
+  const column = { kind: 'column', paragraph: 0, unit: 0, control_node: 9 };
+  const run = (text, marker = column) =>
+    measureCellSqueezeFlow(
+      [
+        {
+          ...paragraph(text),
+          paragraphShape: { spacingFormat: 'hwp5' },
+          structuralAnchors: [marker],
+        },
+      ],
+      42,
+      measure,
+      8,
+      true,
+    );
+  const text = '\ufffc다섯글자씩';
+  const before = run(text);
+  assert.equal(before?.rows.length, 1);
+  const [row] = before.rows;
+  assert.equal(row.text, text);
+  assert.deepEqual(
+    row.boundaries.map((b) => b.unit),
+    [0, 1, 2, 3, 4, 5, 6],
+  );
+  assert.deepEqual(
+    row.boundaries.map((b) => b.x),
+    [0, 0, 8, 16, 24, 32, 42],
+  );
+  for (const marker of [
+    { ...column, paragraph: 1 },
+    { ...column, unit: 1 },
+    { ...column, kind: 'picture' },
+  ])
+    assert.equal(run(text, marker), null);
+  assert.equal(run(text + '\ufffc'), null);
+  assert.equal(run(text + '\t'), null);
 });
