@@ -1,3 +1,4 @@
+import { projectHwp5RootContent } from '../../web/preview/hwp5-root-content-projection.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -97,5 +98,116 @@ test('page geometry stays identical across actual before pending and reopened sn
     assert.equal(result.pages.length, before.pages.length);
     assert.deepEqual(result.pages, before.pages);
     assert(!result.rows.some((r) => r.kind === 'meta'));
+  }
+});
+
+function captionedChart(gap = 850) {
+  const c = fixture('before'),
+    root = c.hwp5Drawings[0];
+  root.source.flags |= 1 << 29;
+  c.hwp5ChartTargets[0].owner.geometry.flags = root.source.flags;
+  const controlNode = root.controlNode,
+    listNode = 12;
+  const source = {
+    kind: 'caption',
+    control_node: controlNode,
+    owner_node: controlNode,
+    list_node: listNode,
+    paragraph_count: 2,
+    attributes: 0,
+    unknown: 0,
+    extra_bytes: 14,
+    extra_nonzero: true,
+    margins: null,
+    last_width: null,
+    body_extra_bytes: null,
+    caption: {
+      flags: 3,
+      width: 8504,
+      gap,
+      max_text_width: 0xffffffff,
+      extra_bytes: 0,
+      extra_nonzero: false,
+    },
+  };
+  c.hwp5DrawingBodies = [
+    {
+      section: 0,
+      kind: 'caption',
+      controlNode,
+      ownerNode: controlNode,
+      listNode,
+      paragraphs: [1, 2],
+      source,
+    },
+  ];
+  for (const paragraph of [1, 2]) {
+    c.paragraphs.push({
+      section: 0,
+      paragraph,
+      editable: false,
+      selectionOwner: null,
+      text: 'Figure ' + paragraph,
+      paragraphShape: c.paragraphs[0].paragraphShape,
+      characterRanges: [],
+    });
+    c.currentParagraphFlows.push({
+      ...c.currentParagraphFlows[0],
+      paragraph,
+      top_level: false,
+      host: 'drawing',
+      source_node: 12 + paragraph,
+      template_node: 12 + paragraph,
+      parent_node: controlNode,
+      list_node: listNode,
+    });
+  }
+  return c;
+}
+
+test('bottom caption keeps both native list members and adds its declared gap only once', () => {
+  const input = captionedChart(),
+    before = structuredClone(input);
+  const reader = projectHwp5RootContent(input);
+  assert.equal(reader.state, 'projected', reader.error);
+  assert.equal(reader.content.hwp5DrawingBodies, input.hwp5DrawingBodies);
+  assert.equal(reader.content.currentParagraphFlows, input.currentParagraphFlows);
+  assert.equal(reader.content.paragraphs[1].selectionOwner, null);
+  const l = layout(reader.content),
+    plain = layout(captionedChart(0));
+  for (const result of [l, plain]) {
+    assert.equal(result.state, 'paginated', result.error);
+    assert.deepEqual(
+      result.rows.filter((r) => r.kind === 'text').map((r) => r.paragraph),
+      [0, 1, 2],
+    );
+  }
+  const y = (result, id) => result.rows.find((r) => r.kind === 'text' && r.paragraph === id).y;
+  for (const id of [1, 2]) assert(Math.abs(y(l, id) - y(plain, id) - 850 / 75) < 1e-6);
+  assert.deepEqual(input, before);
+});
+
+test('an ambiguous, displaced or unsupported chart caption cannot enter the body', () => {
+  for (const change of [
+    (c) => c.currentParagraphFlows[1].parent_node++,
+    (c) => (c.paragraphs[1].selectionOwner = 'section:0:body'),
+    (c) => (c.hwp5DrawingBodies = [null]),
+    (c) => (c.hwp5DrawingBodies[0].source.caption.flags = 7),
+    (c) => c.currentParagraphFlows[2].list_node++,
+    (c) => c.hwp5DrawingBodies[0].paragraphs.reverse(),
+    (c) => c.hwp5DrawingBodies[0].source.paragraph_count--,
+    (c) => (c.hwp5DrawingBodies[0].source.caption.flags = 0),
+    (c) => (c.hwp5DrawingBodies[0].source.caption.gap = -1),
+    (c) => (c.currentParagraphFlows[1].break_flags = 1),
+    (c) => c.hwp5Drawings.push(structuredClone(c.hwp5Drawings[0])),
+    (c) => c.hwp5DrawingBodies.push(structuredClone(c.hwp5DrawingBodies[0])),
+    (c) => {
+      c.hwp5Drawings[0].source.flags &= ~(1 << 29);
+      c.hwp5ChartTargets[0].owner.geometry.flags = c.hwp5Drawings[0].source.flags;
+    },
+  ]) {
+    const c = captionedChart();
+    change(c);
+    assert.equal(layout(c).state, 'unavailable', String(change));
   }
 });

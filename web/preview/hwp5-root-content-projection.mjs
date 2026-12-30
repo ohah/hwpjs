@@ -1,3 +1,4 @@
+import { separateHwp5ChartCaptions } from './hwp5-chart-caption-flow.mjs';
 import { projectHwp5PolygonRoots } from './hwp5-polygon-content-projection.mjs';
 import { hwp5OlePlaceholders } from './hwp5-ole-placeholders.mjs';
 import { projectedHwp5ChartRootKeys } from './hwp5-chart-roots.mjs';
@@ -12,17 +13,24 @@ export function projectHwp5RootContent(content) {
   const roots = content.hwp5Drawings ?? [];
   const chartKeys = projectedHwp5ChartRootKeys(content);
   if (chartKeys.size) {
+    const split = separateHwp5ChartCaptions(content, chartKeys);
+    if (split.state !== 'projected') return split;
     const otherRoots = roots.filter((row) => !chartKeys.has(`${row.section}:${row.controlNode}`));
     const projected = projectHwp5RootContent({
-      ...content,
+      ...split.content,
       hwp5Drawings: otherRoots,
       hwp5ChartTargets: [],
     });
     return projected.state === 'projected'
       ? {
           ...projected,
+          ...(split.gaps && { chartCaptionGaps: split.gaps }),
           content: {
             ...projected.content,
+            ...(split.gaps && {
+              hwp5DrawingBodies: content.hwp5DrawingBodies,
+              currentParagraphFlows: content.currentParagraphFlows,
+            }),
             hwp5Drawings: roots,
             hwp5ChartTargets: content.hwp5ChartTargets,
           },

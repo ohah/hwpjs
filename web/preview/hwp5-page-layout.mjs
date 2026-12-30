@@ -1,3 +1,4 @@
+import { withHwp5ChartCaptionFlow } from './hwp5-chart-caption-flow.mjs';
 import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { captionedPictureFrames } from './captioned-picture-frames.mjs';
 import { matchesHwp5InlineGridOutput } from './hwp5-inline-grid-output.mjs';
@@ -78,7 +79,7 @@ export function layoutHwp5PageContent(
     const roots = projectHwp5RootContent(content);
     if (roots.state === 'unavailable') return roots;
     if (roots.state === 'projected') {
-      content = roots.content;
+      content = withHwp5ChartCaptionFlow(roots);
       unrenderedObjects = (content.hwp5Drawings ?? [])
         .filter((row) => row.source.kind_id === 0x246c696e)
         .map((row) => ({

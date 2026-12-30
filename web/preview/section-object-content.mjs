@@ -1,5 +1,6 @@
 const inventories = [
   'hwp5Drawings',
+  'hwp5ChartTargets',
   'drawings',
   'rectangles',
   'polygons',
