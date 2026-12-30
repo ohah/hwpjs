@@ -175,30 +175,32 @@ test('reserved body measurement uses both sides of a frame without fragmenting a
 
 test('그림 주위에서 줄을 다시 잴 때 문단 위 간격과 첫 줄의 실제 높이를 함께 검사한다', () => {
   const shape = { spacingFormat: 'hwpx' };
-  const owners = [p(0, '가'), { ...p(1, '나'), paragraphShape: shape }];
-  const gap = { kind: 'gap', section: 0, paragraph: 1, height: 11 };
-  const last = {
-    ...text(1, 0, 1, '나'),
-    paragraphShape: shape,
-    textHeight: 17,
-    textTop: 0,
-    height: 23,
-  };
-  const run = (space, extra = {}) => {
-    const input = [{ ...text(0, 0, 1, '가'), height: 200 - space }, { ...gap, ...extra }, last];
-    const before = structuredClone(input);
-    const prepared = bodyRowSources(input, owners);
-    assert.equal(prepared.state, 'prepared');
-    const result = paginateBodyRows(prepared.rows, setting, [flow(0), flow(1)], {
-      measurePositionedRow(source, row) {
-        return source.paragraphSource === owners[1] ? { ...row, ...last } : row;
-      },
-    });
-    assert.deepEqual(input, before);
-    assert.equal(result.state, 'paginated', result.error);
-    return result.rows.map((r) => r.pageOrdinal);
-  };
-  assert.deepEqual(run(28), [0, 0, 0]);
-  assert.deepEqual(run(27), [0, 1, 1]);
-  assert.deepEqual(run(28, { keepNextHeight: 23 }), [0, 1, 1]);
+  for (const line of ['나', '']) {
+    const owners = [p(0, '가'), { ...p(1, line), paragraphShape: shape }];
+    const gap = { kind: 'gap', section: 0, paragraph: 1, height: 11 };
+    const last = {
+      ...text(1, 0, line.length, line),
+      paragraphShape: shape,
+      textHeight: 17,
+      textTop: 0,
+      height: 23,
+    };
+    const run = (space, extra = {}) => {
+      const input = [{ ...text(0, 0, 1, '가'), height: 200 - space }, { ...gap, ...extra }, last];
+      const before = structuredClone(input);
+      const prepared = bodyRowSources(input, owners);
+      assert.equal(prepared.state, 'prepared');
+      const result = paginateBodyRows(prepared.rows, setting, [flow(0), flow(1)], {
+        measurePositionedRow(source, row) {
+          return source.paragraphSource === owners[1] ? { ...row, ...last } : row;
+        },
+      });
+      assert.deepEqual(input, before);
+      assert.equal(result.state, 'paginated', result.error);
+      return result.rows.map((r) => r.pageOrdinal);
+    };
+    assert.deepEqual(run(28), [0, 0, 0]);
+    assert.deepEqual(run(27), [0, 1, 1]);
+    assert.deepEqual(run(28, { keepNextHeight: 23 }), [0, 1, 1]);
+  }
 });

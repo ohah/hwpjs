@@ -122,8 +122,7 @@ export function bodyRowSources(rows, paragraphs, { maxRows = 20000, splitUnit } 
       last.section === row.section &&
       last.paragraph === row.paragraph &&
       last.keepNextHeight === undefined &&
-      row.startUnit === 0 &&
-      !empty
+      row.startUnit === 0
     ) {
       const fit = pageRowRequiredHeight(row, row.keepNextHeight);
       if (fit !== null && fit > 0 && fit < row.height) carrier.firstLineFitHeight = fit;
