@@ -5,6 +5,18 @@ const same = (values, expected) =>
   values.length === expected.length &&
   expected.every((v, i) => values[i] === v);
 
+export function cellSquarePicture(position, flow) {
+  return (
+    flow?.textWrap === 0 &&
+    flow.textFlow === 0 &&
+    same(flow.outsideMargins, [0, 0, 0, 0]) &&
+    // HWP5 has no holdAnchor field. The explicit overlap bit is still required.
+    (same(position?.flags, [false, true, false, false]) ||
+      same(position?.flags, [false, true, false, null])) &&
+    same(position.relations, [2, 3, 0, 0])
+  );
+}
+
 // Only for a single picture-only paragraph in a cell. Let pictureAnchorOnlyFlow
 // include the shifted frames in its normal height and page cut calculations.
 export function stackCellSquarePictures(sources, placements, top) {
@@ -20,15 +32,7 @@ export function stackCellSquarePictures(sources, placements, top) {
       item.anchorUnit !== i ||
       nodes.has(item.pictureNode) ||
       item.flowRectangle ||
-      item.flow.textWrap !== 0 ||
-      item.flow.textFlow !== 0 ||
-      !same(item.flow.outsideMargins, [0, 0, 0, 0]) ||
-      // HWP5 has no holdAnchor field. The explicit overlap bit is still required.
-      !(
-        same(source.position.flags, [false, true, false, false]) ||
-        same(source.position.flags, [false, true, false, null])
-      ) ||
-      !same(source.position.relations, [2, 3, 0, 0])
+      !cellSquarePicture(source.position, item.flow)
     )
       return placements;
     nodes.add(item.pictureNode);

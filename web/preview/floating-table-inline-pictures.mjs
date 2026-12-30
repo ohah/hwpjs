@@ -1,3 +1,4 @@
+import { cellSquarePicture } from './cell-square-pictures.mjs';
 import { inlinePictureIndex } from './picture-inline.mjs';
 import { pictureTextMeasure } from './picture-text-measurement.mjs';
 import { hasPictureSourceErrors } from './picture-source-validation.mjs';
@@ -47,7 +48,10 @@ export function floatingTableInlinePictures(content, measure, { pictureReference
         (p) => p.section === picture.section && p.paragraph === picture.paragraph,
       ),
       host = owners[0];
-    if (!host?.tableCell || picture.flow?.textWrap !== 1)
+    // A single picture in an otherwise empty cell has no local text to wrap.
+    // Its cell owns the reservation, so other tables can still wrap body text.
+    const square = cellSquarePicture(picture.position, picture.flow);
+    if (!host?.tableCell || (!square && picture.flow?.textWrap !== 1))
       return unavailable('UnsupportedFloatingTablePictureFlow');
     const tables = content.tables.filter(
       (table) => table.section === picture.section && table.tableNode === host.tableCell.tableNode,
@@ -57,6 +61,27 @@ export function floatingTableInlinePictures(content, measure, { pictureReference
       owners.length !== 1 ||
       tables.length !== 1 ||
       !cell?.paragraphs.includes(host.paragraph) ||
+      (square &&
+        (cell.paragraphs.length !== 1 ||
+          !content.tables.some(
+            (other) =>
+              other !== tables[0] &&
+              other.section === picture.section &&
+              other.parentTableNode == null &&
+              other.sourceGeometry?.text_wrap === 0 &&
+              other.sourceGeometry.flow_with_text === true &&
+              other.sourceGeometry.geometry?.treat_as_character === false,
+          ) ||
+          host.text !== '\ufffc' ||
+          picture.anchorUnit !== 0 ||
+          picture.owner.paragraph !== host.paragraph ||
+          picture.owner.anchorUnit !== 0 ||
+          pictures.some(
+            (other) =>
+              other !== picture &&
+              other.section === picture.section &&
+              other.paragraph === host.paragraph,
+          ))) ||
       host.text[picture.anchorUnit] !== '\ufffc' ||
       picture.state !== 'located' ||
       picture.position?.relations?.[2] !== 0 ||

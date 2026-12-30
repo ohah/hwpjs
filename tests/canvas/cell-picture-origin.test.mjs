@@ -1,6 +1,7 @@
 // 칸 안 그림이 문단 위 간격의 위에서 시작하는지 봅니다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { floatingTableInlinePictures } from '../../web/preview/floating-table-inline-pictures.mjs';
 import { paragraphPictureFlow } from '../../web/preview/paragraph-picture-flow.mjs';
 import { previewPictureLayers } from '../../web/preview/picture-layers.mjs';
 
@@ -219,4 +220,53 @@ test('표 안의 단 설정은 바로 뒤에 있는 그림 밑에 빈 줄을 만
     paragraph.structuralAnchors = anchors;
     assert.ok(layout().height > 100, JSON.stringify(anchors));
   }
+});
+
+test('한 셀의 단독 어울림 그림이 다른 부동 표 옆의 본문을 막지 않는다', () => {
+  const { content, paragraph, pictures } = cellPictures();
+  const picture = pictures[0];
+  picture.owner = { paragraph: 1, anchorUnit: 0, anchorNode: picture.pictureNode };
+  paragraph.text = '\ufffc';
+  content.pictures = [picture];
+  const cell = { listNode: 3, paragraphs: [1] };
+  const side = {
+    section: 0,
+    tableNode: 4,
+    cells: [],
+    sourceGeometry: { text_wrap: 0, flow_with_text: true, geometry: { treat_as_character: false } },
+  };
+  content.tables = [{ section: 0, tableNode: 2, cells: [cell] }, side];
+  const prepare = () => floatingTableInlinePictures(content, () => ({ width: 0, height: 16 }));
+  for (const hold of [null, false]) {
+    picture.position.flags[3] = hold;
+    const prepared = prepare();
+    assert.equal(prepared.state, 'prepared');
+    assert.deepEqual(prepared.floating, [picture]);
+  }
+  const reject = (target, key, value) => {
+    const before = target[key];
+    target[key] = value;
+    assert.equal(prepare().state, 'unavailable');
+    target[key] = before;
+  };
+  reject(paragraph, 'text', '\ufffc글');
+  reject(picture, 'anchorUnit', 1);
+  reject(picture.owner, 'paragraph', 2);
+  reject(picture.owner, 'anchorUnit', 1);
+  reject(cell, 'paragraphs', [1, 2]);
+  reject(side.sourceGeometry, 'text_wrap', 1);
+  reject(side.sourceGeometry, 'flow_with_text', false);
+  reject(side.sourceGeometry.geometry, 'treat_as_character', true);
+  reject(picture.flow, 'textFlow', 1);
+  reject(picture.flow, 'outsideMargins', [0, 5, 0, 0]);
+  reject(picture.position, 'flags', [false, true, true, false]);
+  reject(picture.position, 'relations', [2, 2, 0, 0]);
+  reject(content, 'pictures', [
+    picture,
+    {
+      ...picture,
+      pictureNode: 15,
+      owner: { ...picture.owner, anchorNode: 15 },
+    },
+  ]);
 });
