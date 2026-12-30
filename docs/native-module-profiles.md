@@ -43,3 +43,7 @@ Small WASM `62ad6d0020d6918695f7f74ead0368fc083a09ca9226b125020e866abd070cac`는
 ## 연결선 꺾임을 읽는 엔진
 
 Small WASM `10560e3ee7de974ae8d0b71b84caa77cb75729c33c69eea8232d754d2e432137`은 8,661,713바이트다. 외부 가져오기는 없고 이전 968개 내보내기를 유지하며 선택 함수 `hwp5_edit_drawing_connector_paths` 하나를 추가했다. 이 함수가 없는 모듈에서는 [연결선 경로](hwp5-drawings-contracts.md)를 요청할 때만 지원 여부를 알린다.
+
+## HWPX 보호 앵커의 연결선 표시
+
+Small WASM `b23cd17f6610da4673009fff691c8eea817859e6e369b9fef517dcf48eb57a0b`은 8,666,738바이트다. 외부 가져오기가 없고 직전 등록판의 내보내기 969개와 순서, 이름, 종류가 같다. [한 축으로 접힌 연결선](hwpx-unknown-object-anchors.md)은 기존 연결선 조회 함수에서 표시 조건을 따로 검사한다.
