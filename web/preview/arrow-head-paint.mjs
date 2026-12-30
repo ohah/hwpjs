@@ -26,8 +26,13 @@ export function paintArrowHead(ctx, options) {
     ctx.moveTo(...shape.points[0]);
     for (const point of shape.points.slice(1)) ctx.lineTo(...point);
     if (shape.closed) ctx.closePath();
-    if (shape.closed && fill) ctx.fill();
-    else ctx.stroke();
+    if (shape.closed && fill) {
+      ctx.fill();
+      if (options.outline === true) {
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+    } else ctx.stroke();
   } finally {
     ctx.restore();
   }

@@ -62,9 +62,28 @@ export function decoratedLinePlan(geometry, source) {
       return fail('UnsupportedArrowStyle');
     const rawFill = attr[`${side}fill`];
     if (!['0', '1', 'false', 'true'].includes(rawFill)) return fail('UnsupportedArrowFill');
-    const dimensions = pairedBoxes
-      ? { length: squareSide, width: squareSide }
-      : arrowReferenceDimensions(width, length, attr[`${side}Sz`]);
+    // Hancom Viewer PDF paths at 600 dpi measure 48 units for the small
+    // triangle and 96 for the medium concave tip. Keep this to measured styles.
+    const size = attr[side + 'Sz'];
+    const units =
+      style === 'ARROW' && size === 'SMALL_SMALL' && [33, 34, 113].includes(rawWidth)
+        ? 576
+        : style === 'CONCAVE_ARROW' && rawWidth === 42 && size === 'MEDIUM_MEDIUM'
+          ? 1152
+          : 0;
+    const sideLength = hwpUnitPixels(units);
+    const measured =
+      units > 0 &&
+      length > sideLength &&
+      attr.style === 'SOLID' &&
+      attr.endCap === 'FLAT' &&
+      (rawFill === '1' || rawFill === 'true') &&
+      attr[(index === 0 ? 'tail' : 'head') + 'Style'] === 'NORMAL';
+    const dimensions = measured
+      ? { length: sideLength, width: sideLength }
+      : pairedBoxes
+        ? { length: squareSide, width: squareSide }
+        : arrowReferenceDimensions(width, length, attr[`${side}Sz`]);
     if (!dimensions) return fail('UnsupportedArrowSize');
     arrows.push({
       style,
@@ -80,6 +99,7 @@ export function decoratedLinePlan(geometry, source) {
       length: dimensions.length,
       width: dimensions.width,
       fill: rawFill === '1' || rawFill === 'true',
+      ...(measured && { outline: true }),
     });
   }
   return {

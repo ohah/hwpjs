@@ -26,7 +26,7 @@ export function arrowHeadGeometry({ tip, direction, length, width, style }) {
   const b = [base[0] + (dy * width) / 2, base[1] - (dx * width) / 2];
   if (![...a, ...b].every(Number.isFinite)) return null;
   if (style === 'CONCAVE_ARROW') {
-    const notch = [tip[0] - 0.7 * length * dx, tip[1] - 0.7 * length * dy];
+    const notch = [tip[0] - (2 / 3) * length * dx, tip[1] - (2 / 3) * length * dy];
     return { points: [tip.slice(), a, notch, b], closed: true };
   }
   if (style === 'EMPTY_BOX') {
