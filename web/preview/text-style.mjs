@@ -125,6 +125,16 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   };
   const resolve = (paragraph, unit, kind = 'text') =>
     script(paragraph, unit, kind)?.font ?? baseResolve(paragraph, unit, kind);
+  // The Mac viewer places zero-height body letters on top of one another.
+  // Keep their original units and a 0.12 pt text layer even though they have no advance.
+  if (content.format === 'hwpx' && [...shapes.values()].some((shape) => shape.height === 0))
+    resolve.zeroHeightLetter = (paragraph, unit, text) => {
+      if (!text || paragraph?.tableCell || paragraph?.drawingText || /[\t\r\n\ufffc]/u.test(text))
+        return null;
+      const at = unit - (paragraph?.textStartUnit ?? 0);
+      if (at < 0 || !paragraph?.text?.startsWith(text, at)) return null;
+      return shapeAt(paragraph, unit, 'text')?.height === 0 ? 0.16 : null;
+    };
   /** What the size and the font of a letter depend on besides the letter itself. */
   resolve.letterKey = (paragraph, unit) => {
     const shape = shapeAt(paragraph, unit, 'text');

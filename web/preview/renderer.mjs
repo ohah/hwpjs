@@ -1991,6 +1991,15 @@ export function createRenderer(
               continue;
             }
             if (!paintedLine) {
+              const tiny = fontAt.zeroHeightLetter?.(paragraph, start.unit, text);
+              if (tiny) {
+                textLayer?.letter(text, x, glyphY, 0, tiny, {
+                  section: row.section,
+                  paragraph: row.paragraph,
+                  unit: start.unit,
+                });
+                continue;
+              }
               const shade = fontAt.shade(paragraph, start.unit);
               const selected = selectionIntersectsText(
                 row,

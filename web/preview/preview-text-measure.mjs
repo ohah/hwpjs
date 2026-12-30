@@ -114,6 +114,8 @@ export function createPreviewTextMeasure(
         pictures.get(key) ?? charts.get(key) ?? checkBoxes.get(position) ?? forms.get(position);
       if (item) return objectSize(item, item.width, item.height, paragraph, unit);
     }
+    const tiny = atom && fontAt.zeroHeightLetter?.(paragraph, unit, text);
+    if (tiny) return { width: 0, height: tiny };
     const geometry = canvasGlyphGeometry(ctx, fontAt, paragraph, unit, kind, text, measureText),
       { metrics, width } = geometry;
     const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
