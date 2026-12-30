@@ -20,10 +20,10 @@ function withoutMasterPages(content) {
     content.masterPageRanges.some(
       (range) => range.section === section && node >= range.first && node < range.end,
     );
-  const gone = new Set(
+  const gone = new Map(
     content.currentParagraphFlows
       .filter((row) => inside(row.section, row.source_node))
-      .map((row) => `${row.section}:${row.paragraph}`),
+      .map((row) => [`${row.section}:${row.paragraph}`, row.source_node]),
   );
   const isGone = (row) => {
     if (!row || typeof row !== 'object' || !Number.isInteger(row.section)) return false;
@@ -35,6 +35,18 @@ function withoutMasterPages(content) {
   for (const [name, rows] of Object.entries(content))
     if (Array.isArray(rows) && !['masterPageSources', 'masterPageRanges'].includes(name))
       if (rows.some(isGone)) result[name] = rows.filter((row) => !isGone(row));
+  // Column declarations use current_paragraph, not paragraph. Remove a declaration
+  // only with its own paragraph, within the very same master list.
+  if (content.columnDisplaySources)
+    result.columnDisplaySources = content.columnDisplaySources.filter((row) => {
+      const node = gone.get(`${row.section}:${row.current_paragraph}`);
+      if (node === undefined || node !== row.paragraph_node || !(row.source_node > node))
+        return true;
+      return !content.masterPageRanges.some(
+        (range) =>
+          range.section === row.section && node >= range.first && row.source_node < range.end,
+      );
+    });
   // The flags of the sides belong to what is gone.
   result.sectionSources = content.sectionSources?.map((row) =>
     content.masterPageRanges.some((range) => range.section === row.section)

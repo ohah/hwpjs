@@ -149,7 +149,7 @@ export function layoutHwp5PageContent(
           horizontalGrid: source.horizontal_grid,
         };
       const retained = memoPane.counts.get(source.section) ?? 0;
-      const supported = hwp5SectionExtensionSupported(source, retained);
+      const supported = hwp5SectionExtensionSupported(source, retained, masterSource);
       if (!supported && !observedSectionWithMemoStyle(source, retained, masterSource))
         throw new Error('UnsupportedHwp5SectionExtension');
       if (!supported || hwp5SectionExtensionUnverified(source)) {

@@ -36,6 +36,9 @@ export function attachHwp5MasterPages(editor, content) {
           section,
           first: trailing.first_node,
           end: trailing.end_node,
+          // The native reader has validated a separate last or numbered list.
+          ...(report.pages.length === sources.length + 1 &&
+            report.pages.at(-1)?.side === 'other' && { trailingFlags: report.flags }),
           objects: true,
         });
     } catch (error) {

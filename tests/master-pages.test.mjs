@@ -263,3 +263,43 @@ test('HWP5 keeps body paragraphs between ordinary and last-page master ranges', 
     1,
   );
 });
+
+// No anonymous unit in the body may claim a column belonging to a master-page cell.
+test('separating master pages keeps the body column between the two lists', () => {
+  const flow = (paragraph, source_node, section = 0) => ({ section, paragraph, source_node });
+  const rows = [flow(3, 28), flow(0, 0), flow(56, 322), flow(3, 28, 1)];
+  const column = (row, node) => ({
+    section: row.section,
+    current_paragraph: row.paragraph,
+    paragraph_node: row.source_node,
+    source_node: node,
+  });
+  const columns = [
+    column(rows[0], 32),
+    column(rows[1], 94),
+    column(rows[2], 326),
+    column(rows[3], 32),
+  ];
+  const source = {
+    masterPageRanges: [
+      { section: 0, first: 11, end: 94, objects: true },
+      { section: 0, first: 290, end: 346, objects: true },
+    ],
+    currentParagraphFlows: rows,
+    paragraphs: rows,
+    columnDisplaySources: columns,
+  };
+  const { content } = hwp5MasterPageProjection(source);
+  assert.deepEqual(content.columnDisplaySources, [columns[1], columns[3]]);
+  assert.deepEqual(content.currentParagraphFlows, [rows[1], rows[3]]);
+  assert.equal(source.columnDisplaySources.length, 4);
+  // A declaration outside the owning range must still reach the column validator.
+  for (const change of [{ source_node: 94 }, { paragraph_node: 29 }, { current_paragraph: 5 }]) {
+    const invalid = { ...columns[0], ...change };
+    assert.deepEqual(
+      hwp5MasterPageProjection({ ...source, columnDisplaySources: [invalid] }).content
+        .columnDisplaySources,
+      [invalid],
+    );
+  }
+});

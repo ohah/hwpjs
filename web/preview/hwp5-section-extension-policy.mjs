@@ -13,7 +13,9 @@ export function hwp5SectionExtensionUnverified(source) {
   );
 }
 
-export function hwp5SectionExtensionSupported(source, retainedMemoLists = 0) {
+export function hwp5SectionExtensionSupported(source, retainedMemoLists = 0, original) {
+  if (source?.extra_nonzero === true && retainedMemoLists === 0 && countedMaster(source, original))
+    return true;
   if (source?.extra_nonzero === true && memoStyleOnly(source, retainedMemoLists)) return true;
   if (source?.extra_nonzero !== false) return false;
   if (
@@ -30,6 +32,72 @@ export function hwp5SectionExtensionSupported(source, retainedMemoLists = 0) {
     Array.isArray(source.extra_raw) &&
     source.extra_raw.length === 8 &&
     Array.from(source.extra_raw).every((byte) => byte === 0)
+  );
+}
+
+// The native reader verifies the level-one list and its last/numbered page
+// selector. The leading word alone does not prove the presence of that list.
+function countedMaster(source, original) {
+  const uint = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+  const extra = source.observed_extension;
+  if (
+    !original ||
+    source.fileVersion !== 0x05010001 ||
+    !uint(source.language) ||
+    source.language > 65535 ||
+    source.memo_shape_count !== 0 ||
+    source.memo_list_count !== 0 ||
+    source.extra_bytes !== 17 ||
+    !Array.isArray(source.extra_raw) ||
+    source.extra_raw.length !== 17 ||
+    !Array.from(source.extra_raw).every((v, i) => v === (i === 0 ? 1 : 0)) ||
+    extra?.leading_count_raw !== 1 ||
+    extra.memo_shape_id_ref !== 0 ||
+    !plainSectionFields(extra) ||
+    !uint(source.section) ||
+    !uint(source.source_node)
+  )
+    return false;
+  const same = (r) => r.section === source.section;
+  const sections = original.sectionSources?.filter(same);
+  const lists = original.masterPageSources?.filter(same);
+  const ranges = original.masterPageRanges?.filter(same);
+  if (
+    sections?.length !== 1 ||
+    !lists?.length ||
+    ranges?.length !== 2 ||
+    original.masterPageSourceErrors?.some(same)
+  )
+    return false;
+  const [section] = sections;
+  const [first, last] = ranges;
+  const flags = section.flags;
+  if (
+    !uint(flags) ||
+    section.source_node !== source.source_node ||
+    (flags & 0x1fffffff) !== source.flags ||
+    last.trailingFlags !== flags ||
+    last.objects !== true ||
+    ![first.first, first.end, last.first, last.end].every(uint) ||
+    !(
+      source.source_node < first.first &&
+      first.first === lists[0].list_node &&
+      first.first < first.end &&
+      first.end <= last.first &&
+      last.first < last.end
+    )
+  )
+    return false;
+  const count = ((flags >>> 29) & 1) + ((flags >>> 30) & 1) + (flags >>> 31);
+  return (
+    count === lists.length &&
+    lists.every(
+      (row, i) =>
+        row.owner_node === source.source_node &&
+        uint(row.list_node) &&
+        row.list_node < first.end &&
+        (!i || row.list_node > lists[i - 1].list_node),
+    )
   );
 }
 
@@ -60,6 +128,12 @@ function memoStyleOnly(source, retainedMemoLists, leading = 0) {
     id <= source.memo_shape_count &&
     extension?.memo_shape_id_ref === id &&
     extension.leading_count_raw === leading &&
+    plainSectionFields(extension)
+  );
+}
+
+function plainSectionFields(extension) {
+  return (
     [
       'flags_raw',
       'unknown_flags',

@@ -133,3 +133,74 @@ test('an odd start at the first physical page cannot require an inserted page', 
     assert.equal(supports({ ...odd, ...extra }), false);
   assert.equal(supports(odd, [{ section: 1 }]), false);
 });
+
+test('a counted trailing master needs the original section, lists and two disjoint ranges', () => {
+  const projected = {
+    ...short,
+    flags: 4,
+    fileVersion: 0x05010001,
+    language: 1042,
+    extra_bytes: 17,
+    extra_raw: [1, ...Array(16).fill(0)],
+    memo_shape_count: 0,
+    memo_list_count: 0,
+    observed_extension: {
+      leading_count_raw: 1,
+      memo_shape_id_ref: 0,
+      flags_raw: 0,
+      unknown_flags: 0,
+      text_direction_raw: 0,
+      text_direction: 'HORIZONTAL',
+      text_vertical_width_head: false,
+      line_number_restart_raw: 0,
+      line_number_count_by: 0,
+      line_number_distance_raw: 0,
+      line_number_start: 0,
+    },
+  };
+  const original = {
+    sectionSources: [{ ...projected, flags: 0xc0000004 }],
+    masterPageSources: [11, 52].map((list_node) => ({ section: 0, list_node, owner_node: 4 })),
+    masterPageRanges: [
+      { section: 0, first: 11, end: 94, objects: true },
+      { section: 0, first: 290, end: 346, objects: true, trailingFlags: 0xc0000004 },
+    ],
+    masterPageSourceErrors: [],
+  };
+  const check = (view = projected, doc = original) => hwp5SectionExtensionSupported(view, 0, doc);
+  assert.equal(check(), true);
+  assert.equal(hwp5SectionExtensionSupported(projected), false);
+  for (const change of [
+    (x) => x.masterPageRanges.pop(),
+    (x) => (x.masterPageRanges[1].first = 93),
+    (x) => (x.masterPageRanges[1].end = 290),
+    (x) => (x.masterPageRanges[0].first = 10),
+    (x) => (x.masterPageRanges[1].trailingFlags = 0),
+    (x) => x.masterPageSources[1].owner_node++,
+    (x) => x.masterPageSources.pop(),
+    (x) => (x.masterPageSources[1].list_node = 11),
+    (x) => x.sectionSources[0].source_node++,
+    (x) => x.masterPageSourceErrors.push({ section: 0 }),
+  ]) {
+    const bad = structuredClone(original);
+    change(bad);
+    assert.equal(check(projected, bad), false);
+  }
+  for (const k of projected.extra_raw.keys()) {
+    const bad = structuredClone(projected);
+    bad.extra_raw[k]++;
+    assert.equal(check(bad), false);
+  }
+  for (const prop of ['flags', 'fileVersion', 'extra_bytes', 'memo_list_count', 'memo_shape_count'])
+    assert.equal(check({ ...projected, [prop]: projected[prop] + 1 }), false);
+  for (const prop of [
+    'leading_count_raw',
+    'memo_shape_id_ref',
+    'line_number_start',
+    'unknown_flags',
+  ]) {
+    const bad = structuredClone(projected);
+    bad.observed_extension[prop]++;
+    assert.equal(check(bad), false);
+  }
+});
