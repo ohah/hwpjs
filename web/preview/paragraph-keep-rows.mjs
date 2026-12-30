@@ -1,3 +1,4 @@
+import { hwp5ParagraphBeforeGap } from './hwp5-paragraph-before-gap.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 
 // Soft paragraph constraints for already measured, single-column ordinary text.
@@ -13,6 +14,14 @@ export function paragraphKeepRows(rows, flows, capacity) {
     const part = rows.slice(start, i),
       text = part.filter((r) => r.kind === 'text'),
       flow = byKey.get(key);
+    // A reserved HWP5 leading gap belongs to the first line itself. Only
+    // accept the exact reservation made for that line, never an object keep.
+    const before = part[0];
+    const reservedBefore =
+      before.paragraphBefore === true &&
+      before.keepNextHeight > 0 &&
+      hwp5ParagraphBeforeGap({ ...before, keepNextHeight: undefined }, part[1]).keepNextHeight ===
+        before.keepNextHeight;
     const eligible =
       flow?.top_level === true &&
       text.length > 0 &&
@@ -21,11 +30,11 @@ export function paragraphKeepRows(rows, flows, capacity) {
           typeof r.text === 'string' && usesDocumentFontMetrics(r.paragraphShape?.spacingFormat),
       ) &&
       part.every(
-        (r) =>
+        (r, index) =>
           ['text', 'gap'].includes(r.kind) &&
           Number.isFinite(r.height) &&
           r.height > 0 &&
-          r.keepNextHeight === undefined &&
+          (r.keepNextHeight === undefined || (index === 0 && reservedBefore)) &&
           !r.tableVerticalSource &&
           !r.sourceObjectAnchor &&
           !r.inlineTables &&
@@ -98,7 +107,20 @@ export function paragraphKeepRows(rows, flows, capacity) {
     )
       continue;
     const firstText = next.start + next.part.findIndex((r) => r.kind === 'text');
-    connectSpan(current.end - 1, firstText);
+    // A paragraph can end in spacing. Bind the last actual line across
+    // that gap and the next paragraph's leading space.
+    const lastText = current.start + current.part.findLastIndex((r) => r.kind === 'text');
+    connectSpan(lastText, firstText);
+  }
+  // Leading space goes with the first line, including its new reservation.
+  for (const group of groups) {
+    if (
+      group.eligible &&
+      group.part[0].paragraphBefore === true &&
+      group.part[1]?.kind === 'text' &&
+      edges[group.start + 1]
+    )
+      connectSpan(group.start, group.start + 1);
   }
   let result = rows;
   for (let start = 0; start < rows.length;) {

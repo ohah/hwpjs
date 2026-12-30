@@ -56,6 +56,49 @@ test('the lines of an HWP5 paragraph stay together as its shape says', () => {
   );
 });
 
+test('다음 문단과 함께 두는 제목의 마지막 글줄과 양쪽 문단 간격을 함께 옮긴다', () => {
+  for (const spacingFormat of ['hwp5', 'hwpx']) {
+    const flows = [0, 1].map((paragraph) => ({ section: 0, paragraph, top_level: true }));
+    const line = (paragraph, text, breakSettings) => ({
+      kind: 'text',
+      text,
+      startUnit: 0,
+      height: 20,
+      section: 0,
+      paragraph,
+      paragraphShape: { spacingFormat, breakSettings },
+    });
+    const gap = (paragraph) => ({ kind: 'gap', text: '', height: 5, section: 0, paragraph });
+    const before = {
+      ...gap(0),
+      paragraphBefore: true,
+      ...(spacingFormat === 'hwp5' && { keepNextHeight: 20 }),
+    };
+    const title = line(0, '제목', { keep_with_next: true });
+    const body = line(1, '본문', { keep_lines: true });
+    const rows = [before, title, gap(0), { ...gap(1), paragraphBefore: true }, body, body];
+    const keeps = (input, area = 75, flow = flows) =>
+      paragraphKeepRows(input, flow, area).map((r) => r.keepNextHeight);
+    assert.deepEqual(keeps(rows), [70, 50, 45, 40, 20, undefined]);
+    assert.equal(title.keepNextHeight, undefined);
+    assert.equal(before.keepNextHeight, spacingFormat === 'hwp5' ? 20 : undefined);
+    // Too tall for the page or a forced break. Preserve the body on its own.
+    for (const heights of [
+      keeps(rows, 69),
+      keeps(rows, 75, [flows[0], { ...flows[1], page_break: true }]),
+      keeps(rows, 75, [flows[0], { ...flows[1], column_break: true }]),
+      keeps([{ ...before, keepNextHeight: 17 }, ...rows.slice(1)]),
+    ]) {
+      assert.equal(heights[1], undefined);
+      assert.equal(heights[2], undefined);
+      assert.equal(heights[4], 20);
+    }
+    const multi = keeps([title, { ...title, text: '끝' }, ...rows.slice(2)]);
+    assert.equal(multi[0], undefined);
+    assert.equal(multi[1], 50);
+  }
+});
+
 test('the space below the last line of a column adds nothing to its cell', () => {
   const paragraph = {
     section: 0,
