@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { attachHwp5Ellipses } from '../../web/preview/hwp5-ellipse-content.mjs';
 import { attachHwp5DrawingStyles } from '../../web/preview/hwp5-drawing-style-content.mjs';
 import { hwp5DrawingPaintPlan } from '../../web/preview/hwp5-drawing-paint-plan.mjs';
 
@@ -161,4 +162,137 @@ test('only closed polygons can draw a zero-width solid line with a round cap', (
     );
   }
   assert.deepEqual(style, before);
+});
+
+function radialEllipse(style) {
+  const kind = 0x24656c6c;
+  const root = {
+    section: 0,
+    controlNode: 2,
+    componentNode: 3,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    anchor: { control_node: 2, component_node: 3, paragraph: 0, current_unit: 0, source_unit: 0 },
+    source: {
+      control_node: 2,
+      component_node: 3,
+      paragraph_node: 1,
+      kind_id: kind,
+      flags: 0x042a2211,
+      offset_x: 0,
+      offset_y: 0,
+      width: 920,
+      height: 920,
+      instance_id: 5,
+      z_order: 1,
+      outer_margins: [0, 0, 0, 0],
+      prevent_page_break: 0,
+      description_bytes: 0,
+      object_extra_bytes: 0,
+      component_offset_x: 0,
+      component_offset_y: 0,
+      original_width: 920,
+      original_height: 920,
+      current_width: 920,
+      current_height: 920,
+      component_attributes: 0,
+      rotation_angle: 0,
+      matrix_pairs: 1,
+      component_extra_bytes: 74,
+    },
+  };
+  const model = {
+    paragraphs: [
+      {
+        section: 0,
+        paragraph: 0,
+        text: '\ufffc',
+        sourceOffsets: [
+          { at: 0, source: 0 },
+          { at: 1, source: 8 },
+        ],
+      },
+    ],
+    currentParagraphFlows: [
+      { section: 0, paragraph: 0, source_node: 1, host: 'body', top_level: true },
+    ],
+    hwp5Drawings: [root],
+    hwp5DrawingComponents: [
+      {
+        section: 0,
+        component_node: 3,
+        owner_node: 2,
+        kind_id: kind,
+        second_id: kind,
+        group_count: 0,
+      },
+    ],
+    hwp5DrawingStyles: [{ ...style, section: 0 }],
+  };
+  const editor = {
+    drawingEllipsePoints: () => [
+      {
+        component_node: 3,
+        owner_node: 2,
+        ellipse_node: 4,
+        points: [
+          [460, 460],
+          [920, 460],
+          [460, 920],
+        ],
+      },
+    ],
+  };
+  attachHwp5Ellipses(editor, model);
+  return model.ellipses[0]?.source.hwp5.paintPlan;
+}
+
+test('a radial ellipse keeps the gradient when a plain base color accompanies it', () => {
+  const gradient = {
+    kind: 2,
+    angle: 0,
+    center_x: 38,
+    center_y: 30,
+    blur: 100,
+    blur_center: 50,
+    colors: [0xffffff, 0x80ff00],
+    positions: [],
+  };
+  const plain = {
+    ...source,
+    border: { ...source.border, attributes: { raw: 0xc0000040 } },
+    fill_flags: 4,
+    gradient,
+    gradient_colors: 2,
+    additional_bytes: 1,
+    alpha: { ...source.alpha, gradient: 0 },
+  };
+  const both = {
+    ...plain,
+    fill_flags: 5,
+    pattern: { background: 0xffffff, foreground: 0, kind: -1 },
+    alpha: { ...plain.alpha, pattern: 0 },
+  };
+  const original = structuredClone(both);
+  const paint = radialEllipse(both);
+  assert.equal(paint?.fill.state, 'center_gradient');
+  assert.deepEqual(paint.fill.center, [0.38, 0.3]);
+  assert.equal(paint.fill.stops[0].color, '#ffffff');
+  assert.equal(paint.fill.stops.at(-1).color, '#00ff80');
+  assert.equal(paint.strokeEnabled, false);
+  assert.deepEqual(paint, radialEllipse(plain));
+  assert.deepEqual(both, original);
+  assert.equal(hwp5DrawingPaintPlan(both).error, 'UnsupportedHwp5DrawingFill');
+  for (const patch of [
+    { alpha: { ...both.alpha, gradient: 1 } },
+    { alpha: { ...both.alpha, pattern: 1 } },
+    { pattern: { ...both.pattern, kind: 1 } },
+    { pattern: { ...both.pattern, background: 0xffffffff } },
+    { gradient: { ...gradient, kind: 3 } },
+    { gradient: { ...gradient, center_y: 101 } },
+    { gradient: { ...gradient, blur: 0 } },
+    { gradient: { ...gradient, colors: [0xffffff, 0xffffffff] } },
+    { additional_bytes: 0 },
+  ])
+    assert.equal(radialEllipse({ ...both, ...patch }), undefined, JSON.stringify(patch));
 });

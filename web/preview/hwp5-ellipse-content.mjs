@@ -185,17 +185,17 @@ function projectHwp5Ellipse(content, root, points, group = null) {
 }
 
 function ellipsePaintPlan(style) {
-  const plan = hwp5DrawingPaintPlan(style);
+  const plan = hwp5DrawingPaintPlan(style, { ellipse: true });
   if (
     plan.state !== 'planned' ||
     style.metadata?.shadow_alpha ||
-    !['none', 'solid'].includes(plan.fill.state)
+    !['none', 'solid', 'center_gradient'].includes(plan.fill.state)
   )
     return null;
   const { stroke, fill } = plan;
   const lineWidth = Math.max(0.5, hwpUnitPixels(stroke.width));
   const dash = strokeDashPattern(stroke.style, lineWidth);
-  if (stroke.style === 0 ? fill.state !== 'solid' : !dash) return null;
+  if (stroke.style === 0 ? fill.state === 'none' : !dash) return null;
   return stroke.style === 0
     ? { state: 'planned', fill, strokeEnabled: false }
     : {

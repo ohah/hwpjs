@@ -5,7 +5,23 @@ import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { colorrefCss } from './colorref-css.mjs';
 import { parallelShadow } from './drawing-shadow-policy.mjs';
 import { hwp5StrokeDisplay } from './hwp5-stroke-display.mjs';
-export function hwp5DrawingPaintPlan(style) {
+// A flat brush may accompany a radial fill. Only the opaque, unhatched
+// pair has the same precedence as the two HWPX children in selectedFillPlan.
+function radialWithBase(style) {
+  const { pattern, gradient, alpha } = style;
+  return (
+    style.fill_flags === 5 &&
+    pattern?.kind === -1 &&
+    colorrefCss(pattern.background) !== null &&
+    (pattern.foreground === 0xffffffff || colorrefCss(pattern.foreground) !== null) &&
+    alpha?.pattern === 0 &&
+    gradient?.kind === 2 &&
+    gradient.blur >= 2 &&
+    gradient.blur <= 100
+  );
+}
+
+export function hwp5DrawingPaintPlan(style, { ellipse = false } = {}) {
   const fail = (error) => ({ state: 'unavailable', error });
   try {
     validateHwp5DrawingStyleSources([style]);
@@ -51,7 +67,11 @@ export function hwp5DrawingPaintPlan(style) {
         rasterParity: 'unverified',
       };
     else return fail('UnsupportedHwp5DrawingHatch');
-  } else if (style.fill_flags === 4 && style.additional_bytes === 1 && style.alpha.gradient === 0) {
+  } else if (
+    (style.fill_flags === 4 || (ellipse && radialWithBase(style))) &&
+    style.additional_bytes === 1 &&
+    style.alpha?.gradient === 0
+  ) {
     const g = style.gradient;
     const center = [g?.center_x, g?.center_y];
     if (
