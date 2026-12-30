@@ -38,13 +38,19 @@ export function projectHwp5RootContent(content) {
       : projected;
   }
 
-  // Keep the text-box paragraphs in mixed drawings when only an OLE preview is missing.
+  // Mixed drawing text and a cell equation can both need a reserved OLE frame.
   if (
     content.hwp5ChartUnresolved?.length &&
-    content.currentParagraphFlows?.some((row) => row.host === 'drawing')
+    content.currentParagraphFlows?.some(
+      (row) => row.host === 'drawing' || row.host === 'table_cell',
+    )
   ) {
     const olePlaceholders = hwp5OlePlaceholders(content);
-    if (olePlaceholders) {
+    if (
+      olePlaceholders &&
+      (content.currentParagraphFlows.some((row) => row.host === 'drawing') ||
+        olePlaceholders.every((o) => o.source.object_type === 'EQUATION'))
+    ) {
       const projected = projectHwp5RootContent({
         ...content,
         hwp5Drawings: roots.filter((row) => row.source.kind_id !== 0x246f6c65),

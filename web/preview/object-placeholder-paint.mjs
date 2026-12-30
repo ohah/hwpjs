@@ -127,6 +127,7 @@ export function paintObjectPlaceholders(ctx, items, scrollTop, height, previewOf
         rectangle.width,
         rectangle.height,
       );
+    else if (item.equationFrame) paintEquationFrame(ctx, rectangle, scrollTop);
     else paintPlaceholderBox(ctx, rectangle, scrollTop, labels[kind] ?? '개체');
   }
 }
@@ -147,7 +148,38 @@ export function placeholderLayers(items, oles = []) {
         : null;
     const flow = source?.flow;
     const layer = { 2: 'behind', 3: 'front' }[flow?.text_wrap] ?? 'page';
-    layers[layer].push({ item, source, order: flow?.z_order });
+    const equationFrame =
+      item.inCell === true &&
+      source?.object_type === 'EQUATION' &&
+      source.geometry?.treat_as_character === true &&
+      source.binary_item_id;
+    layers[layer].push({
+      item: equationFrame ? { ...item, equationFrame: true } : item,
+      source,
+      order: flow?.z_order,
+    });
   }
   return layers;
+}
+
+// The viewer marks the extent of an equation with no presentation. The frame
+// is still an undrawn object and must keep the preview and print warning.
+function paintEquationFrame(ctx, box, scrollTop) {
+  const { x, width, height } = box;
+  const y = box.y - scrollTop;
+  ctx.save();
+  try {
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(x, y, width, height);
+    ctx.lineWidth = 0.25;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + width, y + height);
+    ctx.moveTo(x, y + height);
+    ctx.lineTo(x + width, y);
+    ctx.stroke();
+  } finally {
+    ctx.restore();
+  }
 }

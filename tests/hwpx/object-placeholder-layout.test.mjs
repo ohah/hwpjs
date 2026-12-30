@@ -728,3 +728,54 @@ test('an HWP5 paper line reserves its component and paints the child record only
   line.anchorNode = 26;
   assert.equal(paint(), undefined);
 });
+
+test('a cell equation with no preview keeps a crossed frame, a real preview takes priority', () => {
+  const item = {
+    section: 0,
+    node: 3,
+    kind: 'oles',
+    inCell: true,
+    rectangle: { x: 9, y: 42, width: 120, height: 26 },
+  };
+  const source = {
+    object_type: 'EQUATION',
+    binary_item_id: 'eq',
+    geometry: { treat_as_character: true },
+  };
+  const layers = () => placeholderLayers([item], [{ section: 0, oleNode: 3, source }]).page;
+  const [frame] = layers();
+  assert.equal(frame.item.equationFrame, true);
+  assert.equal(item.equationFrame, undefined);
+  assert.equal(frame.item.outline, undefined);
+  const calls = [];
+  const ctx = Object.fromEntries(
+    ['save', 'restore', 'strokeRect', 'beginPath', 'moveTo', 'lineTo', 'stroke', 'drawImage'].map(
+      (name) => [name, (...args) => calls.push([name, ...args])],
+    ),
+  );
+  paintObjectPlaceholders(ctx, [frame.item], 10, 300);
+  assert.deepEqual(calls, [
+    ['save'],
+    ['strokeRect', 9, 32, 120, 26],
+    ['beginPath'],
+    ['moveTo', 9, 32],
+    ['lineTo', 129, 58],
+    ['moveTo', 9, 58],
+    ['lineTo', 129, 32],
+    ['stroke'],
+    ['restore'],
+  ]);
+  calls.length = 0;
+  paintObjectPlaceholders(ctx, [frame.item], 10, 300, () => ({ width: 12 }));
+  assert.deepEqual(calls, [['drawImage', { width: 12 }, 9, 32, 120, 26]]);
+  for (const [target, key, value] of [
+    [item, 'inCell', false],
+    [source, 'binary_item_id', ''],
+    [source, 'object_type', 'STATIC'],
+  ]) {
+    const old = target[key];
+    target[key] = value;
+    assert.equal(layers()[0].item.equationFrame, undefined);
+    target[key] = old;
+  }
+});

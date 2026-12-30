@@ -221,3 +221,60 @@ test('missing equation keeps its inline space without inventing a presentation',
     assert.equal(hwp5OlePlaceholders(other), null, String(change));
   }
 });
+
+test('an original table cell owns the stored equation only while every physical link matches', () => {
+  const c = inlineOle(true);
+  const [candidate] = c.hwp5ChartUnresolved;
+  candidate.owner.ordinal = 2;
+  candidate.resource = { state: 'unresolved_ole', error_name: 'ChartOOXMLUnavailable' };
+  const row = c.paragraphs[0];
+  row.selectionOwner = null;
+  row.currentReference = { section: 0, kind: 'original', id: '2' };
+  row.tableCell = { tableNode: 34, listNode: 35, row: 1, column: 2 };
+  const cell = { listNode: 35, row: 1, column: 2, paragraphs: [1] };
+  c.tables = [
+    {
+      section: 0,
+      tableNode: 34,
+      anchorSource: { control_node: 33, table_record_node: 34 },
+      cells: [cell],
+    },
+  ];
+  const flow = {
+    section: 0,
+    paragraph: 1,
+    generated: false,
+    host: 'table_cell',
+    source_node: 2,
+    parent_node: 33,
+    list_node: 35,
+  };
+  c.currentParagraphFlows = [flow];
+  const before = structuredClone(c);
+  const [frame] = hwp5OlePlaceholders(c);
+  assert.deepEqual([frame.oleNode, frame.hostParagraph, frame.anchorUnit], [8, 1, 1]);
+  assert.equal(frame.source.object_type, 'EQUATION');
+  assert.equal(frame.source.binary_item_id, 'hwp5-ole:2');
+  assert.deepEqual(c, before);
+  for (const [target, key, value] of [
+    [candidate.owner, 'ordinal', 0],
+    [candidate.owner, 'attributes', 0x49f01],
+    [row, 'selectionOwner', 'section:0:body'],
+    [row.currentReference, 'id', '3'],
+    [row.currentReference, 'kind', 'generated'],
+    [flow, 'generated', true],
+    [flow, 'parent_node', 31],
+    [flow, 'list_node', 36],
+    [flow, 'source_node', 3],
+    [c, 'currentParagraphFlows', [flow, flow]],
+    [cell, 'column', 1],
+    [cell, 'paragraphs', [1, 1]],
+    [c.tables[0], 'cells', [cell, cell]],
+    [c.tables[0], 'partial', true],
+  ]) {
+    const prior = target[key];
+    target[key] = value;
+    assert.equal(hwp5OlePlaceholders(c), null, String(key));
+    target[key] = prior;
+  }
+});

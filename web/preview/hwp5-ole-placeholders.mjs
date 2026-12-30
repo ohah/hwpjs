@@ -10,15 +10,17 @@ const ole = 0x246f6c65;
 // An equation without BinData still occupies the original inline frame.
 function frameKind({ owner, resource }) {
   if (!owner || owner.ole_layout !== 'observed26' || owner.opaque_tail_bytes !== 0) return null;
-  if (
-    owner.ordinal === 0 &&
-    resource?.state === 'unavailable' &&
-    resource.error_name === 'InvalidOleBinaryReference' &&
+  const equation =
     owner.geometry?.flags === 0x0c2a2211 &&
     Number.isSafeInteger(owner.attributes) &&
     owner.attributes >= 0x40001 &&
     owner.attributes <= 0x40001 + (101 << 9) &&
-    (owner.attributes & 511) === 1
+    (owner.attributes & 511) === 1;
+  if (
+    owner.ordinal === 0 &&
+    resource?.state === 'unavailable' &&
+    resource.error_name === 'InvalidOleBinaryReference' &&
+    equation
   )
     return 'empty-equation';
   if (
@@ -28,6 +30,7 @@ function frameKind({ owner, resource }) {
     owner.ordinal > 65535
   )
     return null;
+  if (equation) return 'stored-equation';
   if (owner.attributes === 1) return 'floating';
   if (owner.attributes === 0x30001 && owner.geometry?.flags === 0x042a2211) return 'static';
   return null;
@@ -38,7 +41,7 @@ export function readHwp5OlePreview(editor, section, node) {
   const matches = editor
     .hwp5ChartCandidates()
     .candidates.filter((c) => c.section === section && c.owner?.component_node === node);
-  if (matches.length !== 1 || frameKind(matches[0]) !== 'static')
+  if (matches.length !== 1 || !['static', 'stored-equation'].includes(frameKind(matches[0])))
     throw Error('OlePreviewUnavailable');
   const { owner } = matches[0];
   if (
@@ -98,7 +101,9 @@ export function hwp5OlePlaceholders(content) {
       anchor.paragraph !== hostParagraph ||
       anchor.current_unit !== owner.current_unit ||
       anchor.source_unit !== owner.source_unit ||
-      row?.selectionOwner !== `section:${section}:body` ||
+      (kind === 'stored-equation' && row?.tableCell
+        ? !equationCell(content, row, owner)
+        : row?.selectionOwner !== `section:${section}:body`) ||
       row.clipped ||
       row.text?.[anchorUnit] !== '\ufffc'
     )
@@ -118,7 +123,9 @@ export function hwp5OlePlaceholders(content) {
         !source.height
       )
         return null;
-      if (kind === 'static') frame.binary_item_id = `hwp5-ole:${owner.ordinal}`;
+      if (kind === 'stored-equation') frame.object_type = 'EQUATION';
+      if (kind === 'static' || kind === 'stored-equation')
+        frame.binary_item_id = `hwp5-ole:${owner.ordinal}`;
       // The page engine keys root objects by their component, not their child record.
       frames.push({ section, oleNode: componentNode, hostParagraph, anchorUnit, source: frame });
     } catch {
@@ -126,4 +133,51 @@ export function hwp5OlePlaceholders(content) {
     }
   }
   return candidates.size ? null : frames;
+}
+
+// The OLE control and the paragraph that contains it must both belong to this
+// cell. A table marker alone does not grant body or drawing ownership.
+function equationCell(content, row, owner) {
+  const binding = row?.tableCell;
+  if (
+    !binding ||
+    row.selectionOwner != null ||
+    row.currentReference?.kind !== 'original' ||
+    row.currentReference.section !== row.section ||
+    row.currentReference.id !== String(owner.paragraph_node)
+  )
+    return false;
+  const tables = content.tables?.filter(
+    (t) => t.section === row.section && t.tableNode === binding.tableNode,
+  );
+  const table = tables?.[0];
+  if (
+    tables?.length !== 1 ||
+    table.partial ||
+    table.anchorSource?.table_record_node !== table.tableNode
+  )
+    return false;
+  const cells = table.cells?.filter((c) => c.listNode === binding.listNode);
+  const cell = cells?.[0];
+  if (
+    cells?.length !== 1 ||
+    cell.row !== binding.row ||
+    cell.column !== binding.column ||
+    cell.paragraphs?.filter((n) => n === row.paragraph).length !== 1
+  )
+    return false;
+  const flows = content.currentParagraphFlows?.filter(
+    (f) => f.section === row.section && f.paragraph === row.paragraph,
+  );
+  const flow = flows?.[0];
+  return (
+    Number.isSafeInteger(table.anchorSource.control_node) &&
+    Number.isSafeInteger(cell.listNode) &&
+    flows?.length === 1 &&
+    flow.host === 'table_cell' &&
+    flow.generated === false &&
+    flow.parent_node === table.anchorSource.control_node &&
+    flow.list_node === cell.listNode &&
+    flow.source_node === owner.paragraph_node
+  );
 }
