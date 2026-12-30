@@ -1,3 +1,4 @@
+import { fitEmptyTableTail } from './empty-table-tail.mjs';
 import { hasOnlyHwp5TableLineOverlays } from './hwp5-line-overlay-anchors.mjs';
 import { hwp5InlineChartFlow } from './hwp5-inline-chart-flow.mjs';
 import { projectCellPictureCaptions } from './cell-picture-caption-projection.mjs';
@@ -328,7 +329,7 @@ export function layoutTableBodyContent(
       ![0, 1].includes(source.vertical_relative) &&
       !cellCutBodyOptionsError({ columnZones, rowY, columnBottom }) &&
       !flows.some((flow) => flow.column_break === true);
-    const measured = hasChildren
+    let measured = hasChildren
       ? measureNestedTable(measurementContent, table, measure, {
           maxRows: remaining,
           overflow: 'visible',
@@ -365,6 +366,15 @@ export function layoutTableBodyContent(
       // The space below the paragraph may run past the end of the page.
       outerInsets.after = paragraphSpacePixels(host.paragraphShape?.after);
       outerInsets.bottom += outerInsets.after;
+    }
+    if (inline && !mixedInline && !columnZones && hasChildren && host === body[0]) {
+      const { paper, page } = reference.boxes;
+      measured = fitEmptyTableTail(
+        content,
+        table,
+        measured,
+        paper.y + paper.height - page.y - outerInsets.top - outerInsets.bottom,
+      );
     }
     const inlineFlow = undefined;
     if (table.sourceCaption) {

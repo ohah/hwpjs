@@ -1,3 +1,4 @@
+import { fitEmptyTableTail } from '../../web/preview/empty-table-tail.mjs';
 import { markEmptyFootFrames } from '../../web/preview/empty-foot-frame.mjs';
 import { hwp5TableBorderPaintPlan } from '../../web/preview/hwp5-table-border-plan.mjs';
 import { tableLineOrigins } from '../../web/preview/table-border-stroke.mjs';
@@ -649,4 +650,80 @@ test('겹쳐 있는 하단 틀은 앞 표에 그릴 것이 없을 때만 글줄 
     },
   ])
     assert.equal(shares(change), false);
+});
+
+test('표지의 빈 마지막 행은 커서까지 용지에 들어갈 때만 표시 높이를 줄인다', () => {
+  const cell = {
+    listNode: 12,
+    row: 1,
+    column: 0,
+    columnSpan: 1,
+    rowSpan: 1,
+    height: 7500,
+    sourceTextDirection: 0,
+    sourceVerticalAlignment: 1,
+    sourceMargin: { has_margin: false },
+    paragraphs: [3],
+  };
+  const table = {
+    section: 0,
+    tableNode: 10,
+    hostParagraph: 0,
+    parentTableNode: null,
+    rows: 2,
+    columns: 1,
+    sourceGeometry: { geometry: { treat_as_character: true }, in_margin: [0, 0, 150, 150] },
+    pagination: { page_break: 'cell', cell_spacing: 0 },
+    cells: [{ listNode: 11 }, cell],
+  };
+  const report = {
+    section: 0,
+    sourceOnly: true,
+    cells: [{ table_node: 10, list_node: 12, style_index: 0 }],
+    styles: [source()],
+  };
+  const content = {
+    format: 'hwpx',
+    tables: [table],
+    paragraphs: [{ section: 0, paragraph: 3, text: '' }],
+    tableBorderSources: [report],
+  };
+  const line = { section: 0, paragraph: 3, kind: 'text', text: '', y: 38, height: 20 };
+  const measured = {
+    grid: {
+      rows: [900, 100],
+      height: 1000,
+      cells: [
+        { listNode: 11, height: 900 },
+        { listNode: 12, y: 900, height: 100 },
+      ],
+    },
+    flows: new Map([[12, { height: 58, rows: [line] }]]),
+  };
+  const before = structuredClone({ measured, content });
+  const fitted = fitEmptyTableTail(content, table, measured, 930);
+  assert.deepEqual(fitted.grid.rows, [900, 30]);
+  assert.equal(fitted.grid.cells[1].height, 30);
+  assert.equal(fitted.flows.get(12).rows[0].y, 3);
+  assert.deepEqual({ measured, content }, before);
+  for (const spare of [23, 0, 100, 110])
+    assert.equal(fitEmptyTableTail(content, table, measured, 900 + spare), measured);
+  for (const change of [
+    (c) => (c.paragraphs[0].text = '결재'),
+    (c) => (c.paragraphs[0].automaticNumbers = [{ unit: 0 }]),
+    (c) => (c.tableBorderSources[0].styles[0] = solidStyle()),
+    (c) => (c.tableBorderSources[0].styles[0].edges[2].style = 'SOLID'),
+    (c) => (c.tableBorderSources[0].zones = [{ table_node: 10 }]),
+    (c) => (c.tables[0].sourceCaption = {}),
+    (c) => (c.tables[0].cells[1].rowSpan = 2),
+    (c, m) => (m.flows.get(12).floatingDrawings = [{}]),
+    (c, m) => (m.flows.get(12).rows[0].text = '기명'),
+  ]) {
+    const copy = structuredClone(before);
+    change(copy.content, copy.measured);
+    assert.equal(
+      fitEmptyTableTail(copy.content, copy.content.tables[0], copy.measured, 930),
+      copy.measured,
+    );
+  }
 });
