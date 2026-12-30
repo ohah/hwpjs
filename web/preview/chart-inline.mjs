@@ -15,6 +15,7 @@ export function chartInlineItem(target, value, margins = [0, 0, 0, 0]) {
   const [left, right, top, bottom] = margins;
   return {
     picture: target,
+    affectLineSpacing: value.host.position?.flags?.[0] === true,
     width: hwpUnitPixels(g.width) + left + right,
     height: hwpUnitPixels(g.height) + top + bottom,
     margins,

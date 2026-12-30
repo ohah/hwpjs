@@ -77,3 +77,11 @@ HWPX의 `Preview/PrvImage.png`는 한컴오피스가 그린 첫 쪽입니다. �
 - 3차원 영역과 꺾은선, 표면 차트에는 축을 그리지 않습니다.
 
 `tests/hwpx/chart-hangul-look.test.mjs`가 그림에서 잰 자리와 비교합니다. 허용 오차는 1.5~3픽셀입니다. 쪽에서의 자리는 `tests/canvas/chart-page-places.test.mjs`가, 조합은 `tests/canvas/hwpx-combo-preview.test.mjs`가 확인합니다.
+
+## 글자처럼 배치한 HWPX 차트의 줄 간격
+
+차트와 대체 개체의 위치가 일치하면 줄 간격 계산에도 원본의 `hp:pos/@affectLSpacing`을 씁니다. 값이 참인 차트는 위아래 바깥 여백을 포함한 줄 높이로 비율 간격을 계산합니다. 값이 거짓이거나 없으면 글자 높이를 기준으로 합니다. 글자보다 작은 차트는 줄을 낮추지 않습니다. 줄 간격 적용 여부가 달라지면 크기가 같은 개체라도 이전 문단 측정을 재사용하지 않습니다. 본문 그림과 떠 있는 차트의 배치는 그대로입니다.
+
+Mac 한컴오피스 한글 Viewer 12.31.10에서 `chart-data-edit.hwpx`의 차트와 대체 개체 높이를 14,400 HWPUNIT로 맞춘 사본 네 개를 인쇄했습니다. 위아래에 2,250과 3,000 HWPUNIT를 더하자 다음 문단 첫 단어의 위쪽이 적용 시 84.00pt, 해제 시 52.56pt 이동했습니다. 160% 줄 간격에서 각각 112px과 약 70px입니다. `tests/canvas/chart-page-places.test.mjs`는 두 간격, 차트 자체의 크기, 다음 문단이 걸치는 쪽을 검사합니다.
+
+Chrome의 편집기에서 원래 크기로 인쇄한 `chart-data-edit.hwpx`와 `hwpx-table-insert-default-border.hwpx`는 모두 기존 1쪽에서 한컴과 같은 2쪽이 됐습니다. 두 파일 모두 마지막 쪽 글자가 공백을 제외하고 같았습니다. 한컴 PDF에서 차트 안에 보이는 제목과 눈금, 항목명 26자는 웹 PDF에서만 문자로 추출됩니다. 이 결과로 두 PDF의 픽셀 일치를 판단하지 않습니다.

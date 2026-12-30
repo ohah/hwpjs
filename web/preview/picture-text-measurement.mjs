@@ -24,7 +24,7 @@ export function pictureTextMeasure(inlineIndex, floatingPictures, measure) {
         return {
           width: box.width,
           height: Math.max(text, box.height),
-          spacingBasisHeight: text,
+          spacingBasisHeight: item.affectLineSpacing === true ? Math.max(text, box.height) : text,
         };
       }
       if (floating.has(key))

@@ -27,8 +27,8 @@ sys.stdout.buffer.write(output.getvalue())
 `;
 
 const harness = (t) => workerCanvasHarness(t, { paintFrames: true });
-async function open(h, changes = []) {
-  const bytes = execFileSync('python3', ['-I', '-c', EDIT, source, JSON.stringify(changes)]);
+async function open(h, changes = [], file = source) {
+  const bytes = execFileSync('python3', ['-I', '-c', EDIT, file, JSON.stringify(changes)]);
   assert.equal((await h.send({ kind: 'load', format: 'hwpx', bytes })).error, undefined);
   const { content, error } = await h.send({ kind: 'enable' });
   assert.equal(error, undefined);
@@ -61,19 +61,24 @@ test('a chart that cannot be drawn keeps its place on the page', async (t) => {
 
 test('the outer margins of a chart in a line belong to the line', async (t) => {
   const h = await harness(t);
-  const plain = await open(h);
-  const { box, layout, line } = await open(h, [
-    [
-      SECTION,
-      '<hp:outMargin left="0" right="0" top="0" bottom="0"/>',
-      '<hp:outMargin left="750" right="1500" top="2250" bottom="3000"/>',
-    ],
-  ]);
-  const [x, y, width, height] = plain.box;
-  // 75 units make a pixel.
-  assert.deepEqual(box, [x + 10, y + 30, width, height]);
-  assert.ok(Math.abs(line.height - plain.line.height - 70) < 1, String(line.height));
-  assert.equal(layout.chartWrapReservations[0].overflow, undefined);
+  const margins = [
+    SECTION,
+    '<hp:outMargin left="0" right="0" top="0" bottom="0"/>',
+    '<hp:outMargin left="750" right="1500" top="2250" bottom="3000"/>',
+  ];
+  const ignoreSpacing = [SECTION, 'affectLSpacing="1"', 'affectLSpacing="0"'];
+  // A 70 px margin advances the next line by 112 px at 160% only with affectLSpacing.
+  for (const [changes, advance] of [
+    [[], 112],
+    [[ignoreSpacing], 70],
+  ]) {
+    const plain = await open(h, changes);
+    const { box, layout, line } = await open(h, [...changes, margins]);
+    const [x, y, width, height] = plain.box;
+    assert.deepEqual(box, [x + 10, y + 30, width, height]);
+    assert.ok(Math.abs(line.height - plain.line.height - advance) < 0.1, String(line.height));
+    assert.equal(layout.chartWrapReservations[0].overflow, undefined);
+  }
 });
 
 test('a chart behind the text or in front of it takes no room', async (t) => {
@@ -103,4 +108,22 @@ test('a chart wider than the page is shown and only a printout refuses it', asyn
   assert.throws(() => planPrintRaster(layout, 1, 0, content), {
     message: 'IncompletePrintLayout:InlineChartPageOverflow',
   });
+});
+
+test('an inline chart can set the percentage spacing before the next paragraph', async (t) => {
+  const h = await harness(t);
+  const file = fileURLToPath(
+    new URL('../../apps/docs/docs/public/editor/fixtures/chart-data-edit.hwpx', import.meta.url),
+  );
+  const spaced = await open(h, [], file);
+  const plain = await open(h, [[SECTION, 'affectLSpacing="1"', 'affectLSpacing="0"']], file);
+  assert.deepEqual(spaced.box, plain.box);
+  assert.equal(spaced.layout.pages.length, 2);
+  assert.equal(plain.layout.pages.length, 1);
+  const bodyPages = (layout) =>
+    layout.rows
+      .filter((row) => row.kind === 'text' && row.paragraph === 3)
+      .map((row) => row.pageOrdinal);
+  assert.deepEqual(bodyPages(spaced.layout), [0, 0, 1]);
+  assert.deepEqual(bodyPages(plain.layout), [0, 0, 0]);
 });

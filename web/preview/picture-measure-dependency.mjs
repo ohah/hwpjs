@@ -32,7 +32,9 @@ export function pictureMeasureDependency(inline, floating) {
         height: height.value,
         outside: ownData(item, 'outside')?.value,
       });
-      rows.push([key, box.width, box.height]);
+      const spacing = ownData(item, 'affectLineSpacing');
+      if (!spacing && 'affectLineSpacing' in item) return unknown();
+      rows.push([key, box.width, box.height, spacing?.value === true]);
     }
     return {
       kind: 'picture-measure',
