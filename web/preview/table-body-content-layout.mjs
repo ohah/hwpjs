@@ -736,13 +736,7 @@ export function layoutTableBodyContent(
           ? tableDeferral(paragraph, first.table, measure)
           : null;
       if (deferral) first.deferral = deferral;
-      if (
-        paragraph === body.at(-1) &&
-        siblings.length === 1 &&
-        first.inline &&
-        !first.inlineFlow &&
-        !columnZones
-      ) {
+      if (siblings.length === 1 && first.inline && !first.inlineFlow && !columnZones) {
         const tail = trailingPageControlLine(
           content,
           paragraph,
@@ -750,6 +744,7 @@ export function layoutTableBodyContent(
           first.table,
           reference.boxes.page.width,
           measure,
+          paragraph === body.at(-1),
         );
         if (tail) {
           if (remaining < 1) return unavailable('TablePagePlanLimit');

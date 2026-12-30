@@ -466,6 +466,58 @@ test('줄보다 넓은 마지막 표 뒤의 쪽 번호 감추기 표식은 글�
   reject(paragraph, 'text', '\ufffc나');
 });
 
+test('표 뒤의 별도 쪽 번호 위치 표식은 뒤에 다른 문단이 있어도 한 줄로 측정한다', () => {
+  const paragraph = {
+    section: 0,
+    paragraph: 0,
+    text: '\ufffc',
+    paragraphShape: { ...shape, alignment: 0, legacySpacingKind: 0, legacySpacing: 160 },
+  };
+  const table = {
+    section: 0,
+    hostParagraph: 0,
+    anchorUnit: 0,
+    sourceGeometry: { geometry: { treat_as_character: true, width: 7501 } },
+  };
+  const leading = { unit: 0, char_shape_id: 2 },
+    trailing = { unit: 1, char_shape_id: 9 };
+  const owner = flow(0, { source_node: 1, host: 'body', control_shapes: [leading, trailing] });
+  const position = {
+    sourceNode: 1,
+    paragraph: null,
+    position: 'BOTTOM_CENTER',
+    format: 'DIGIT',
+    sideChar: '-',
+  };
+  const section = { section: 0, position, controls: [], laterPositions: [] };
+  const content = { format: 'hwpx', hwpxPageNumberSource: { sections: [section] } };
+  const place = () =>
+    trailingPageControlLine(
+      content,
+      paragraph,
+      owner,
+      table,
+      100,
+      (_, p) => ({ width: 0, height: p.characterRanges?.[0]?.charShapeId === 9 ? 20 : 10 }),
+      false,
+    );
+  const row = place();
+  assert.equal(row?.height, 32);
+  assert.deepEqual([row.editable, row.text, row.startUnit, row.endUnit], [false, '', 1, 1]);
+  for (const changes of [{ sourceNode: 2 }, { paragraph: 1 }]) {
+    section.position = { ...position, ...changes };
+    assert.equal(place(), null);
+  }
+  section.position = position;
+  for (const marks of [[leading], [trailing, trailing], [leading, leading, trailing]]) {
+    owner.control_shapes = marks;
+    assert.equal(place(), null);
+  }
+  owner.control_shapes = [leading, trailing];
+  section.controls = [{ kind: 'hide', sourceNode: 1, value: true }];
+  assert.equal(place(), null);
+});
+
 test('HWPX 넓은 표 앞의 제어가 쓰는 글자 모양은 표 본문의 모양과 별개다', () => {
   const wire = (version, flags, id = 0, unit = 0) => {
     const bytes = new Uint8Array(version === 3 ? 40 : 36);
