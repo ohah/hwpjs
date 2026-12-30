@@ -118,10 +118,13 @@ function projectFootnoteArea(
     notes.reduce((sum, note) => sum + note.height, 0) +
     policy.betweenNotes * (notes.length - 1);
   if (!Number.isFinite(height)) return unavailable('InvalidFootnoteArea');
-  const lowest = column.y + column.height - height;
+  const bottom = column.y + column.height;
+  // At a distant page, adding the height back can round past the bottom.
+  // Move the origin up by that excess and check both edges again.
+  const candidate = bottom - height;
+  const lowest = candidate - Math.max(0, candidate + height - bottom);
   const top = policy.beneathText ? Math.max(occupiedBottom, Math.min(flowBottom, lowest)) : lowest;
-  if (top < occupiedBottom || top + height > column.y + column.height)
-    return unavailable('FootnoteAreaOverflow');
+  if (top < occupiedBottom || top + height > bottom) return unavailable('FootnoteAreaOverflow');
   const rows = [],
     boxes = [],
     numberPrefixes = [],

@@ -1,3 +1,4 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { LABEL_SIZE, layoutContent } from './layout.mjs';
 import { memoTextRects } from './memo-text-marks.mjs';
 
@@ -7,7 +8,7 @@ export function attachMemoPane(
   layout,
   selection,
   measure,
-  { bodyWidth, maxRows = 20000, width = 260 } = {},
+  { bodyWidth, maxRows = DISPLAY_BOUNDS.maxRows, width = 260 } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (selection?.state !== 'selected')

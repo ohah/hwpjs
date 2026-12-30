@@ -24,3 +24,9 @@
 node --test tests/hwpx/memo-pane.test.mjs tests/list-selection-owner.test.mjs
 zig build test -- --test-filter "a memo paragraph names"
 ```
+
+## 긴 문서의 본문과 메모
+
+`attachMemoPane`은 기본 행 수 한도를 본문과 같은 `DISPLAY_BOUNDS.maxRows`에서 가져옵니다. 본문을 먼저 센 뒤 남은 자리만 메모에 씁니다. 호출자가 더 작은 한도를 정하면 그대로 적용합니다. `tests/hwpx/memo-pane.test.mjs`는 본문이 2만 행을 넘는 경우와 명시한 한도가 본문 또는 메모를 수용하지 못하는 경우를 검사합니다.
+
+2026-12-30 로컬 재현에서 62번 HWP의 HWPX 변환본은 [각주 반올림](plain-footnote-continuation.md#쪽-아래에-맞춘-각주의-반올림), 9개 구역 65곳의 [셀 높이](cell-height-equalization.md#변환한-표의-행-높이), 메모 한도 순으로 조판이 막혔습니다. 세 가지를 수정한 웹 편집기에서 Chrome으로 받은 PDF는 417쪽이고 전 쪽에서 글자가 추출됐습니다. 한컴 뷰어는 원본과 같은 변환본을 각각 416쪽으로 인쇄했습니다. 한 쪽 차이가 남습니다.

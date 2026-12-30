@@ -43,3 +43,9 @@
 독립 저장 oracle6개는 순수 변조 통제5개와 실제 Native 저장1개입니다. 실제 사례는 각주별 문자열150회 반복을 각각 한 번 splice한 총2편집이며 300회 키 입력 검증이 아닙니다. 원본 기반 raw-record 기대와 전체 Section·비대상 스트림·컨테이너 metadata, 두 단계 undo와 redo 바이트가 일치했습니다. `allowStaleLayout:true`와 변경 문단의 linecache 제거 정책을 명시적으로 유지합니다. 이6개를 Native6사례로 세지 않습니다.
 
 위 root 결과는 고정 측정의 Node·기존 WASM 검증이며, 별도 Chrome 직접 ReaderRuntime·Canvas에서 같은 원본과 고정 저장본 `f294a6e2`의 복수 각주도 확인했습니다. 검증 입력은 `a4627273`의 note-body `7229cbef`, 고정 renderer `d2f24345` mirror, 공식 core67·d849 WASM이며 이후 renderer 변경이나 현재 HEAD 전체의 검증으로 상속하지 않습니다. baseline은 정확한 `PageColumnReservationOverflow`와 모델 보존을 확인했고, 후보는 2페이지·각주73행·6771 UTF-16 단위의 번호1)/2) 단회 보존·현재 owner12/18의 물리 순서·구간 단조성·본문/미주 비겹침·각주 영역당 구분선1개를 확인했습니다. 저장 전후 node ID를 혼용한 기대, 음성 baseline의 paint 판정, absolute spacer로 마지막 각주를 화면에 넣지 못한 초기 하네스 기록은 보존합니다. 정규 surface와 같은 stage·일반 흐름 spacer를 쓴 별도 실행에서는 최신 frame과 실제 viewport 좌표를 검사하고, 첫 각주와 마지막 계속 각주·끝줄의 PNG를 직접 확인했으며 소유 editor/renderer·Chrome·서버 종료와 세션 inactive·잔류0을 확인했습니다. 이 고정 픽스쳐의 가시성 근거는 공식 새 bundle·Worker·공개 선택 입력·모든 복합 각주·실제 입력 성능을 검증한 결과가 아닙니다. 새 Native 빌드나 운영 반영도 수행하지 않았고 전체 O(n)이나 입력 지연 개선을 주장하지 않습니다.
+
+## 쪽 아래에 맞춘 각주의 반올림
+
+HWP와 HWPX의 각주 영역을 계산하는 `footnote-area-placement.mjs`에서 쪽 아래 좌표에서 각주 높이를 뺀 뒤 더하면 처음 좌표보다 커지는 경우가 있습니다. 이때 실제로 초과한 거리만큼 각주의 시작점을 올리고 본문 끝과 쪽 아래 경계를 다시 검사합니다. 각주 높이는 유지하며 본문과 겹치거나 쪽을 넘으면 계속 거부합니다.
+
+`tests/hwpx/created-note-area-projection.test.mjs`는 쪽 시작점 12000 + 1/75, 쪽 높이 950, 각주 영역 높이 521.04에서 재현합니다. 쪽 하단과 본문 바로 아래 두 방식 모두 경계에 맞는 경우와 본문이 0.01만큼 더 내려오는 경우를 검사합니다.

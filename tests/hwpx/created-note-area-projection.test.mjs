@@ -108,3 +108,22 @@ test('footnote projection budgets include earlier prefixes and reject invalid bo
   delete missing.boxes[0].width;
   assert.equal(placeFootnoteArea([missing], policy, column, 40, 1).error, 'InvalidFootnoteArea');
 });
+
+test('a note fits a distant page even when its computed bottom rounds up', () => {
+  const page = { ...column, y: 12000 + 1 / 75, height: 950 };
+  const bottom = page.y + page.height;
+  const input = { ...note(), height: 515.04 };
+  const height = input.height + 6;
+  assert.ok(bottom - height + height > bottom);
+  for (const beneathText of [false, true]) {
+    const place = (occupied) =>
+      placeFootnoteArea([input], { ...policy, beneathText }, page, occupied, 1, 100, bottom);
+    const fit = place(page.y + 1);
+    assert.equal(fit.state, 'placed', fit.error);
+    assert.equal(fit.area.height, height);
+    assert.ok(fit.area.y + height <= bottom);
+    assert.equal(fit.bodyBottom, fit.area.y);
+    assert.equal(place(fit.area.y).state, 'placed');
+    assert.equal(place(fit.area.y + 0.01).error, 'FootnoteAreaOverflow');
+  }
+});

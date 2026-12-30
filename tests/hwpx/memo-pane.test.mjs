@@ -5,7 +5,7 @@ import { decodeParagraphFlow } from '../../js/hwpx-page-settings.mjs';
 import { attachHwp5Memos } from '../../web/preview/hwp5-memo-content.mjs';
 import { layoutMemoFallback } from '../../web/preview/memo-fallback-layout.mjs';
 import { selectMemoPane } from '../../web/preview/memo-pane-content.mjs';
-import { memoCardRows, memoTitle } from '../../web/preview/memo-pane-layout.mjs';
+import { attachMemoPane, memoCardRows, memoTitle } from '../../web/preview/memo-pane-layout.mjs';
 import { createPlaceholderPageLayout } from '../../web/preview/object-placeholder-layout.mjs';
 import { memoTextRects } from '../../web/preview/memo-text-marks.mjs';
 import { nearestText } from '../../web/preview/text-geometry.mjs';
@@ -252,4 +252,23 @@ test('the source of a memo names nodes in the order of the file', () => {
     () => ({ top_level: true }),
   ])
     assert.throws(() => decode(change), /InvalidParagraphFlow/);
+});
+
+test('memo cards use the same display row budget as the paginated document', () => {
+  const selection = selectMemoPane(withMemos());
+  const body = layoutPages(selection.content);
+  const rows = [...body.rows, ...Array(20001).fill({ kind: 'gap', y: body.height })];
+  const layout = { ...body, rows };
+  const attached = attachMemoPane(layout, selection, measure);
+  assert.equal(attached.state, 'paginated', attached.error);
+  assert.equal(attached.memoPaneBoxes.length, 2);
+  assert.ok(attached.rows.length > rows.length);
+  assert.equal(
+    attachMemoPane(layout, selection, measure, { maxRows: rows.length - 1 }).error,
+    'InvalidHwp5MemoPaneBounds',
+  );
+  assert.equal(
+    attachMemoPane(layout, selection, measure, { maxRows: rows.length }).error,
+    'Hwp5MemoPaneRowLimit',
+  );
 });
