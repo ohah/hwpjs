@@ -55575,8 +55575,17 @@ function decodeImageSource(source, uint) {
 		state: "unsupported",
 		reason: "InvalidPictureImageSource"
 	};
+	const turn = source.quarter_turn;
+	const pair = (v) => Array.isArray(v) && v.length === 2 && Array.from(v).every(uint);
+	const quarterTurn = turn && [90, 270].includes(turn.angle) && typeof turn.rotate_image === "boolean" && pair(turn.current) && pair(turn.center) ? {
+		angle: turn.angle,
+		rotateImage: turn.rotate_image,
+		current: turn.current,
+		center: turn.center
+	} : null;
 	return {
 		state: "observed",
+		...quarterTurn && { quarterTurn },
 		imageNode: source.image_node,
 		resourceId: source.resource_id,
 		brightRaw: source.bright_raw,
