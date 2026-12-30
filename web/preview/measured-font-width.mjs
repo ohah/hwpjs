@@ -80,6 +80,72 @@ const dotumPunctuation = {
   '/': 0.374,
 };
 
+// These unembedded TTF faces print in HCRDotum in Mac Hancom Viewer.
+// A declared substitute or a different classification uses its own policy.
+export function usesKoPubDotum(format, source) {
+  if (!source) return false;
+  const { name, metadata } = source;
+  if (
+    !/^KoPub돋움체 (?:Light|Medium|Bold)$/.test(name) ||
+    metadata?.substitute !== null ||
+    metadata.defaultName
+  )
+    return false;
+  const info = metadata.typeInfo;
+  if (format === 'hwpx') {
+    const font = metadata.font;
+    return (
+      metadata.format === 'hwpx' &&
+      font?.face === name &&
+      font.type === 'TTF' &&
+      ['0', 'false'].includes(font.isEmbedded) &&
+      !font.binaryItemIDRef &&
+      info?.familyType === 'FCAT_GOTHIC' &&
+      info.proportion === '3'
+    );
+  }
+  return (
+    format === 'hwp5' &&
+    metadata.attributes === 0x41 &&
+    Array.isArray(info) &&
+    info.length === 10 &&
+    info[0] === 2 &&
+    info[3] === 3
+  );
+}
+
+// Widths in thousandths of an em. A space advances half an em in the
+// printed line, including when the PDF font's own space is narrower.
+const dotumUpper = [
+  654, 664, 633, 701, 625, 609, 645, 694, 317, 515, 664, 584, 826, 728, 676, 660, 681, 683, 617,
+  573, 702, 594, 897, 607, 581, 584,
+];
+const dotumLower = [
+  563, 581, 513, 578, 567, 336, 563, 594, 271, 268, 559, 258, 919, 595, 582, 552, 552, 427, 513,
+  349, 595, 469, 760, 483, 466, 479,
+];
+const koPubMarks = {
+  ...dotumPunctuation,
+  ':': 0.312,
+  ';': 0.312,
+  '+': 0.548,
+  '-': dotumNumericMarks['-'],
+  '%': 0.853,
+  '[': 0.338,
+  ']': 0.329,
+  '?': 0.57,
+  _: 0.532,
+  '·': 0.294,
+  '~': 0.546,
+};
+function koPubDotumWidth(text) {
+  if (/^[가-힣]$/.test(text)) return 0.97;
+  if (/^[A-Z]$/.test(text)) return dotumUpper[text.charCodeAt(0) - 65] / 1000;
+  if (/^[a-z]$/.test(text)) return dotumLower[text.charCodeAt(0) - 97] / 1000;
+  if (/^[0-9]$/.test(text)) return 0.55;
+  return koPubMarks[text] ?? null;
+}
+
 // When DotumChe is missing, Viewer prints this monospaced TTF with
 // HCRDotum. Preserve other faces, substitutes and embedded font metrics.
 function dotumCheFallback(format, { metadata }, text) {
@@ -215,6 +281,10 @@ export function createMeasuredFontWidth(
       !source.metadata.font?.binaryItemIDRef
     )
       return pixels() * 0.32 || null;
+    if (usesKoPubDotum(content.format, source)) {
+      const em = koPubDotumWidth(text);
+      if (em !== null) return pixels() * em || null;
+    }
     if (source?.name === '돋움체') {
       const em = dotumCheFallback(content.format, source, text);
       if (em !== null) return pixels() * em || null;

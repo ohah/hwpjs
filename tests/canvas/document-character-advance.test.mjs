@@ -366,8 +366,12 @@ test('KoPub 바탕체와 돋움체의 한컴바탕 대체 폭은 외부 TTF의 �
         assert.equal(width(format, name, missing), 15.52);
         assert.equal(width(format, name, { typeInfo: unknown }), 15.52);
         assert.equal(
-          width(format, name, { substitute: null }),
-          family === 'KoPub돋움체' ? 13.92 : 14.88,
+          width(
+            format,
+            name,
+            format === 'hwp5' ? { substitute: null, attributes: 0x41 } : { substitute: null },
+          ),
+          family === 'KoPub돋움체' ? 15.52 : 14.88,
         );
       }
     }
@@ -488,4 +492,89 @@ test('외부 한컴돋움의 별표 폭은 같은 이름의 내장 글꼴이나 
     { typeInfo: { ...typeInfo, proportion: '4' } },
   ])
     assert.notEqual(width(extra), 16 * 0.583);
+});
+
+test('대체 글꼴이 없는 외부 KoPub돋움체의 한글과 영문을 인쇄 폭으로 배치한다', () => {
+  const name = 'KoPub돋움체 Light';
+  const font = { face: name, type: 'TTF', isEmbedded: '0' };
+  const hwpx = {
+    format: 'hwpx',
+    font,
+    typeInfo: { familyType: 'FCAT_GOTHIC', proportion: '3' },
+    substitute: null,
+  };
+  const hwp5 = { attributes: 65, typeInfo: [2, 0, 6, 3, 2, 1, 1, 2, 1, 1], substitute: null };
+  const width = (format, metadata, text, latin = name) => {
+    const fontFaces = [
+      { language: 'hangul', id: 0, name },
+      { language: 'latin', id: 0, name: latin },
+    ];
+    const measure = createMeasuredFontWidth({
+      format,
+      fontFaces,
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      fontFaceMetadata: fontFaces.map((face) => ({ ...face, ...metadata })),
+    });
+    return measure({ id: 1, height: 1200 }, { text }, 0, 'text', text, '16px serif');
+  };
+  for (const [format, meta] of Object.entries({ hwpx, hwp5 })) {
+    for (const [ch, em] of [
+      ['한', 0.97],
+      [' ', 0.5],
+      ['A', 0.654],
+      ['n', 0.595],
+      ['1', 0.55],
+      ['.', 0.27],
+      ['%', 0.853],
+    ])
+      assert.equal(width(format, meta, ch), 16 * em, ch);
+    assert.equal(width(format, meta, 'A', '돋움체'), 8);
+    assert.equal(width(format, { ...meta, defaultName: 'Other' }, '한'), 13.92);
+    assert.equal(width(format, { ...meta, typeInfo: null }, '한'), 13.92);
+  }
+  for (const alter of [
+    { isEmbedded: '1' },
+    { binaryItemIDRef: 'font1' },
+    { face: 'KoPubWorld돋움체 Light' },
+  ])
+    assert.equal(width('hwpx', { ...hwpx, font: { ...font, ...alter } }, '한'), 13.92);
+  assert.equal(width('hwpx', { ...hwpx, font: { ...font, type: 'HFT' } }, '한'), 16);
+  assert.equal(width('hwp5', { ...hwp5, attributes: 193 }, '한'), 13.92);
+});
+
+test('저장 높이에 표를 맞출 때 실측한 KoPub돋움체 영문의 폭과 자간을 지킨다', () => {
+  const face = { language: 'latin', id: 0, name: 'KoPub돋움체 Light' };
+  const content = {
+    format: 'hwp5',
+    characterShapes: [{ id: 0, height: 1200, bold: false, italic: false }],
+    characterFontReferences: [{ id: 0, fontIds: Array(7).fill(0) }],
+    fontFaces: [face],
+    fontFaceMetadata: [
+      { ...face, attributes: 0x41, substitute: null, typeInfo: [2, 0, 6, 3, 2, 1, 1, 2, 1, 1] },
+    ],
+    characterFontMetrics: [
+      {
+        id: 0,
+        values: {
+          ratio: Array(7).fill(98),
+          spacing: Array(7).fill(-5),
+          relativeSize: Array(7).fill(100),
+          offset: Array(7).fill(0),
+        },
+      },
+    ],
+  };
+  const context = {
+    measureText: () => ({ width: 7, actualBoundingBoxAscent: 12, actualBoundingBoxDescent: 2 }),
+  };
+  const measure = createPreviewTextMeasure(context, createTextStyle(content, '16px serif'));
+  const p = { text: 'P', characterRanges: [{ start: 0, end: 1, charShapeId: 0 }] };
+  const cell = measure('P', { ...p, tableCell: true }, 0, 'text');
+  assert.equal(cell.fitGlyph, true);
+  assert.ok(Math.abs(cell.width - 16 * 0.66 * 0.98) < 1e-9);
+  assert.ok(Math.abs(cell.advance - cell.width * 0.95) < 1e-9);
+  const body = measure('P', p, 0, 'text');
+  assert.equal(body.fitGlyph, undefined);
+  assert.equal(body.width, cell.width);
+  assert.equal(body.advance, cell.advance);
 });

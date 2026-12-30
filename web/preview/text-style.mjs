@@ -24,7 +24,7 @@ import {
 import { createFontLanguageResolver } from './font-language-context.mjs';
 import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
-import { createMeasuredFontWidth } from './measured-font-width.mjs';
+import { createMeasuredFontWidth, usesKoPubDotum } from './measured-font-width.mjs';
 import { createFontLineHeight } from './font-line-height.mjs';
 import { paragraphMarkerStyle } from './paragraph-marker.mjs';
 import { characterBorderPlans } from './character-borders.mjs';
@@ -182,6 +182,12 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const shape = shapeAt(paragraph, unit, 'text');
     if (!shape || text !== paragraph.text?.[unit]) return null;
     const glyph = glyphSource(paragraph, unit, 'text');
+    // Keep the printed letter width when a cell is measured again to fit the saved table height.
+    if (
+      /^[A-Za-z]$/.test(text) &&
+      usesKoPubDotum(content.format, sourceAt(shape.id, glyph.text, glyph.unit))
+    )
+      return { width, advance: metrics.characterAdvance(shape.id, glyph.text, glyph.unit, width) };
     return hftCellSpacing(content.format, sourceAt, metrics, shape, glyph, width);
   };
   resolve.characterAdvance = (paragraph, unit, kind, width) => {
