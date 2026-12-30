@@ -5,6 +5,52 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 // HCRDotum widths in the Mac viewer's print output.
 export const dotumNumericMarks = Object.freeze({ '-': 0.466, ',': 0.258, '.': 0.27 });
 
+// Viewer prints these external TTF runs in HCR Batang (14.55 pt at 15 pt).
+// The HFT with the same name has different wrap points.
+export function humanBatang(format, { metadata }, text) {
+  if (!/^[가-힣.,()]$/.test(text) || !metadata || metadata.substitute != null) return false;
+  const info = metadata.typeInfo;
+  if (format === 'hwpx') {
+    const font = metadata.font;
+    return (
+      metadata.format === 'hwpx' &&
+      font?.type === 'TTF' &&
+      font.face === '휴먼명조' &&
+      ['0', 'false'].includes(font.isEmbedded) &&
+      !font.binaryItemIDRef &&
+      info?.familyType === 'FCAT_GOTHIC' &&
+      info.proportion === '4'
+    );
+  }
+  return (
+    metadata.attributes === 65 &&
+    Array.isArray(info) &&
+    info.length === 10 &&
+    info[0] === 2 &&
+    info[3] === 4 &&
+    !metadata.defaultName
+  );
+}
+
+// The bold TTF and HFT pair uses HCRBatang-Bold in the Mac Viewer.
+// Limit rounding to measured letters, common punctuation and regular spaces.
+function boldBatangWidth(format, sourceAt, shape, ch) {
+  if (!/^[가-힣0-9.,() ]$/.test(ch)) return null;
+  const hangul = sourceAt(shape.id, '가', 0);
+  const latin = sourceAt(shape.id, 'A', 0);
+  if (
+    hangul?.name !== '휴먼명조' ||
+    !humanBatang(format, hangul, '가') ||
+    hangul.metadata.defaultName ||
+    latin?.name !== 'HCI Poppy' ||
+    !externalHft(format, latin)
+  )
+    return null;
+  if (/^[가-힣]$/.test(ch)) return 0.97;
+  if (/^[0-9]$/.test(ch)) return 0.55;
+  return ch === ' ' ? 0.5 : 0.32;
+}
+
 // Mac Viewer measures regular HFT digits and syllables in four-unit steps.
 // A negative gap moves the next letter, but cannot make the previous one narrower.
 export function hftCellSpacing(format, sourceAt, metrics, shape, { text, unit }, width) {
@@ -16,14 +62,17 @@ export function hftCellSpacing(format, sourceAt, metrics, shape, { text, unit },
     percent > 0 ||
     !Number.isInteger(shape.height) ||
     shape.height <= 0 ||
-    shape.bold !== false ||
+    (shape.bold !== true && shape.bold !== false) ||
     shape.italic !== false
   )
     return null;
   // The fixed-width space is a control. Its quarter em belongs to the
   // run even when the document assigns a different font to OTHER.
   const source = ch === '\u2007' ? sourceAt(shape.id, '가', 0) : sourceAt(shape.id, text, unit);
-  const batang = batangCellWidth(format, sourceAt, source, shape, ch);
+  const batang = shape.bold
+    ? boldBatangWidth(format, sourceAt, shape, ch)
+    : batangCellWidth(format, sourceAt, source, shape, ch);
+  if (shape.bold && batang === null) return null;
   if (batang === null && !externalHftDotum(format, source)) return null;
   const em =
     batang ??

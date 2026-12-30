@@ -164,8 +164,8 @@ test('앞에 글이나 개체가 있는 본문 인라인 표의 셀 줄을 기�
   assert.deepEqual(laidOut(1, 'cell', true, 0), [true, 200]);
 });
 
-test('실측한 영문과 목록 기호가 있는 셀을 원래 표 높이에 맞추려고 줄이지 않는다', () => {
-  for (const fixedChar of ['W', '∙']) {
+test('실측한 영문과 한글, 목록 기호가 있는 셀을 원래 표 높이에 맞추려고 줄이지 않는다', () => {
+  for (const fixedChar of ['W', '∙', '세']) {
     const text = fixedChar === 'W' ? '가'.repeat(10) + fixedChar : fixedChar + '가'.repeat(10);
     const [table] = withStatedTables(withOpenedTables({}, contentOf(text, 20 / UNIT))).tables;
     const read = (_, use) => {

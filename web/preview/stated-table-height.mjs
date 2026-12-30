@@ -238,8 +238,8 @@ const scaled = (measure, factor, trial) => {
   let lastText, numeric;
   return (text, paragraph, unit, kind) => {
     const size = measure(text, paragraph, unit, kind);
-    // Keep measured Latin letters and list marks at their printed width.
-    if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z∙]$/.test(text))
+    // Keep measured Latin letters, Hangul syllables and list marks at their printed width.
+    if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z∙가-힣]$/.test(text))
       trial.fixedWidth = true;
     if (factor < 1 && paragraph?.text && kind === 'text') {
       if (lastText !== paragraph.text) {

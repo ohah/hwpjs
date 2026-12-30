@@ -5,38 +5,11 @@ import {
   externalHftDotum,
   plainHft,
 } from './character-font-display.mjs';
-import { batangCellWidth, dotumNumericMarks } from './hft-cell-spacing.mjs';
+import { batangCellWidth, dotumNumericMarks, humanBatang } from './hft-cell-spacing.mjs';
 import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
 import { automaticNumberSource } from './automatic-number-text.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
-
-// Viewer prints these external TTF runs in HCR Batang (14.55 pt at 15 pt).
-// The HFT with the same name has different wrap points.
-function humanBatang(format, { metadata }, text) {
-  if (!/^[가-힣.,()]$/.test(text) || !metadata || metadata.substitute != null) return false;
-  const info = metadata.typeInfo;
-  if (format === 'hwpx') {
-    const font = metadata.font;
-    return (
-      metadata.format === 'hwpx' &&
-      font?.type === 'TTF' &&
-      font.face === '휴먼명조' &&
-      ['0', 'false'].includes(font.isEmbedded) &&
-      !font.binaryItemIDRef &&
-      info?.familyType === 'FCAT_GOTHIC' &&
-      info.proportion === '4'
-    );
-  }
-  return (
-    metadata.attributes === 65 &&
-    Array.isArray(info) &&
-    info.length === 10 &&
-    info[0] === 2 &&
-    info[3] === 4 &&
-    !metadata.defaultName
-  );
-}
 
 // The Mac Viewer prints these six external KoPub faces at 11.64 pt
 // per 12 pt syllable when the document specifies 한컴바탕 as fallback.

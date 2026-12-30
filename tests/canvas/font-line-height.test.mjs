@@ -305,5 +305,28 @@ test('HFT 표 셀은 영문과 한글 뒤 괄호의 자간을 적용하고 맨 �
       metadata[1].font.isEmbedded = '1';
       assert.notEqual(measure('N')[0].width, first.width);
     }
+    // An external TTF for Hangul paired with HCI Poppy uses HCRBatang-Bold.
+    if (format === 'hwpx') {
+      metadata[1].font.isEmbedded = '0';
+      metadata[0].font.type = 'TTF';
+      metadata[0].typeInfo = { familyType: 'FCAT_GOTHIC', proportion: '4' };
+    } else {
+      metadata[0].attributes = 65;
+      metadata[0].typeInfo = [2, 0, 5, 4, 0, 1, 1, 1, 1, 1];
+    }
+    const options = { bold: true, height: 1500, spacing: -10 };
+    const [syllable, digit, mark] = measure('가1.', options);
+    near(syllable.width * 75, 1456);
+    near(syllable.advance * 75, 1312);
+    assert.equal(syllable.fitGlyph, true);
+    near(digit.width * 75, 824);
+    near(mark.width * 75, 480);
+    for (const changes of [{ tableCell: false }, { bold: false }, { italic: true }])
+      assert.notEqual(measure('가', { ...options, ...changes })[0].width, syllable.width);
+    for (const i of [0, 1]) {
+      metadata[i].substitute = { name: '대체' };
+      assert.notEqual(measure('가', options)[0].width, syllable.width);
+      metadata[i].substitute = null;
+    }
   }
 });
