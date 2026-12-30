@@ -1,4 +1,4 @@
-import { externalHftDotum } from './character-font-display.mjs';
+import { externalHft, externalHftDotum } from './character-font-display.mjs';
 import { characterSpacingDelta } from './character-spacing-arithmetic.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 
@@ -23,24 +23,64 @@ export function hftCellSpacing(format, sourceAt, metrics, shape, { text, unit },
   // The fixed-width space is a control. Its quarter em belongs to the
   // run even when the document assigns a different font to OTHER.
   const source = ch === '\u2007' ? sourceAt(shape.id, '가', 0) : sourceAt(shape.id, text, unit);
-  if (!externalHftDotum(format, source)) return null;
-  const em = /[가-힣]/u.test(ch)
-    ? 1
-    : /[0-9]/.test(ch)
-      ? 0.55
-      : ch === ' '
-        ? 0.5
-        : ch === '\u2007'
-          ? 0.25
-          : (dotumNumericMarks[ch] ?? 0);
+  const batang = batangCellWidth(format, sourceAt, source, shape, ch);
+  if (batang === null && !externalHftDotum(format, source)) return null;
+  const em =
+    batang ??
+    (/[가-힣]/u.test(ch)
+      ? 1
+      : /[0-9]/.test(ch)
+        ? 0.55
+        : ch === ' '
+          ? 0.5
+          : ch === '\u2007'
+            ? 0.25
+            : (dotumNumericMarks[ch] ?? 0));
   const units = shape.height * em;
   // Do not infer a document width from a Canvas fallback or a stretched glyph.
   if (units < 4 || Math.abs(width - hwpUnitPixels(units)) > 1e-6) return null;
-  const steps = dotumNumericMarks[ch] ? Math.round(units / 4) : Math.floor(units / 4);
+  const steps =
+    batang !== null || dotumNumericMarks[ch] ? Math.round(units / 4) : Math.floor(units / 4);
   const delta = characterSpacingDelta(steps, percent);
   if (delta === null) return null;
   return {
     width: hwpUnitPixels(steps * 4),
     advance: hwpUnitPixels((steps + delta) * 4),
   };
+}
+
+// Mac Viewer print widths for the external HFT pair in thousandths of an em.
+const upper = [
+  706, 605, 685, 719, 627, 617, 683, 734, 305, 315, 660, 605, 839, 734, 732, 603, 705, 660, 627,
+  664, 731, 706, 910, 705, 705, 626,
+];
+const lower = [
+  569, 597, 552, 597, 536, 356, 562, 635, 287, 288, 582, 287, 907, 635, 588, 597, 579, 478, 496,
+  356, 635, 563, 720, 542, 543, 486,
+];
+
+// Neutral punctuation may inherit Hangul, even in the middle of a Latin run.
+// Check both font references before using the fallback's printed widths.
+export function batangCellWidth(format, sourceAt, source, shape, ch) {
+  if (shape.bold !== false || shape.italic !== false || !source) return null;
+  const { language } = source;
+  let em;
+  if (
+    language === 'symbol' &&
+    ch === '◦' &&
+    source.name === '한양신명조' &&
+    externalHft(format, source)
+  )
+    em = 970;
+  else if (language === 'hangul' && /^[가-힣]$/.test(ch)) em = 970;
+  else if ((language === 'hangul' || language === 'latin') && /^[.,()]$/.test(ch)) em = 320;
+  else if (language === 'latin') {
+    const code = ch.charCodeAt(0);
+    em = upper[code - 65] ?? lower[code - 97] ?? (/^[0-9-]$/.test(ch) ? 550 : 0);
+  }
+  if (!em) return null;
+  const hangul = language === 'hangul' ? source : sourceAt(shape.id, '가', 0);
+  if (hangul?.name !== '휴먼명조' || !externalHft(format, hangul)) return null;
+  const latin = language === 'latin' ? source : sourceAt(shape.id, 'A', 0);
+  return latin?.name === 'HCI Poppy' && externalHft(format, latin) ? em / 1000 : null;
 }

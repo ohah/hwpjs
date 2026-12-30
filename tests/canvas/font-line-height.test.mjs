@@ -246,3 +246,64 @@ test('both formats say so', () => {
     hwpxParagraphGeometry({ margins: [], font_line_height }).fontLineHeight;
   assert.deepEqual([hwpx(true), hwpx(false), hwpx(null)], [true, undefined, undefined]);
 });
+
+test('HFT 표 셀은 영문과 한글 뒤 괄호의 자간을 적용하고 맨 끝 글자 폭은 남긴다', () => {
+  const faces = ['휴먼명조', 'HCI Poppy', '한양신명조'].map((name, i) => ({
+    language: ['hangul', 'latin', 'symbol'][i],
+    id: 0,
+    name,
+  }));
+  for (const format of ['hwpx', 'hwp5']) {
+    const metadata = faces.map(({ language, name, id }) => ({
+      language,
+      id,
+      substitute: null,
+      ...(format === 'hwpx'
+        ? { format, font: { type: 'HFT', face: name, isEmbedded: '0' } }
+        : { attributes: 66, typeInfo: Array(10).fill(0) }),
+    }));
+    const measure = (
+      text,
+      { tableCell = true, bold = false, italic = false, height = 1100, spacing = -12 } = {},
+    ) => {
+      const font = style('', {
+        format,
+        fontFaces: faces,
+        fontFaceMetadata: metadata,
+        characterShapes: [{ id: 0, height, bold, italic }],
+        characterFontMetrics: [
+          { id: 0, values: { ratio: Array(7).fill(100), spacing: Array(7).fill(spacing) } },
+        ],
+      });
+      const run = createPreviewTextMeasure(context, font);
+      const row = { ...paragraph(text, {}), tableCell };
+      return Array.from(text, (ch, i) => run(ch, row, i, 'text'));
+    };
+    const extent = (text) =>
+      measure(text).reduce(
+        (left, size, i) =>
+          left + (i === text.length - 1 ? size.width : (size.advance ?? size.width)),
+        0,
+      ) * 75;
+    near(extent('Network Controller'), 9172);
+    near(extent('◦ Document FULL 매뉴얼 1SET(CD-TITLE포함)'), 22528);
+    const [first] = measure('N');
+    assert.equal(first.fitGlyph, true);
+    near(first.width * 75, 808);
+    near(first.advance * 75, 712);
+    const model = measure('Compaq P-7000', { height: 900, spacing: 0 });
+    assert.equal(model[0].fitGlyph, true);
+    near(model.reduce((sum, size) => sum + size.width, 0) * 75, 7002);
+    for (const changes of [{ tableCell: false }, { bold: true }, { italic: true }])
+      assert.notEqual(measure('N', changes)[0].width, first.width);
+    for (const i of [0, 1]) {
+      metadata[i].substitute = { name: '대체' };
+      assert.notEqual(measure('N')[0].width, first.width);
+      metadata[i].substitute = null;
+    }
+    if (format === 'hwpx') {
+      metadata[1].font.isEmbedded = '1';
+      assert.notEqual(measure('N')[0].width, first.width);
+    }
+  }
+});

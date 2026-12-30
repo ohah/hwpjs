@@ -5,7 +5,7 @@ import {
   externalHftDotum,
   plainHft,
 } from './character-font-display.mjs';
-import { dotumNumericMarks } from './hft-cell-spacing.mjs';
+import { batangCellWidth, dotumNumericMarks } from './hft-cell-spacing.mjs';
 import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
 import { automaticNumberSource } from './automatic-number-text.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
@@ -155,6 +155,10 @@ export function createMeasuredFontWidth(
     const pixels = () =>
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
     const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
+    if (paragraph.tableCell) {
+      const em = batangCellWidth(content.format, sourceAt, source, shape, text);
+      if (em !== null) return pixels() * em || null;
+    }
     // 한컴돋움 외부 TTF의 별표는 인쇄 PDF에서 583/1000 em이다.
     if (
       text === '*' &&

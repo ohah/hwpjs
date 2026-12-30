@@ -192,12 +192,16 @@ export function statedFirstPart(table, measured, above = 0) {
   return end > SAME && end < total - SAME && stated.number?.() != null ? end : null;
 }
 
-const scaled = (measure, factor) => {
+const scaled = (measure, factor, trial) => {
   // A printed number can be just wider than its column. A sign, decimal
   // point or thousands separator does not make it safe to squeeze.
   let lastText, numeric;
   return (text, paragraph, unit, kind) => {
     const size = measure(text, paragraph, unit, kind);
+    // Fitting a measured Latin run requires room for the last glyph,
+    // even when the next glyph would have a smaller advance.
+    if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z]$/.test(text))
+      trial.fixedLatin = true;
     if (factor < 1 && paragraph?.text && kind === 'text') {
       if (lastText !== paragraph.text) {
         lastText = paragraph.text;
@@ -245,7 +249,9 @@ export function settleStatedHeight(table, flows, before, total, measure, again) 
   const key = `${number} ${Math.round(before * 10)}`,
     settled = () => Math.abs(stated.height - total()) <= SAME;
   const change = (listNode, factor) => {
-    const flow = again(listNode, scaled(measure, factor));
+    const trial = { fixedLatin: false };
+    const flow = again(listNode, scaled(measure, factor, trial));
+    if (trial.fixedLatin) return null;
     return flow && Math.abs(flow.height - flows.get(listNode).height) > SAME ? flow : null;
   };
   const answer = answers.get(key);

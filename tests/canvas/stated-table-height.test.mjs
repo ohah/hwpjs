@@ -153,3 +153,21 @@ test('앞에 글이나 개체가 있는 본문 인라인 표의 셀 줄을 기�
   assert.deepEqual(laidOut(1, 'cell', false), [true, 200]);
   assert.deepEqual(laidOut(1, 'cell', true, 0), [true, 200]);
 });
+
+test('줄 끝 영문 글자 폭을 확보한 셀은 원래 표 높이에 맞추려고 줄이지 않는다', () => {
+  const text = '가'.repeat(10) + 'W';
+  const [table] = withStatedTables(withOpenedTables({}, contentOf(text, 20 / UNIT))).tables;
+  const read = (_, use) => {
+    const width = Array.from(text, (ch, i) => use(ch, { text }, i, 'text').width).reduce(
+      (a, b) => a + b,
+    );
+    return { height: width > 100 ? 40 : 20, rows: width > 100 ? [{}, {}] : [{}] };
+  };
+  for (const fixed of [false, true]) {
+    const run = (ch) => (ch === 'W' ? { width: 10, advance: 9, fitGlyph: fixed } : { width: 9.5 });
+    const flows = new Map([[7, read(7, run)]]);
+    const total = () => flows.get(7).height;
+    assert.equal(settleStatedHeight(table, flows, total(), total, run, read), !fixed);
+    assert.equal(total(), fixed ? 40 : 20);
+  }
+});
