@@ -56,18 +56,27 @@ export function layoutDocumentEndnoteSections(content, measure, maxRows) {
     )
   )
     return unavailable();
-  // 구역별로 잰 미주는 아래에서 마지막 구역으로 모읍니다.
+  // Only the last section lays out the physical page that will receive all endnotes.
+  const finalSection = content.pageSettings.reduce(
+    (max, setting) => Math.max(max, setting?.section_ordinal),
+    -1,
+  );
   const sections = layoutPageSections(content, measure, maxRows, (part, widthOf, limit) =>
-    layoutNoteBodyPages(part, widthOf, limit, { collectEndnotes: true }),
+    layoutNoteBodyPages(part, widthOf, limit, {
+      collectEndnotes: part.pageSettings[0].section_ordinal !== finalSection,
+    }),
   );
   if (sections.state !== 'paginated') return sections;
   if (
     sections.limited ||
-    sections.pages.length !== content.pageSettings.length ||
+    sections.pages.length > content.pageSettings.length + 1 ||
     !hasBoundMarkers(content)
   )
     return unavailable();
   const last = sections.pages.at(-1);
+  const separate = sections.pages.length === content.pageSettings.length + 1;
+  const bodyLast = separate ? sections.pages.at(-2) : last;
+  if (bodyLast.section !== finalSection) return unavailable();
   const policy = contentNotePagePolicy(content, last.section, 'endnote');
   if (
     policy.state !== 'selected' ||
@@ -102,6 +111,19 @@ export function layoutDocumentEndnoteSections(content, measure, maxRows) {
     const gaps = local.filter((r) => r.noteOwnerNode !== undefined);
     const block = local.filter((r) => r.noteKind === 'endnote');
     const rules = localRules[page.ordinal];
+    if (separate && page === bodyLast) {
+      if (
+        gaps.length ||
+        block.length ||
+        rules.length !== 1 ||
+        !local.some((row) => row.noteKind === 'footnote')
+      )
+        return unavailable();
+      rows.push(...local);
+      noteSeparators.push(rules[0]);
+      continue;
+    }
+    if (separate && page === last && local.length !== block.length + 1) return unavailable();
     const [gap] = gaps;
     if (
       gaps.length !== 1 ||

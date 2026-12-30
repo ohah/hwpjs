@@ -36,35 +36,39 @@ for (const name of ['hwp5-continued-note-numbering', 'hwp5-note-number-character
       assert.equal(page.limited, false);
       assert.deepEqual(
         page.pages.map((p) => p.section),
-        [0, 1, 2, 3],
+        [0, 1, 2, 3, 3],
       );
       const end = page.rows.filter((r) => r.noteKind === 'endnote');
       assert.deepEqual(
         end.map((r) => [r.section, r.paragraph, r.pageOrdinal]),
-        Array.from({ length: 8 }, (_, i) => [i >> 1, 4 + (i % 2), 3]),
+        Array.from({ length: 8 }, (_, i) => [i >> 1, 4 + (i % 2), 4]),
       );
       assert.equal(page.rows.filter((r) => r.noteSeparator).length, 1);
       const markers = [];
       for (const p of page.pages) {
         const rows = page.rows.filter((r) => r.pageOrdinal === p.ordinal);
         const foot = rows.filter((r) => r.noteKind === 'footnote');
-        assert.deepEqual(
-          foot.map((r) => [r.section, r.paragraph]),
-          [
-            [p.section, 1],
-            [p.section, 2],
-          ],
-        );
-        assert.deepEqual(
-          rows.filter((r) => !r.noteKind && r.kind === 'text').map((r) => r.paragraph),
-          [0, 3],
-        );
         const rules = page.noteSeparators.filter((s) => s.pageOrdinal === p.ordinal);
-        assert.equal(rules.length, p.ordinal === 3 ? 2 : 1);
-        assert.ok(rules.at(-1).y < foot[0].y);
-        if (p.ordinal === 3) {
+        assert.equal(rules.length, 1);
+        const body = rows.filter((r) => !r.noteKind && r.kind === 'text');
+        if (p.ordinal === 4) {
+          assert.equal(foot.length, 0);
+          assert.equal(body.length, 0);
           assert.ok(rules[0].y > end[0].y - 15 && rules[0].y < end[0].y);
-          assert.ok(end.at(-1).y + end.at(-1).height < rules[1].y);
+          assert.ok(end.at(-1).y + end.at(-1).height <= p.page.y + p.page.height);
+        } else {
+          assert.deepEqual(
+            foot.map((r) => [r.section, r.paragraph]),
+            [
+              [p.section, 1],
+              [p.section, 2],
+            ],
+          );
+          assert.deepEqual(
+            body.map((r) => r.paragraph),
+            [0, 3],
+          );
+          assert.ok(rules[0].y < foot[0].y);
         }
         for (const [i, row] of rows.entries()) {
           assert.deepEqual(row.referenceBoxes.paper, p.paper);
