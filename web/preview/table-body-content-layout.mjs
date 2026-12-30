@@ -62,7 +62,7 @@ import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { clipCellOverlayPicture } from './cell-overlay-page-clip.mjs';
 import { unrestrictedCellPictureReferences } from './unrestricted-cell-picture-reference.mjs';
 import { blockTable } from './block-table-source.mjs';
-import { withLinesAboveTables } from './lines-above-table.mjs';
+import { fitFollowingInlineTable, withLinesAboveTables } from './lines-above-table.mjs';
 import { measureWholeTableHost } from './whole-table-host-flow.mjs';
 import { ownLineBelowTables, tableDeferral } from './own-line-below-table.mjs';
 import { holdsOnlyTables } from './tables-only-paragraph.mjs';
@@ -808,12 +808,11 @@ export function layoutTableBodyContent(
               paginatePictureRows(rows, setting, flows, picturesIn(rows), body, options),
           }
         : {};
-  const flowing = withoutSpaceBelowTables(
-    columnZones ? sequence : withLinesAboveTables(sequence, entries, flows),
-    entries,
-    flows,
-  );
-  let result = layoutMeasuredMultipleTables(entries, flowing, setting, flows, {
+  const ordered = columnZones
+    ? { sequence, entries }
+    : fitFollowingInlineTable(withLinesAboveTables(sequence, entries, flows), entries, flows);
+  const flowing = withoutSpaceBelowTables(ordered.sequence, ordered.entries, flows);
+  let result = layoutMeasuredMultipleTables(ordered.entries, flowing, setting, flows, {
     // A part of a document parts its tables as the whole document does.
     cutCells: content.sectionWays?.cutCells.has(setting.section_ordinal) === true,
     maxRows,

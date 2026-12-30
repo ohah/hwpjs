@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inlineTablesAboveTable } from '../../web/preview/below-host-floating-table-flow.mjs';
-import { withLinesAboveTables } from '../../web/preview/lines-above-table.mjs';
+import {
+  fitFollowingInlineTable,
+  withLinesAboveTables,
+} from '../../web/preview/lines-above-table.mjs';
 import { measureWholeTableHost } from '../../web/preview/whole-table-host-flow.mjs';
 
 const px = (units) => units / 75;
@@ -116,4 +119,53 @@ test('the paragraphs behind it fill the room above a table that floats lower', (
     '2',
     '3',
   ]);
+});
+
+test('a following inline table can share the room above a lower floating table with the host line', () => {
+  const order = [{ inlineTableIndices: [0] }, { tableIndex: 1 }, { tableIndex: 2 }];
+  const inline = (number, node, height, ink, anchorHeight, unit = 0) => ({
+    inline: true,
+    splitMode: 'whole',
+    table: { ...table(0, unit), hostParagraph: number, tableNode: node },
+    host: { ...paragraph(unit ? '\ufffc  \ufffc' : '\ufffc   '), paragraph: number },
+    inlineFlow: {
+      state: 'measured',
+      rows: [{ ...row(number, height), pageFitHeight: px(ink) }],
+      anchors: [{ tableNode: node, rowIndex: 0, unit, y: 0, height: px(anchorHeight) }],
+    },
+  });
+  const entries = [
+    inline(0, 11, 7100, 7000, 7000, 3),
+    { inline: false, splitMode: 'whole', table: table(10000) },
+    inline(2, 13, 3000, 2500, 2700),
+  ];
+  const before = structuredClone(entries);
+  const result = fitFollowingInlineTable(order, entries, []);
+  assert.deepEqual(result.sequence, [order[0], order[2], order[1]]);
+  assert.equal(Math.round(result.entries[2].inlineFlow.rows[0].height * 75), 2900);
+  assert.deepEqual(entries, before);
+  assert.deepEqual(
+    order.map((s) => s.tableIndex),
+    [undefined, 1, 2],
+  );
+  const noChange = (source, flows = []) =>
+    assert.deepEqual(fitFollowingInlineTable(order, source, flows), {
+      sequence: order,
+      entries: source,
+    });
+  for (const key of ['page_break', 'column_break'])
+    noChange(entries, [{ section: 0, paragraph: 2, [key]: true }]);
+  for (const change of [
+    (e) => (e[1].table = table(9750)),
+    (e) => (e[2].inlineFlow.rows[0].pageFitHeight = px(2950)),
+    (e) => (e[2].host.text += '\uac00'),
+    (e) => e[2].inlineFlow.rows.push(row(2, 1000)),
+    (e) => (e[2].table.parentTableNode = 11),
+    (e) => (e[2].host.paragraphShape.breakSettings = { page_break_before: true }),
+    (e) => (e[0].table.hostParagraph = 4),
+  ]) {
+    const source = structuredClone(entries);
+    change(source);
+    noChange(source);
+  }
 });
