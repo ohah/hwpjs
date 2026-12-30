@@ -375,6 +375,7 @@ export async function capturePrintPages(
         undrawnObjects,
         approximateOutlines,
         approximateLabels,
+        approximatePaperForm,
         estimatedGroups,
         ...statistics
       } = shown;
@@ -385,6 +386,7 @@ export async function capturePrintPages(
         ...(estimatedGroups ? { estimatedGroups } : {}),
         ...(approximateOutlines ? { approximateOutlines } : {}),
         ...(approximateLabels ? { approximateLabels } : {}),
+        ...(approximatePaperForm && { approximatePaperForm: true }),
       });
     };
     const withCount = (error) =>

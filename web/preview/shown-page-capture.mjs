@@ -83,6 +83,7 @@ export async function captureShownPages(
       undrawnObjects: (renderer.layout().undrawnObjectCount ?? 0) + missingImages.size,
       approximateOutlines: renderer.layout().approximateOutlineCount ?? 0,
       estimatedGroups: renderer.layout().estimatedGroupSizes?.size ?? 0,
+      ...(renderer.layout().approximatePaperForm && { approximatePaperForm: true }),
       approximateLabels:
         renderer.layout().rows?.filter((row) => row.approximateEllipseLabel).length ?? 0,
       totalPixels: plan.totalPixels,

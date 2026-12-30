@@ -110,7 +110,11 @@ export function previewRectangleLayers(content, layout, unreserved) {
       continue;
     }
     const root = roots[0]?.source;
-    const flow = grouped ? root.flow : source.flow;
+    // The renderer sees the source object, even when the page was composed
+    // with paperFormLayers. Use the same layer without changing the document.
+    const formPolygon =
+      !grouped && layout.approximatePaperForm === true && source.hwp5Polygon === true;
+    const flow = grouped ? root.flow : formPolygon ? { ...source.flow, text_wrap: 2 } : source.flow;
     // A shape in the text line needs no boxes around it.
     const inline = grouped ? null : inlineShapeBox(source);
     const selected = (inline ? drawingPageAnchor : drawingPageReference)(
@@ -154,18 +158,22 @@ export function previewRectangleLayers(content, layout, unreserved) {
       reject('MissingRectanglePaintOrder');
       continue;
     }
-    // An open two-point polygon can have zero height or width after its
-    // transform. Its endpoints are relative to the group, not a child quad.
+    // The stroke, not the extent of the two points, gives an axis-aligned
+    // segment its thickness. Only group members use the group origin.
     const segment =
-      grouped &&
+      (grouped ||
+        (!inline &&
+          (formPolygon || source.polygon_line_cap === 'butt') &&
+          source.curved === false)) &&
       source.rendering_polygon?.length === 2 &&
       source.polygon_closed === false &&
       source.stroke?.style === 1 &&
       source.stroke.width > 0 &&
       (source.hwpxPolygon === true || source.hwp5Polygon === true);
-    const reference = segment
-      ? drawingPageReference({ ...drawing, source: root }, content.paragraphs, view.rows)
-      : selected;
+    const reference =
+      grouped && segment
+        ? drawingPageReference({ ...drawing, source: root }, content.paragraphs, view.rows)
+        : selected;
     if (reference.state !== 'selected') {
       reject(reference.error);
       continue;

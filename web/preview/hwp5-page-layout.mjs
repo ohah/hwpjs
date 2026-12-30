@@ -1,3 +1,4 @@
+import { paperFormLayers } from './hwp5-paper-form.mjs';
 import { withHwp5ChartCaptionFlow } from './hwp5-chart-caption-flow.mjs';
 import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { captionedPictureFrames } from './captioned-picture-frames.mjs';
@@ -217,7 +218,17 @@ export function layoutHwp5PageContent(
       paragraphFlows,
       ...(roots.olePlaceholders && { oles: roots.olePlaceholders }),
     };
-    let layout = withListDrawings(layoutPageContent)(pageContent, measure, maxRows, options);
+    const paginate = withListDrawings(layoutPageContent);
+    let layout = paginate(pageContent, measure, maxRows, options);
+    if (
+      ['UnsupportedColumnPictureExtent', 'UnsupportedMultipleFloatingTableAnchors'].includes(
+        layout.error,
+      )
+    ) {
+      const form = paperFormLayers(pageContent);
+      const pages = form && paginate(form, measure, maxRows, options);
+      if (pages?.state === 'paginated') layout = { ...pages, approximatePaperForm: true };
+    }
     if (layout.state !== 'paginated' && !layout.error?.startsWith('Pending')) {
       // A picture on a line takes the room of its caption along.
       const frames = captionedPictureFrames(pageContent, measure, maxRows);

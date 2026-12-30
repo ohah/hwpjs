@@ -47,3 +47,7 @@ Small WASM `10560e3ee7de974ae8d0b71b84caa77cb75729c33c69eea8232d754d2e432137`은
 ## HWPX 보호 앵커의 연결선 표시
 
 Small WASM `b23cd17f6610da4673009fff691c8eea817859e6e369b9fef517dcf48eb57a0b`은 8,666,738바이트다. 외부 가져오기가 없고 직전 등록판의 내보내기 969개와 순서, 이름, 종류가 같다. [한 축으로 접힌 연결선](hwpx-unknown-object-anchors.md)은 기존 연결선 조회 함수에서 표시 조건을 따로 검사한다.
+
+## HWPX 다각형 양 끝의 NONE
+
+Small WASM `8d789d201db7fc6df76b085f2e1a0bbb1bae487e6271bc59db465c5973718a7e`은 8,666,806바이트다. 가져오기가 없고 직전 등록판과 내보내기 969개의 이름과 종류, 순서가 같다. 다각형의 끝 장식 값 해석만 달라졌다. [종이 기준 양식](page-layout-fallbacks.md)의 선분을 읽을 때 쓰며 저장 및 편집 권한은 그대로다.

@@ -184,3 +184,51 @@ test('a grouped line must belong to the sole matching foreground group on this p
     );
   }
 });
+
+test('a flat two-point frame in a paper form paints only the stored segment', () => {
+  for (const axis of ['x', 'y'])
+    for (const hwp5 of [true, false]) {
+      const { content, layout, polygon } = shape(hwp5 ? 0 : 2);
+      content.format = hwp5 ? 'hwp5' : 'hwpx';
+      const s = polygon.source;
+      s.position = { relations: [0, 0, 0, 0], flags: [false, true, true, hwp5 ? null : false] };
+      s.geometry.width = 7500;
+      s.hwpxPolygon = true;
+      s.hwp5Polygon = hwp5;
+      s.curved = false;
+      s.polygon_closed = false;
+      if (!hwp5) s.polygon_line_cap = 'butt';
+      const end = axis === 'x' ? [750, 0] : [0, 750];
+      s.rendering_polygon = [[0, 0], end];
+      s.stroke.width = 150;
+      if (hwp5) {
+        const unverified = previewRectangleLayers(content, layout);
+        assert.equal(unverified.unavailable[0].error, 'UnverifiedPolygonWrapReservation');
+        layout.approximatePaperForm = true;
+      }
+      const before = structuredClone(content);
+      const painted = previewRectangleLayers(content, layout);
+      assert.deepEqual(painted.unavailable, []);
+      assert.equal(painted.behind.length, 1);
+      assert.deepEqual(
+        painted.behind[0].rectangle,
+        axis === 'x'
+          ? { x: 0, y: 9, width: 10, height: 2 }
+          : { x: -1, y: 10, width: 2, height: 10 },
+      );
+      assert.deepEqual(content, before);
+      for (const bad of [
+        { stroke: null },
+        { curved: true },
+        {
+          rendering_polygon: [
+            [0, 0],
+            [0, 0],
+          ],
+        },
+      ]) {
+        polygon.source = { ...s, ...bad };
+        assert.equal(previewRectangleLayers(content, layout).behind.length, 0);
+      }
+    }
+});

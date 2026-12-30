@@ -53,7 +53,9 @@ fn readStyled(a: std.mem.Allocator, tree: *const Tree, line: usize, shape: Shape
     }
     inline for (.{ .{ "headStyle", "NORMAL", true }, .{ "tailStyle", "NORMAL", true }, .{ "outlineStyle", "NORMAL", false } }) |attribute| {
         if (!(attribute[2] and shape.closed)) if (@field(attr, attribute[0])) |value| {
-            if (!std.mem.eql(u8, value, attribute[1])) return error.UnsupportedLineStrokeDecoration;
+            // Polygon edges can explicitly specify no arrow at either endpoint.
+            const no_arrow = shape.shape_caps and attribute[2] and std.mem.eql(u8, value, "NONE");
+            if (!no_arrow and !std.mem.eql(u8, value, attribute[1])) return error.UnsupportedLineStrokeDecoration;
         };
     }
     if (attr.alpha) |raw| {
@@ -142,5 +144,18 @@ test "HWPX rectangle stroke has no ends and needs no color when it is not drawn"
         var tree = try @import("section_tree.zig").parse(a, prefix ++ case[0] ++ "/></p:rect></s:sec>", 0, 0, .{});
         defer tree.deinit(a);
         try std.testing.expectError(case[1], readRectangle(a, &tree, 1));
+    }
+}
+
+test "HWPX line stroke admits NONE polygon endpoints independently of outline decoration" {
+    const a = std.testing.allocator;
+    inline for (.{ "headStyle='NONE' tailStyle='NONE'", "headStyle='NONE' tailStyle='ARROW'", "headStyle='NONE' outlineStyle='NONE'", "tailStyle='NONE' alpha='1'" }, 0..) |attrs, i| {
+        const prefix = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:polygon><p:lineShape color='#808080' style='SOLID' width='100' endCap='FLAT' ";
+        var tree = try @import("section_tree.zig").parse(a, prefix ++ attrs ++ "/></p:polygon></s:sec>", 0, 0, .{});
+        defer tree.deinit(a);
+        const stroke = readPolygon(a, &tree, 1);
+        if (i == 0) {
+            try std.testing.expectEqualDeep(Values{ .color = 0x808080, .width = 100, .style = 1 }, try stroke);
+        } else try std.testing.expectError(error.UnsupportedLineStrokeDecoration, stroke);
     }
 }
