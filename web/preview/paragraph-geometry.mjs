@@ -40,7 +40,9 @@ export function paragraphLineAdvance(
     basisHeight: Math.round(spacingBasisHeight * 75),
   });
   // Relative units require a document font basis; never invent one from row ink.
-  return result && result.advance >= 0 ? hwpUnitPixels(result.advance) : baselineHeight;
+  // A short inline object can be smaller than the space subtracted at 0%.
+  // Keep its ink without advancing the next line backwards.
+  return result ? hwpUnitPixels(Math.max(0, result.advance)) : baselineHeight;
 }
 /**
  * Text fills this much before it breaks, however little room its line has. No line of 65,000 saved

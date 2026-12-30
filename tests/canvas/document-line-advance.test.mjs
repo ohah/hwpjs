@@ -210,3 +210,12 @@ test('a line filled by narrower spaces ends exactly at its edge', () => {
   assert.deepEqual(xs(row(50, 50)), [0, 10, 20, 30, 40, 50], 'a line that has room');
   assert.deepEqual(xs(row(44, 0)), [0, 10, 20, 30, 40, 50], 'a paragraph that does not allow it');
 });
+
+test('a short inline object with 0% spacing takes no advance before the next line', () => {
+  const ink = 2975 / 75;
+  for (const shape of shapes(0)) {
+    assert.equal(inlineObjectLineAdvance(shape, ink, 44, 44), 0);
+    assert.equal(inlineObjectLineAdvance(shape, ink, 44, 44, { terminal: true }), ink);
+    assert.equal(inlineObjectLineAdvance(shape, 48, 44, 48), 4);
+  }
+});
