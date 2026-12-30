@@ -1,6 +1,7 @@
 import { boldRoom, documentCharacterAdvance } from './document-character-advance.mjs';
 import {
   createCharacterFontLookup,
+  externalHft,
   externalHftDotum,
   plainHft,
 } from './character-font-display.mjs';
@@ -143,6 +144,18 @@ export function createMeasuredFontWidth(
       humanBatang(content.format, source, text)
     )
       return pixels() * (/^[가-힣]$/.test(text) ? 0.97 : 0.32) || null;
+    // The regular and bold faces both print at 970/1000 em in this HFT pair.
+    if (
+      source?.language === 'hangul' &&
+      source.name === '휴먼명조' &&
+      shape.italic === false &&
+      /^[가-힣]$/.test(text) &&
+      externalHft(content.format, source)
+    ) {
+      const latin = sourceAt(shape.id, 'A', 0);
+      if (latin?.name === 'HCI Poppy' && externalHft(content.format, latin))
+        return pixels() * 0.97 || null;
+    }
     if (
       source?.name === 'HCI Poppy' &&
       /^[.,()]$/.test(text) &&

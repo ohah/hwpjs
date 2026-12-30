@@ -58,13 +58,16 @@ export function plainHft(format, source) {
         metadata.typeInfo.length === 10;
 }
 
-export function externalHftDotum(format, source) {
+export function externalHft(format, source) {
   return (
-    source?.name === '한양중고딕' &&
     plainHft(format, source) &&
     !source.metadata.font?.binaryItemIDRef &&
     !source.metadata.defaultName
   );
+}
+
+export function externalHftDotum(format, source) {
+  return source?.name === '한양중고딕' && externalHft(format, source);
 }
 
 export function createCharacterFontSource(content) {

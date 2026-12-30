@@ -134,6 +134,47 @@ test('a narrow cell must contain the full last glyph even with negative characte
   }
 });
 
+test('the external HFT Human Myeongjo and Poppy pair prints Hangul in HCR Batang', () => {
+  const faces = [
+    { language: 'hangul', id: 0, name: '휴먼명조' },
+    { language: 'latin', id: 0, name: 'HCI Poppy' },
+  ];
+  const width = (format, bold, change) => {
+    const metadata = faces.map(({ language, id, name }) => ({
+      language,
+      id,
+      ...(format === 'hwpx'
+        ? { format, font: { face: name, type: 'HFT', isEmbedded: '0' }, substitute: null }
+        : { attributes: 66, typeInfo: Array(10).fill(0), substitute: null }),
+    }));
+    change?.(metadata);
+    const fontAt = style('휴먼명조', {
+      format,
+      fontFaces: faces,
+      fontFaceMetadata: metadata,
+      characterShapes: [{ id: 0, height: 1500, bold, italic: false }],
+    });
+    return createPreviewTextMeasure(context, fontAt)('창', paragraph('창', {}), 0, 'text').width;
+  };
+  for (const format of ['hwpx', 'hwp5']) {
+    for (const bold of [false, true]) near(width(format, bold), 19.4);
+    for (const i of [0, 1]) {
+      near(
+        width(format, false, (rows) => {
+          rows[i].substitute = { name: '다른 글꼴' };
+        }),
+        20,
+      );
+    }
+  }
+  near(
+    width('hwpx', false, (rows) => {
+      rows[1].font.isEmbedded = '1';
+    }),
+    20,
+  );
+});
+
 test('the letters of such a line stand on the baseline of the font', () => {
   const own = paragraph('가나', { fontLineHeight: true }),
     row = {
