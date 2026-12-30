@@ -45,3 +45,21 @@ test('a shape that holds a table is painted with the page', () => {
   };
   assert.deepEqual(nodes(content, [placed(1), placed(2)]), [2]);
 });
+
+test('transparent text boxes share the front layer with pictures and respect owner and table boundaries', () => {
+  const content = {
+    drawings: [shape(13, 529), shape(66, 574), shape(67, 530), shape(68, 531), shape(69, 532)],
+    paragraphs: [
+      { section: 0, paragraph: 1, text: '제2장', drawingText: { drawingNode: 13 } },
+      { section: 0, paragraph: 12, text: '57', drawingText: { drawingNode: 66 } },
+      { section: 1, paragraph: 5, text: '다른 구역', drawingText: { drawingNode: 67 } },
+      { section: 0, paragraph: 7, text: '표', drawingText: { drawingNode: 68 } },
+      { section: 0, paragraph: 9, text: '', drawingText: { drawingNode: 69 } },
+    ],
+    tables: [{ section: 0, hostParagraph: 7, tableNode: 33 }],
+  };
+  const boxes = [66, 68, 13, 67, 69].map((i) => placed(i, { state: 'none' }));
+  assert.deepEqual(nodes(content, boxes), [13, 66]);
+  boxes[0].behindTextbox = true;
+  assert.deepEqual(nodes(content, boxes), [13]);
+});

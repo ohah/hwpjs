@@ -1,9 +1,8 @@
 const key = (section, node) => `${section}:${node}`;
 
 /**
- * Filled shapes in front of the text, from the lowest to the highest. Each hides the text under it,
- * so its fill and its own lines are painted after the lines of the page. One that holds a table
- * stays with the page, which paints the table.
+ * A transparent box still has to paint its letters above lower pictures. Keep its
+ * text and fill in the same z slot. Boxes containing tables follow the page scene.
  */
 export function frontTextboxes(content, layout) {
   const sources = new Map(
@@ -18,16 +17,25 @@ export function frontTextboxes(content, layout) {
   );
   if (!sources.size) return [];
   const holders = new Map();
-  for (const { section, paragraph, drawingText } of content.paragraphs)
-    if (drawingText && sources.has(key(section, drawingText.drawingNode)))
-      holders.set(key(section, paragraph), key(section, drawingText.drawingNode));
+  const textOwners = new Set();
+  for (const { section, paragraph, drawingText, text } of content.paragraphs) {
+    if (!drawingText) continue;
+    const owner = key(section, drawingText.drawingNode);
+    if (!sources.has(owner)) continue;
+    holders.set(key(section, paragraph), owner);
+    if (typeof text === 'string' && text.length) textOwners.add(owner);
+  }
   for (const { section, hostParagraph } of content.tables ?? [])
     sources.delete(holders.get(key(section, hostParagraph)));
   return (layout.placedDrawings ?? [])
     .map((item) => ({ item, drawing: sources.get(key(item.section, item.drawingNode)) }))
     .filter(
       ({ item, drawing }) =>
-        drawing && item.behindTextbox !== true && item.fill && item.fill.state !== 'none',
+        drawing &&
+        item.behindTextbox !== true &&
+        ((item.fill && item.fill.state !== 'none') ||
+          (Number.isInteger(drawing.source.flow.z_order) &&
+            textOwners.has(key(item.section, item.drawingNode)))),
     )
     .toSorted((a, b) => a.drawing.source.flow.z_order - b.drawing.source.flow.z_order)
     .map(({ item }) => item);
