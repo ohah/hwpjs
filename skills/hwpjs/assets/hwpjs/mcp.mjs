@@ -47663,6 +47663,14 @@ function decodeHwp5ParagraphFlow(bytes) {
 	const rows = parse$3(bytes);
 	if (!Array.isArray(rows)) throw new Error("InvalidHwp5ParagraphFlow");
 	for (const [index, row] of rows.entries()) {
+		if (row?.stored_single_line != null) {
+			const { height, spacing, width } = row.stored_single_line;
+			if (![
+				height,
+				spacing,
+				width
+			].every((n) => Number.isInteger(n) && n >= 0 && n <= 2147483647) || !height || !width || height + spacing > 2147483647 || row.top_level !== true || row.host !== "body" || row.generated !== false || !uint$46(row.source_node) || row.source_node !== row.template_node) throw new Error("InvalidHwp5ParagraphFlow");
+		} else if (row) delete row.stored_single_line;
 		if (row?.empty_line_eligible !== void 0 && (typeof row.empty_line_eligible !== "boolean" || row.empty_line_eligible && row.top_level !== true)) throw new Error("InvalidHwp5ParagraphFlow");
 		if (row && (Object.hasOwn(row, "memo_index") || Object.hasOwn(row, "memo_node"))) {
 			if (!(row.memo_index === null && row.memo_node === null) && !(uint$46(row.memo_index) && uint$46(row.memo_node) && row.host === "other" && row.top_level === false && uint$46(row.list_node) && row.memo_node + 1 === row.list_node)) throw new Error("InvalidHwp5ParagraphFlow");
