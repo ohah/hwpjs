@@ -56707,7 +56707,7 @@ function decodeTableGeometry(bytes) {
 	const g = value?.geometry;
 	const margin = (v) => v === null || Array.isArray(v) && v.length === 4 && v.every((n) => optional(n, signed));
 	for (const [name, maximum] of [["text_wrap", 5], ["text_flow", 3]]) if (name in value && !optional(value[name], bounded(maximum))) throw new Error("InvalidTableGeometry");
-	if (!g || !optional(g.width, uint) || !optional(g.height, uint) || !optional(g.width_relative, bounded(4)) || !optional(g.height_relative, bounded(2)) || !bool(g.treat_as_character) || !optional(g.horizontal_offset, signed) || !optional(g.vertical_offset, signed) || ![
+	if (!g || !optional(g.width, uint) || !optional(g.height, uint) || !optional(g.width_relative, bounded(4)) || !optional(g.height_relative, bounded(2)) || !bool(g.treat_as_character) || Object.hasOwn(value, "size_protected") && !bool(value.size_protected) || !optional(g.horizontal_offset, signed) || !optional(g.vertical_offset, signed) || ![
 		value.affect_line_spacing,
 		value.flow_with_text,
 		value.allow_overlap,
