@@ -6,7 +6,11 @@
 
 2026-10-11 navigation/actual Worker/기존 Canvas3파일203/203·fail/skip0·exit0(2358.144042ms)은 행 경계의 순/역 이동, 표/geometry 경계와 실제 생성 첫 셀 입력→Tab→둘째 셀 입력→Shift+Tab의 text 복원을 확인했습니다. 기본 승격 WASM을 사용하며 이동 자체가 추가 문서 요청을 보내지 않는지도 검사했습니다. 실제 브라우저 Tab/물리 IME 재검증은 별도입니다. 아래 Tab 미구현 문장은 이전 입력 단계의 기록입니다.
 
-Canvas의 pump는 생성 셀 주소가 있으면 일반 paragraph splice 대신 `created-cell-text` 요청을 보냅니다. section/identity/row/column과 현재 셀 전체 UTF-8 텍스트를 보내며 source paragraph 필드를 합성하지 않습니다. Worker가 native 생성 셀 거래와 이력·저장 검증을 수행합니다.
+## 생성 셀 선택 치환과 줄바꿈
+
+Canvas가 생성 셀의 서식 입력 범위를 확인한 경우 `created-cell-splice`로 section/identity/row/column과 UTF-16 시작·끝, 삽입할 텍스트, 현재 이력과 범위를 보냅니다. 서식 구간이 있는 셀에서 입력 권한을 확인할 수 없으면 거부합니다. 기존 전체 셀 입력 경로의 `created-cell-text`는 셀 전체 텍스트를 보냅니다. 두 경로 모두 원본 문단 번호를 합성하지 않습니다.
+
+[편집 키](canvas-editing-keys.md)의 Enter 중복 방지는 생성 셀에도 적용됩니다. `tests/hwpx/created-cell-softline-canvas.test.mjs`는 첫 셀의 '원😀문'에서 UTF-16 범위 [1, 3)을 '첫'과 '둘' 사이에 줄바꿈이 있는 텍스트로 치환합니다. 중복 이벤트와 독립 입력을 구분하고, 실행 취소·다시 실행 뒤 그리기와 선택 복원이 끝난 뒤에 입력값을 확인합니다. 잘못된 XML 문자 거절, 저장 바이트, 재열기 뒤 본문과 나머지 세 셀도 검사합니다.
 
 `projectCreatedCellDraft`는 조합/대기 입력의 파생 표시만 만듭니다. 입력 대상 셀 view만 복사하며 원본 문단·다른 표/셀·native 저장 모델은 변경하지 않습니다. 응답 후 기존 Canvas pump가 committed 텍스트와 대기 입력을 비교합니다. native 거부 시 이전 committed 텍스트와 선택을 복원합니다. native 이력의 생성 셀 선택을 복원할 때 source 문단 범위 검사기를 사용하지 않습니다.
 

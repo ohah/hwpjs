@@ -3817,7 +3817,11 @@ export function createCanvasEditor({
       viewport.scrollTop = 0;
     reveal();
   });
-  listen(input, 'keyup', sync);
+  listen(input, 'keyup', (event) => {
+    // A later beforeinput can come from a keyboard with no keydown.
+    if (event.key === 'Enter') enterHandled = false;
+    sync(event);
+  });
   listen(input, 'select', sync);
   for (const kind of ['copy', 'cut'])
     listen(input, kind, (event) => {
@@ -3976,6 +3980,7 @@ export function createCanvasEditor({
     leavesOnTab = false;
   });
   listen(input, 'blur', (event) => {
+    enterHandled = false;
     blockSelection = null;
     if (cellBlock && allowsCellBlockMenuFocus(event.relatedTarget, input))
       cellBlockMenuFocus = cellBlock;

@@ -36,8 +36,21 @@ test('generated cell Canvas replacement ShiftEnter and input line break preserve
   assert.equal((await h.flush()).error, undefined);
   h.input.setSelectionRange(1, 3);
   assert.equal(h.controller.replaceSelection('첫\r\n둘'), true);
-  assert.equal(h.requests.at(-1).kind, 'created-cell-text');
-  assert.equal(h.requests.at(-1).paragraph, undefined);
+  const request = h.requests.at(-1);
+  assert.equal(request.kind, 'created-cell-splice');
+  assert.equal(request.identity, created.content.createdTables[0].identity);
+  assert.deepEqual(
+    [
+      request.section,
+      request.row,
+      request.column,
+      request.startUnit,
+      request.endUnit,
+      request.text,
+    ],
+    [0, 0, 0, 1, 3, '첫\n둘'],
+  );
+  assert.equal(request.paragraph, undefined);
   assert.equal((await h.flush()).error, undefined);
   assert.equal(h.input.value, '원첫\n둘문');
   h.input.setSelectionRange(h.input.value.length, h.input.value.length);
@@ -46,10 +59,19 @@ test('generated cell Canvas replacement ShiftEnter and input line break preserve
     true,
   );
   assert.equal((await h.flush()).error, undefined);
+  const afterShiftEnter = h.requests.length;
   assert.equal(
     dispatchCanvasEvent(h.input, 'beforeinput', { inputType: 'insertLineBreak' }).defaultPrevented,
     true,
   );
+  assert.equal(h.requests.length, afterShiftEnter);
+  assert.equal(h.input.value, '원첫\n둘문\n');
+  dispatchCanvasEvent(h.input, 'keyup', { key: 'Enter', shiftKey: true });
+  assert.equal(
+    dispatchCanvasEvent(h.input, 'beforeinput', { inputType: 'insertLineBreak' }).defaultPrevented,
+    true,
+  );
+  assert.equal(h.requests.length, afterShiftEnter + 1);
   const changed = await h.flush();
   assert.equal(changed.error, undefined);
   assert.deepEqual(
@@ -61,7 +83,12 @@ test('generated cell Canvas replacement ShiftEnter and input line break preserve
   const saved = await h.send({ kind: 'save' });
   assert.equal(saved.error, undefined);
   assert.equal(h.controller.history('undo'), true);
-  assert.equal((await h.flush()).error, undefined);
+  const undone = await h.flush();
+  assert.equal(undone.error, undefined);
+  assert.equal(undone.content.createdTables[0].cells[0].text, '원첫\n둘문\n');
+  h.paint();
+  await Promise.resolve();
+  assert.equal(h.input.value, '원첫\n둘문\n');
   assert.equal(h.controller.replaceSelection('\ud800'), false);
   const beforeRefusal = await h.send({ kind: 'save' });
   assert.equal(beforeRefusal.error, undefined);
@@ -73,10 +100,28 @@ test('generated cell Canvas replacement ShiftEnter and input line break preserve
   assert.deepEqual((await h.send({ kind: 'save' })).bytes, beforeRefusal.bytes);
   assert.equal(h.controller.history('redo'), true);
   assert.equal((await h.flush()).error, undefined);
+  h.paint();
+  await Promise.resolve();
+  assert.equal(h.input.value, '원첫\n둘문\n\n');
   assert.deepEqual((await h.send({ kind: 'save' })).bytes, saved.bytes);
   const reopened = await h.send({ kind: 'load', format: 'hwpx', bytes: saved.bytes });
   assert.equal(reopened.error, undefined);
   assert(reopened.content.paragraphs.some((p) => p.text === '원첫\n둘문\n\n'));
+});
+
+test('Enter 키를 떼기 전에 초점을 옮겨도 다음 셀 줄바꿈 입력을 받을 수 있다', async (t) => {
+  const { h } = await cell(t);
+  dispatchCanvasEvent(h.input, 'keydown', { key: 'Enter', shiftKey: true });
+  assert.equal((await h.flush()).error, undefined);
+  h.input.blur();
+  h.input.focus();
+  const count = h.requests.length;
+  const line = dispatchCanvasEvent(h.input, 'beforeinput', { inputType: 'insertLineBreak' });
+  assert.equal(line.defaultPrevented, true);
+  assert.equal(h.requests.length, count + 1);
+  const changed = await h.flush();
+  assert.equal(changed.error, undefined);
+  assert.equal(changed.content.createdTables[0].cells[0].text, '\n\n');
 });
 
 for (const value of [undefined, 0, 2, true])
