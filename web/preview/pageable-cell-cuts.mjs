@@ -343,17 +343,19 @@ function planUnsettledCellCuts(table, measured, capacity, options) {
     count < MAX_PUSHES && (cuts.stuckEnd !== undefined || cuts.error === blocked);
     count++
   ) {
+    const pushAt = (cut) =>
+      pushLinesPast(
+        table,
+        current,
+        padding,
+        options.origin.y,
+        cut,
+        options.repeatedMargins ? tableCellRowInk : tableCellRowExtent,
+      );
     const pushed =
       cuts.error === blocked
         ? dropPageBreak(table, current, padding, options.origin.y, cuts.cellCut)
-        : pushLinesPast(
-            table,
-            current,
-            padding,
-            options.origin.y,
-            cuts.stuckEnd,
-            options.repeatedMargins ? tableCellRowInk : tableCellRowExtent,
-          );
+        : (cuts.overlapCut !== undefined && pushAt(cuts.overlapCut)) || pushAt(cuts.stuckEnd);
     if (!pushed) return first;
     current = pushed;
     cuts = planMeasuredCellCuts(table, current, capacity, options);

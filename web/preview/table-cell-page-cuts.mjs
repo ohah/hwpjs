@@ -94,8 +94,10 @@ export function planCellPageCuts(
   const intervals = [];
   for (const band of bands) {
     const last = intervals.at(-1);
-    if (last && band.start < last.end - TOUCH) last.end = Math.max(last.end, band.end);
-    else intervals.push(band);
+    if (last && band.start < last.end - TOUCH) {
+      last.end = Math.max(last.end, band.end);
+      last.overlap = true;
+    } else intervals.push(band);
   }
   if (pageCapacities !== undefined)
     for (const band of intervals) {
@@ -120,6 +122,14 @@ export function planCellPageCuts(
       };
   }
   const fragments = [];
+  // Only a single body row taller than a page has no alternative row
+  // boundary to keep. Repeated headers are planned apart from that row.
+  const splitCells =
+    !variable &&
+    !cuts.length &&
+    seams?.edges.length === 2 &&
+    seams.edges[1] - seams.edges[0] > capacity;
+  let overlapCut;
   const containingBand = (point) => {
     let low = 0,
       high = intervals.length;
@@ -175,8 +185,15 @@ export function planCellPageCuts(
         end >= settled &&
         before !== cuts[nextCut] &&
         fragmentCapacity === undefined
-      )
+      ) {
         open = before;
+        // Keep the common safe boundary while each cell tries to use the space
+        // inside the margins. Overlapping lines can span much of the page.
+        if (splitCells && !told && crossing?.overlap && end === crossing.start) {
+          open = Math.max(before, seamEnd(seams, start + available));
+          if (open > end + TOUCH && containingBand(open)) overlapCut ??= open;
+        }
+      }
       interval = 0;
     }
     if (fragmentCapacity !== undefined) {
@@ -227,7 +244,13 @@ export function planCellPageCuts(
         firstPageSkipped = true;
         continue;
       }
-      return { ...unavailable('TableCellLineTooTall'), stuckEnd: start + available };
+      // Resolve an earlier overlap before pushing a line at a provisional
+      // page end. That later page can disappear once the cells split separately.
+      return {
+        ...unavailable('TableCellLineTooTall'),
+        stuckEnd: start + available,
+        ...(overlapCut !== undefined && { overlapCut }),
+      };
     }
     fragments.push({
       start,

@@ -8,6 +8,7 @@ import { withoutSpaceBelowTables } from '../../web/preview/below-host-floating-t
 import { createFootnoteColumnReservation } from '../../web/preview/footnote-column-reservation.mjs';
 import { layoutMandatoryCellBreakTable } from '../../web/preview/mandatory-cell-break-table-layout.mjs';
 import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
+import { planCellPageCuts } from '../../web/preview/table-cell-page-cuts.mjs';
 import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
 import { planCellTableBodyPages } from '../../web/preview/table-cell-body-plan.mjs';
 import { prepareTablePageBands } from '../../web/preview/table-page-bands.mjs';
@@ -896,4 +897,65 @@ test('각주를 빼고 셀을 다시 나눌 때 조각 아래의 여백도 다�
   const exact = plan(35);
   assert.equal(exact.fragments.length, 1);
   near(exact.fragments[0].end, measured.grid.height);
+});
+
+test('서로 어긋나는 두 칸의 줄은 쪽 아래 여백 앞에서 각각 이어진다', () => {
+  const source = oneRow([10, 10]);
+  for (const [key, flow] of source.measured.flows) {
+    for (const row of flow.rows) {
+      row.textHeight = row.height = 14;
+      if (key === 2 && row.y) row.y += 10;
+    }
+    flow.height = flow.rows.at(-1).y + 14;
+  }
+  const { grid } = source.measured;
+  grid.height = 214;
+  grid.rows[0] = 210;
+  for (const box of grid.cells) box.height = 210;
+  const before = structuredClone(source);
+  const plan = cuts(source, 119);
+  assert.equal(plan.state, 'planned', plan.error);
+  assert.equal(plan.fragments.length, 2);
+  const [first, second] = plan.fragments;
+  near(first.end, 119 - 5 - ROOM);
+  near(second.start, first.end);
+  for (const [key, flow] of plan.measured.flows) {
+    const original = before.measured.flows.get(key).rows;
+    assert.deepEqual(flow.rows.slice(0, 5), original.slice(0, 5));
+    assert.deepEqual(
+      flow.rows.map((r) => r.text),
+      original.map((r) => r.text),
+    );
+    for (const [i, row] of flow.rows.slice(5).entries()) near(5 + row.y, second.start + i * 20);
+  }
+  assert.deepEqual(source, before);
+});
+
+test('한 쪽보다 긴 단일 행의 자동 분할만 겹친 줄을 칸별로 나눠 본다', () => {
+  const seams = {
+    edges: [2, 214],
+    inner: [{ top: 3, bottom: 3 }],
+    outer: { top: 2, bottom: 2 },
+    room: ROOM,
+  };
+  const bands = [
+    { start: 25, end: 79 },
+    { start: 74, end: 126 },
+  ];
+  const plan = (options = {}, lines = bands) => {
+    const result = planCellPageCuts(216, lines, 119, { seams, ...options });
+    assert.equal(result.state, 'planned', result.error);
+    const first = result.fragments[0];
+    near(first.end, 25);
+    return first.open;
+  };
+  near(plan(), 119 - 5 - ROOM);
+  near(plan({}, [{ start: 25, end: 126 }]), 25);
+  near(plan({ mandatoryCuts: [160] }), 25);
+  near(plan({ pageCapacities: [119, 119, 119, 119] }), 25);
+  near(
+    plan({ seams: { ...seams, edges: [2, 170, 214], inner: [...seams.inner, ...seams.inner] } }),
+    25,
+  );
+  assert.equal(plan({ fragmentCapacity: ({ available }) => available }), undefined);
 });
