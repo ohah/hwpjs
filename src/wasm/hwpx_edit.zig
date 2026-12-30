@@ -2138,9 +2138,15 @@ export fn hwpx_edit_character_shape_ids() u32 {
     return 1;
 }
 export fn hwpx_edit_paragraph_shapes() u32 {
+    return paragraphShapes(false);
+}
+export fn hwpx_edit_paragraph_layout_shapes() u32 {
+    return paragraphShapes(true);
+}
+fn paragraphShapes(layout: bool) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
-    const shapes = session.paragraphShapes() catch |err| return fail(err);
+    const shapes = (if (layout) @import("../hwpx/paragraph_display_resources.zig").readLayout(session) else session.paragraphShapes()) catch |err| return fail(err);
     defer @import("../hwpx/paragraph_display_resources.zig").deinit(a, shapes);
     output = std.json.Stringify.valueAlloc(a, shapes, .{}) catch |err| return fail(err);
     return 1;

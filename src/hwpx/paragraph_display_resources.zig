@@ -10,15 +10,24 @@ pub fn deinit(a: std.mem.Allocator, shapes: []owned.Shape) void {
     a.free(shapes);
 }
 
-pub fn read(session: *const @import("editor_session.zig").Session) ![]owned.Shape {
+const layout = @import("paragraph_layout_distances.zig");
+const Session = @import("editor_session.zig").Session;
+pub fn read(session: *const Session) ![]owned.Shape {
+    return project(session, false);
+}
+pub fn readLayout(session: *const Session) ![]owned.Shape {
+    return project(session, true);
+}
+fn project(session: *const Session, for_layout: bool) ![]owned.Shape {
     const a = session.allocator;
     const edited = session.paragraph_resources.entries.items.len != 0 or session.character_resources.entries.items.len != 0;
     // While the whole document is read, its header is parsed once for all of these reads.
     if (try @import("header_read_context.zig").lookup(session)) |context| {
-        if (!edited) return collect(a, try context.originalHeader(), (try context.originalResources()).table(.para_shape).ids.items);
+        const version = if (for_layout) try layout.version(a, try context.document()) else .raw;
+        if (!edited) return collectVersion(a, try context.originalHeader(), (try context.originalResources()).table(.para_shape).ids.items, version);
         const ids = try session.paragraphShapeIds();
         defer a.free(ids);
-        return collect(a, try context.currentHeader(false), ids);
+        return collectVersion(a, try context.currentHeader(false), ids, version);
     }
     if (edited) {
         const ids = try session.paragraphShapeIds();
@@ -27,7 +36,10 @@ pub fn read(session: *const @import("editor_session.zig").Session) ![]owned.Shap
         defer a.free(header.bytes);
         var tree = try @import("header_tree.zig").parse(a, header.bytes, 0, .{ .max_xml_bytes = session.options.max_xml_bytes });
         defer tree.deinit(a);
-        return collect(a, &tree, ids);
+        if (!for_layout) return collect(a, &tree, ids);
+        var document = try @import("package.zig").inspectDocument(a, session.source, .{});
+        defer document.deinit(a);
+        return collectVersion(a, &tree, ids, try layout.version(a, &document));
     }
     var document = try @import("package.zig").inspectDocument(a, session.source, .{});
     defer document.deinit(a);
@@ -36,10 +48,13 @@ pub fn read(session: *const @import("editor_session.zig").Session) ![]owned.Shap
     const ids = resources.table(.para_shape).ids.items;
     var tree = try document.readHeaderTree(a, .{});
     defer tree.deinit(a);
-    return collect(a, &tree, ids);
+    return collectVersion(a, &tree, ids, if (for_layout) try layout.version(a, &document) else .raw);
 }
 
 pub fn collect(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, ids: []const u32) ![]owned.Shape {
+    return collectVersion(a, tree, ids, .raw);
+}
+fn collectVersion(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").Tree, ids: []const u32, version: layout.Version) ![]owned.Shape {
     var definitions = try heading.bullets(a, tree);
     defer definitions.deinit(a);
     var shown = try heading.shownBullets(a, tree, definitions);
@@ -57,6 +72,7 @@ pub fn collect(a: std.mem.Allocator, tree: *const @import("xml_part_tree.zig").T
         if (output.items.len >= ids.len) return error.ParagraphDisplayResourceMismatch;
         var snapshot = try owned.clone(a, source);
         errdefer snapshot.deinit(a);
+        try layout.apply(a, tree, index, version, &snapshot);
         snapshot.heading = try heading.read(a, tree, index, definitions);
         if (snapshot.heading) |*value| try heading.show(a, tree, index, value, shown);
         try output.append(a, snapshot);

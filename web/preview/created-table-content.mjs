@@ -21,7 +21,9 @@ export function attachCreatedTables(editor, content, available, maxUnits, sectio
         if (paragraphShapes === undefined) {
           try {
             paragraphShapes =
-              typeof editor.paragraphShapes === 'function' ? editor.paragraphShapes() : null;
+              typeof editor.paragraphShapes === 'function'
+                ? editor.paragraphShapes({ forLayout: true })
+                : null;
           } catch (error) {
             paragraphShapes = null;
             content.createdTableParagraphDisplayError = error.message;

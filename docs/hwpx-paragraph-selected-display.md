@@ -25,3 +25,7 @@ ReleaseSafe 제품 빌드5/5·45초·MaxRSS2G, paragraph display 필터 native9/
 sourceTree는 native3파일의 정확한 스냅샷이며 이후 JS/문서 변경의 전체 tree를 대표하지 않습니다. 관찰 guardian은 자식 전용 process group과 합산RSS10GiB 한도를 사용하며 OS 강제 cap이 아닙니다. 별도 수식 묶음/선언 좌표를 포함한 다음 전체 native는 원래 runner 종료 후 직렬 시작했고 이4150통과를 새 변경의 검증으로 합산하지 않습니다.
 
 재현 회귀는 HWPJS_TEST_WASM을 명시한 tests/hwpx/paragraph-selected-display.test.mjs입니다. Python 독립 oracle은 원본 ZIP/expanded-name XML만 읽고 제품 분기 선택기를 호출하지 않습니다.
+
+## 화면과 인쇄에 쓰는 거리
+
+원본 조회는 기본 분기와 기존의 값 소유권을 유지합니다. `hwpx_edit_paragraph_layout_shapes`는 별도 스냅샷에서 [문단 거리의 XML 버전별 조건](paragraph-measure-units.md#웹-배치와-저장값-분리)을 적용합니다. 기존 조회와 저장 결과를 변경하지 않습니다. 독립 XML 비교에는 머리표, 탭 참조, 줄 나눔 설정, 줄 높이와 공백 압축률을 포함합니다.

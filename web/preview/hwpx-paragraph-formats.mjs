@@ -12,7 +12,9 @@ export function attachHwpxParagraphFormats(editor, content, available) {
   let shapes = null;
   if (typeof editor.paragraphShapes === 'function') {
     try {
-      shapes = new Map(editor.paragraphShapes().map((shape) => [shape.id, shape]));
+      shapes = new Map(
+        editor.paragraphShapes({ forLayout: true }).map((shape) => [shape.id, shape]),
+      );
     } catch (error) {
       content.paragraphShapesError = error.message;
     }
