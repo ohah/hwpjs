@@ -1,3 +1,4 @@
+import { nestedHeaderAtCut } from './nested-table-headers.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
 import { tableCellInsets } from './table-insets.mjs';
@@ -47,7 +48,7 @@ export const holdsDivisibleTable = (flow) =>
  * top of the text of that cell. The rest of the table begins on the next page with its own margins
  * again. Null when no line of it would stay on the page.
  */
-function divideAt(flow, { table, measured }, at) {
+function divideAt(flow, { table, measured }, at, repeat) {
   const padding = resolveTablePadding(table, 'source'),
     margins = table.sourceGeometry?.out_margin?.map(hwpUnitPixels);
   if (!padding || margins?.length !== 4) return null;
@@ -104,8 +105,14 @@ function divideAt(flow, { table, measured }, at) {
     kept ||= item.lines.some((line) => line.y < item.start);
     several ||= new Set(item.lines.map((line) => line.y)).size > 1;
   }
-  const next = at + above,
-    whole = !kept || !several;
+  const whole = !kept || !several;
+  const header =
+    repeat &&
+    !whole &&
+    table.cells.length === 1 &&
+    here.length === 1 &&
+    nestedHeaderAtCut(here[0], measured);
+  const next = at + above + (header?.height ?? 0);
   if (whole && row === 0) return null;
   const shifts = new Map(),
     resize = new Map();
@@ -161,6 +168,7 @@ function divideAt(flow, { table, measured }, at) {
       table.tableNode,
       edges.map((edge, index) => (index > row || (whole && index === row) ? edge + growth : edge)),
     ),
+    ...(header && { nestedHeaderGaps: [...(flow.nestedHeaderGaps ?? []), header] }),
     dividedAt: [...(flow.dividedAt ?? []), at],
   };
 }
@@ -216,7 +224,7 @@ export function divideNestedTables(table, measured, capacity, options, plan, gro
         : flow;
       if (!settled || settled.nestedPictures?.length || settled.carriedCaptions?.length) continue;
       for (const entry of entries.get(cell.listNode)) {
-        const next = divideAt(settled, entry, at);
+        const next = divideAt(settled, entry, at, options.repeatNestedHeaders);
         if (next) return { cell, flow: next };
       }
     }

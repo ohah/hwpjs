@@ -1,3 +1,4 @@
+import { innerTableHeader } from './nested-table-headers.mjs';
 import { nestedParagraphReference } from './nested-paragraph-reference.mjs';
 import { positionNestedFloatingTable } from './nested-floating-table-position.mjs';
 import { projectNestedFloatingTable } from './nested-floating-table-projection.mjs';
@@ -35,6 +36,7 @@ export function settleNestedFloats(table, cell, flow, { maxRows }) {
     boxes = [...flow.boxes],
     pictures = [...(flow.nestedPictures ?? [])],
     captions = [...(flow.carriedCaptions ?? [])];
+  let header;
   let height = flow.height;
   for (const entry of flow.floatingTables) {
     const source = entry.table.sourceGeometry;
@@ -64,6 +66,7 @@ export function settleNestedFloats(table, cell, flow, { maxRows }) {
       { maxRows: maxRows - rows.length },
     );
     if (projected.state !== 'placed') return null;
+    if (flow.floatingTables.length === 1) header = innerTableHeader(entry, projected);
     const owned = {
       tablePaintLayer: position.paintLayer,
       positionOwnerTableNode: parent.tableNode,
@@ -77,6 +80,7 @@ export function settleNestedFloats(table, cell, flow, { maxRows }) {
   const { floatingTables: _, nestedPictures: __, ...rest } = flow;
   return {
     ...rest,
+    ...(header && { innerTableHeader: header }),
     rows,
     boxes,
     height,

@@ -186,6 +186,7 @@ export function planCellTableBodyPages(
       fragmentCapacity: cellNotes?.fragmentCapacity,
       repeatedMargins,
       headerHeight: prefixHeight,
+      repeatNestedHeaders: pageOptions.repeatNestedHeaders,
     });
   };
   let cuts = cut(firstCapacity);

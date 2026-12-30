@@ -1,3 +1,4 @@
+import { replayNestedHeaders } from './nested-table-headers.mjs';
 import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { blockTableFlowAnchors } from './block-table-flow-anchors.mjs';
 import { supportsSplitTableCaption } from './table-caption-fragment.mjs';
@@ -250,6 +251,7 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
         inspections += rows.length;
         if (inspections > maxInspections) return fail('TablePagePlanLimit');
         const plan = planCellTableBodyPages(current.cellTable, current.measured, setting, host, {
+          repeatNestedHeaders: true,
           ...options,
           paginateRows: paginate,
           origin: entry.origin,
@@ -405,6 +407,17 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
           projectionOptions,
         );
     if (projected.state !== 'placed') return projected;
+    if (!bands) {
+      const nested = replayNestedHeaders(
+        measured,
+        projected,
+        maxRows - output.length - repeatedTableHeaderRows.length - projected.rows.length,
+        maxInspections,
+      );
+      if (nested.state !== 'placed') return nested;
+      repeatedTableHeaderRows.push(...nested.rows);
+      repeatedTableHeaderBoxes.push(...nested.boxes);
+    }
     output.push(...projected.rows);
     boxes.push(...projected.boxes);
     flowPictures.push(...(projected.flowPictures ?? []));
