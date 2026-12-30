@@ -343,6 +343,25 @@ test('HFT 표 셀은 영문과 한글 뒤 괄호의 자간을 적용하고 맨 �
       metadata[0].attributes = 65;
       metadata[0].typeInfo = [2, 0, 5, 4, 0, 1, 1, 1, 1, 1];
     }
+    const body = { height: 1500, spacing: -7, tableCell: false };
+    const letters = measure('KIST:~/가/나', body);
+    for (const [index, em] of [
+      [0, 0.66],
+      [1, 0.305],
+      [2, 0.627],
+      [3, 0.664],
+      [4, 0.32],
+      [5, 0.55],
+      [6, 0.55],
+      [8, 0.55],
+    ])
+      near(letters[index].width, 20 * em);
+    near(measure('가/나', { ...body, bold: true })[1].width, 11);
+    for (const meta of metadata.slice(0, 2)) {
+      meta.substitute = { name: '대체' };
+      assert.notEqual(measure('K', body)[0].width, 13.2);
+      meta.substitute = null;
+    }
     const options = { bold: true, height: 1500, spacing: -10 };
     const [syllable, digit, mark] = measure('가1.', options);
     near(syllable.width * 75, 1456);

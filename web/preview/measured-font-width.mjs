@@ -6,6 +6,7 @@ import {
   plainHft,
 } from './character-font-display.mjs';
 import {
+  batangBodyWidth,
   batangCellWidth,
   dotumNumericMarks,
   externalBatangPair,
@@ -332,6 +333,10 @@ export function createMeasuredFontWidth(
       if (malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text))
         return pixels() * 0.97 || null;
       const em = batangCellWidth(content.format, sourceAt, source, shape, text);
+      if (em !== null) return pixels() * em || null;
+    }
+    if (!paragraph.tableCell && !paragraph.drawingText) {
+      const em = batangBodyWidth(content.format, sourceAt, source, shape, text);
       if (em !== null) return pixels() * em || null;
     }
     // 한컴돋움 외부 TTF의 별표는 인쇄 PDF에서 583/1000 em이다.

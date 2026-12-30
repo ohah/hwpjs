@@ -754,3 +754,29 @@ test('HWPX 자동 크기 선택 단추는 현재 글꼴로 측정한 칸에 문�
     assert.equal(sourceLayout.geometry.width, 4678);
   }
 });
+
+test('the Wingdings separator in an external HFT run paints one square at its source unit', async () => {
+  const { canvasGlyphGeometry, paintCanvasGlyph } =
+    await import('../../web/preview/canvas-glyph-geometry.mjs');
+  const { c, p } = hancomSymbolFixture(0xf0a0);
+  const meta = c.fontFaceMetadata[0];
+  Object.assign(meta, {
+    attributes: 0x42,
+    typeInfo: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    defaultName: null,
+  });
+  c.characterFontMetrics[0].values.spacing.fill(-8);
+  const ctx = context();
+  const dots = [];
+  ctx.fillRect = (...values) => dots.push(values);
+  const glyph = () =>
+    canvasGlyphGeometry(ctx, createTextStyle(c, '10pt serif'), p, 0, 'text', p.text);
+  const square = glyph();
+  assert(Math.abs(square.width - (40 / 3) * 0.313) < 1e-10);
+  assert(paintCanvasGlyph(ctx, square, 0, 0, () => assert.fail('used fallback glyph')));
+  assert.equal(dots.length, 1);
+  assert.equal(dots[0][2], dots[0][3]);
+  assert.equal(p.text, '\uf0a0');
+  meta.substitute = { name: 'other' };
+  assert.equal(glyph().dots, undefined);
+});

@@ -1,4 +1,4 @@
-import { createCharacterFontSource } from './character-font-display.mjs';
+import { createCharacterFontSource, externalHft } from './character-font-display.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
 import { compositionAt } from './character-composition-content.mjs';
 import { compositionPlan } from './character-composition-paint.mjs';
@@ -52,6 +52,31 @@ export function createHancomLineSymbol(content) {
       const size = canvasFontSize(resolveFont(paragraph, unit, kind));
       return size && paragraph.text.startsWith(text, unit)
         ? { width: size.pixels, composed: { em: size.pixels, syllable } }
+        : null;
+    }
+    // Wingdings 0xA0 is a small filled square in the printed line.
+    // Keep the private-use character in the source and in the PDF text layer.
+    if (code === 0xf0a0 && text === '\uf0a0') {
+      const shape = resolveShape(paragraph, unit, kind);
+      if (
+        paragraph.tableCell ||
+        paragraph.drawingText ||
+        shape?.bold !== false ||
+        shape.italic !== false
+      )
+        return null;
+      const source = sourceAt(shape.id, paragraph.text, unit);
+      if (
+        !hancomSymbolFont(content.format, source, '한양신명조') ||
+        !externalHft(content.format, source)
+      )
+        return null;
+      const em = canvasFontSize(resolveFont(paragraph, unit, kind))?.pixels;
+      return em
+        ? {
+            width: em * 0.313,
+            dots: { count: 1, left: em * 0.085, top: em * 0.4, step: 0, size: em * 0.143 },
+          }
         : null;
     }
     const sign = SIGNS.get(code);
