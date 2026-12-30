@@ -1,3 +1,4 @@
+import { paperTextboxOverlay } from './paper-textbox-overlay.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { validateNestedTableOwnership } from './nested-table-ownership.mjs';
 import { nestedTableCollisionBoxes } from './nested-table-collision-boxes.mjs';
@@ -19,7 +20,16 @@ export function drawingCellCollisionScope(drawing, content, layout, inventory) {
     (page) => page.ordinal === selected.host.pageOrdinal && page.section === drawing.section,
   );
   if (!page) return fail('IncompleteDrawingCollisionScope');
-  if (!owners[0].tableCell) return { state: 'scoped', body: page.page, inventory };
+  if (!owners[0].tableCell) {
+    const overlay = paperTextboxOverlay(drawing, content, layout, inventory, page);
+    if (!overlay) return { state: 'scoped', body: page.page, inventory };
+    return {
+      state: 'scoped',
+      body: page.page,
+      overlayTableNode: overlay.node,
+      inventory: { ...inventory, footprints: inventory.footprints.filter((f) => f !== overlay) },
+    };
+  }
   try {
     const index = validateNestedTableOwnership(content);
     const binding = owners[0].tableCell;

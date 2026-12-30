@@ -163,6 +163,26 @@ test('drawing wrap refuses ignored row reservations and later table intersection
   assert.equal(table.error, 'IncompleteDrawingWrapFlow');
 });
 
+test('drawing wrap checks only visible cell text without dropping clipped rows', () => {
+  const f = fixture();
+  const run = (pageClip) =>
+    layoutDrawingWrapBody(f.drawings, f.paragraphs, (options) => {
+      const body = paginateBodyRows(f.rows, f.setting, f.flows, options);
+      return {
+        ...body,
+        rows: body.rows.map((row, i) => (i ? { ...row, y: 20, pageClip } : row)),
+      };
+    });
+  const hidden = run({ x: 20, y: 70, width: 200, height: 4 });
+  assert.equal(hidden.state, 'paginated', hidden.error);
+  assert.equal(hidden.rows.length, 2);
+  assert.equal(hidden.rows[1].text, f.rows[1].text);
+  const partial = run({ x: 20, y: 35, width: 200, height: 10 });
+  assert.equal(partial.error, 'IncompleteDrawingWrapFlow');
+  assert.equal(partial.collisionBounds.height, 5);
+  assert.equal(run({ x: 20, y: 70, width: 0, height: 4 }).error, 'IncompleteDrawingWrapFlow');
+});
+
 test('drawing wrap validates widthless paragraph gaps against the full placed column', () => {
   const f = fixture();
   f.rows.push({ section: 0, paragraph: 1, kind: 'gap', text: '', height: 12 });

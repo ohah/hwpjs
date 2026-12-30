@@ -26,6 +26,7 @@ export function decodeTableGeometry(bytes) {
     !optional(g.width_relative, bounded(4)) ||
     !optional(g.height_relative, bounded(2)) ||
     !bool(g.treat_as_character) ||
+    (Object.hasOwn(value, 'size_protected') && !bool(value.size_protected)) ||
     !optional(g.horizontal_offset, signed) ||
     !optional(g.vertical_offset, signed) ||
     ![

@@ -17,6 +17,7 @@ import {
 import { measureCellSqueezeFlow } from './cell-squeeze-flow.mjs';
 import { measureVerticalCellFlow } from './vertical-cell-flow.mjs';
 import { cellCrossesMandatoryCut } from './cell-fragment-alignment.mjs';
+import { protectedPaperTable } from './protected-paper-table.mjs';
 import { settleStatedHeight } from './stated-table-height.mjs';
 
 /** Measure flat cell paragraphs without inventing source padding or page policy. */
@@ -323,7 +324,9 @@ export function measureTableCells(
       }
     }
   mandatoryCuts.sort((a, b) => a - b);
+  let protectedPaper;
   try {
+    protectedPaper = protectedPaperTable(table, initial, grid, flows, padding);
     for (const [index, cell] of table.cells.entries()) {
       const flow = flows.get(cell.listNode),
         insets = tableCellInsets(padding, cell);
@@ -356,5 +359,11 @@ export function measureTableCells(
   } catch (error) {
     return unavailable(error.message);
   }
-  return { state: 'measured', grid, flows, rowCount: measuredRows };
+  return {
+    state: 'measured',
+    grid,
+    flows,
+    rowCount: measuredRows,
+    ...(protectedPaper ? { protectedPaper } : {}),
+  };
 }

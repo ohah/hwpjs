@@ -108,6 +108,7 @@ export function resolveDrawingWrapReservations(
           return nextPage();
       }
       item.result = result;
+      if (scope.overlayTableNode !== undefined) item.overlayTableNode = scope.overlayTableNode;
       placements[index].rectangle = result.rectangle;
       const own = inventory.footprints.find(
         (f) =>
@@ -122,7 +123,8 @@ export function resolveDrawingWrapReservations(
     state: 'reserved',
     reservations: prepared
       .filter(({ drawing }) => drawingHasOwnWrap(drawing))
-      .map(({ drawing, result }) => ({
+      .map(({ drawing, result, overlayTableNode }) => ({
+        ...(overlayTableNode !== undefined ? { overlayTableNode } : {}),
         section: drawing.section,
         drawingNode: drawing.drawingNode,
         hostParagraph: drawing.hostParagraph,

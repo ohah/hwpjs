@@ -126,6 +126,7 @@ jobs:
           tests/canvas/row-baseline.test.mjs
           tests/canvas/equation-metrics.test.mjs
           tests/hwpx/drawing-wrap-body-flow.test.mjs
+          tests/hwpx/protected-paper-table.test.mjs
           tests/hwpx/created-note-area-projection.test.mjs
           tests/hwpx/table-page-horizontal-placement.test.mjs
           tests/hwp5/paragraph-shapes-wire.test.mjs

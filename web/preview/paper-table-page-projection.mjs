@@ -53,6 +53,8 @@ export function projectPaperTablePage(table, measured, page, maxRows = 20000) {
   )
     return fail('InvalidTableOuterInsets');
   const [left, right, top, bottom] = source.out_margin.map(hwpUnitPixels);
+  const clipCellText = source.size_protected === true && !!measured.protectedPaper;
+  if (clipCellText) measured = measured.protectedPaper;
   const prepared = prepareTablePageBands(table, measured.grid.rows, 'whole', {
     left,
     right,
@@ -108,7 +110,7 @@ export function projectPaperTablePage(table, measured, page, maxRows = 20000) {
     measured.grid,
     measured.flows,
     { state: 'planned', pages: [page], fragments: [fragment] },
-    { origin: { x: 0, y: 0 }, padding, maxRows },
+    { origin: { x: 0, y: 0 }, padding, maxRows, clipCellText },
   );
   if (projected.state !== 'placed') return projected;
   const rows = [];

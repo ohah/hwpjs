@@ -1,3 +1,4 @@
+import { pageVisibleRectangle } from './page-visible-rectangle.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeFloatingDrawing, drawingPagePlacementOptions } from './drawing-placement.mjs';
 import { intersectPictureLineRegions } from './picture-line-intersections.mjs';
@@ -235,6 +236,7 @@ export function layoutDrawingWrapBody(
             ),
             ...(body.tableCollisionFootprints ?? []).map((item) => ({
               ...item.rectangle,
+              tableNode: item.tableNode,
               height: item.rectangle.height - (item.sharedBelow ?? 0),
               section: item.section,
               pageOrdinal: item.pageOrdinal,
@@ -242,14 +244,8 @@ export function layoutDrawingWrapBody(
           ];
       for (const row of occupied) {
         if (row.transform !== undefined) return unavailable('UnsupportedDrawingWrapBodyTransform');
-        const local = next.reservations.filter(
-          (item) =>
-            item.section === row.section &&
-            item.pageOrdinal === row.pageOrdinal &&
-            !sharesOwnLine(row, item),
-        );
         // 문단 간격 행은 잉크 폭이 없지만 배치된 단 전체를 예약합니다.
-        const bounds =
+        let bounds =
           row.kind === 'gap'
             ? {
                 x: row.referenceBoxes?.column?.x,
@@ -263,6 +259,30 @@ export function layoutDrawingWrapBody(
                 width: row.width,
                 height: shownRowHeight(row),
               };
+        // 크기 고정 셀 바깥의 줄도 선택·저장을 위해 남아 있다. 보이는 영역만 충돌한다.
+        if (row.pageClip !== undefined && bounds.width > 0 && bounds.height > 0) {
+          const visible = pageVisibleRectangle(bounds, row.pageClip);
+          if (visible.state === 'hidden') continue;
+          if (visible.state !== 'visible') return unavailable('IncompleteDrawingWrapFlow');
+          bounds = visible.rectangle;
+        }
+        const local = next.reservations.filter((item) => {
+          if (
+            item.section !== row.section ||
+            item.pageOrdinal !== row.pageOrdinal ||
+            sharesOwnLine(row, item)
+          )
+            return false;
+          if (item.overlayTableNode === undefined) return true;
+          // 글상자가 빈 칸 안에 놓이면 표와 그 칸만 자리를 공유한다.
+          // 이웃 표의 다른 칸은 가로로도 닿아야 충돌한다.
+          if (item.overlayTableNode === row.tableNode) return false;
+          return (
+            row.tableNode === undefined ||
+            (item.rectangle.x < bounds.x + bounds.width &&
+              bounds.x < item.rectangle.x + item.rectangle.width)
+          );
+        });
         const region = intersectPictureLineRegions(bounds, local);
         if (
           region.state !== 'available' ||

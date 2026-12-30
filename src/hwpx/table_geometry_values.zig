@@ -14,6 +14,7 @@ pub const Values = struct {
     flow_with_text: ?bool = null,
     allow_overlap: ?bool = null,
     hold_anchor: ?bool = null,
+    size_protected: ?bool = null,
     vertical_relative: ?u32 = null,
     horizontal_relative: ?u32 = null,
     vertical_alignment: ?u32 = null,
@@ -49,6 +50,9 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, table: usize) !Values {
     result.z_order = try @import("picture_flow_values.zig").readZOrder(a, tree, table);
     result.text_wrap = try enums.readExtended(a, tree, table, specs.table_specs[3]);
     result.text_flow = try enums.read(a, tree, table, specs.table_specs[4]);
+    if (try child(tree, table, "sz")) |node| {
+        result.size_protected = try boolean(a, tree, node, specs.size_specs[4].name);
+    }
     if (try child(tree, table, "pos")) |node| {
         result.affect_line_spacing = try boolean(a, tree, node, specs.position_specs[1].name);
         result.flow_with_text = try boolean(a, tree, node, specs.position_specs[2].name);
@@ -103,9 +107,22 @@ test "HWPX table complete placement distinguishes missing empty and duplicate ma
     try std.testing.expectEqual(@as(?u32, null), absent.text_wrap);
     try std.testing.expectEqual(@as(?u32, null), absent.text_flow);
     try std.testing.expectEqual(@as(?i64, null), absent.z_order);
+    try std.testing.expectEqual(@as(?bool, null), absent.size_protected);
     const empty = try read(a, &tree, 2);
     try std.testing.expectEqualDeep(@as(?[4]?i64, .{ null, null, null, null }), empty.in_margin);
     try std.testing.expectError(error.DuplicateTableGeometryChild, read(a, &tree, 4));
+}
+
+test "HWPX table complete placement takes size protection from its own size only" {
+    const a = std.testing.allocator;
+    const prefix = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'>";
+    var tree = try @import("section_tree.zig").parse(a, prefix ++
+        "<p:tbl lock='0'><p:sz protect='1'/></p:tbl><p:tbl lock='1'><p:sz protect='false'/></p:tbl>" ++
+        "<p:tbl protect='1'><p:sz/></p:tbl><p:tbl><p:sz protect='true'/></p:tbl></s:sec>", 0, 0, .{});
+    defer tree.deinit(a);
+    for ([_]?bool{ true, false, null, true }, 0..) |flag, i| {
+        try std.testing.expectEqual(flag, (try read(a, &tree, 1 + i * 2)).size_protected);
+    }
 }
 
 test "HWPX table complete placement preserves signed unsigned and absent source z order" {

@@ -9,7 +9,7 @@ export function projectTablePageFragments(
   grid,
   cellFlows,
   plan,
-  { origin, padding, maxRows = 20000 } = {},
+  { origin, padding, maxRows = 20000, clipCellText = false } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (
@@ -168,6 +168,17 @@ export function projectTablePageFragments(
         tableCaptionBounds.push(...(nested.tableCaptionBounds ?? []));
         continue;
       }
+      const clip =
+        clipCellText &&
+        table.sourceGeometry?.size_protected === true &&
+        flow.height + insets.top + insets.bottom > box.height + 1e-8
+          ? {
+              x: box.x + insets.left,
+              y: box.y + insets.top,
+              width: box.width - insets.left - insets.right,
+              height: box.height - insets.top - insets.bottom,
+            }
+          : null;
       for (const row of flow.rows) {
         if (rows.length >= maxRows) return unavailable('TablePageProjectionLimit');
         const extent = tableCellRowExtent(row);
@@ -176,11 +187,14 @@ export function projectTablePageFragments(
           ![row.y, extent, row.x ?? 0, row.paragraphX ?? 0].every(Number.isFinite) ||
           row.y < 0 ||
           (extent <= 0 && !isZeroAdvanceCellAnchor(row)) ||
-          row.y + extent > box.height - insets.top - insets.bottom + 1e-8
+          (clip
+            ? row.pageClip || row.transform || row.y + extent > flow.height + 1e-8
+            : row.y + extent > box.height - insets.top - insets.bottom + 1e-8)
         )
           return unavailable('TablePageCellOverflow');
         const projected = {
           ...row,
+          ...(clip ? { pageClip: clip } : {}),
           ...(flow.columns ? { cellColumnOrdinal: row.columnOrdinal } : {}),
           x: box.x + insets.left + (row.x ?? 0),
           y: box.y + insets.top + row.y,
