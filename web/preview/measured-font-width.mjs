@@ -146,6 +146,47 @@ function koPubDotumWidth(text) {
   return koPubMarks[text] ?? null;
 }
 
+// Viewer prints the leading dot operator and the syllables of these
+// Malgun Gothic lists in HCRDotum. Both language references matter.
+function malgunFace(format, source) {
+  if (source?.name !== '맑은 고딕' || source.metadata?.substitute !== null) return false;
+  const { font, typeInfo: info, attributes, defaultName } = source.metadata;
+  if (defaultName) return false;
+  if (format === 'hwpx')
+    return (
+      source.metadata.format === format &&
+      font?.face === source.name &&
+      font.type === 'TTF' &&
+      ['0', 'false'].includes(font.isEmbedded) &&
+      !font.binaryItemIDRef &&
+      info?.familyType === 'FCAT_GOTHIC' &&
+      info.proportion === '3'
+    );
+  return (
+    format === 'hwp5' &&
+    attributes === 0x41 &&
+    Array.isArray(info) &&
+    info.length === 10 &&
+    info[0] === 2 &&
+    info[3] === 3
+  );
+}
+
+export function malgunListGlyph(format, sourceAt, shape, paragraph, unit, text) {
+  if (
+    !paragraph?.tableCell ||
+    paragraph.text?.[0] !== '∙' ||
+    shape?.bold !== false ||
+    shape.italic !== false ||
+    !((text === '∙' && unit === 0) || /^[가-힣]$/.test(text))
+  )
+    return false;
+  return (
+    malgunFace(format, sourceAt(shape.id, '∙', 0)) &&
+    malgunFace(format, sourceAt(shape.id, '가', 0))
+  );
+}
+
 // When DotumChe is missing, Viewer prints this monospaced TTF with
 // HCRDotum. Preserve other faces, substitutes and embedded font metrics.
 function dotumCheFallback(format, { metadata }, text) {
@@ -222,6 +263,8 @@ export function createMeasuredFontWidth(
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
     const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
     if (paragraph.tableCell) {
+      if (malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text))
+        return pixels() * 0.97 || null;
       const em = batangCellWidth(content.format, sourceAt, source, shape, text);
       if (em !== null) return pixels() * em || null;
     }

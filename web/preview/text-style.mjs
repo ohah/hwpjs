@@ -24,7 +24,11 @@ import {
 import { createFontLanguageResolver } from './font-language-context.mjs';
 import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
-import { createMeasuredFontWidth, usesKoPubDotum } from './measured-font-width.mjs';
+import {
+  createMeasuredFontWidth,
+  malgunListGlyph,
+  usesKoPubDotum,
+} from './measured-font-width.mjs';
 import { createFontLineHeight } from './font-line-height.mjs';
 import { paragraphMarkerStyle } from './paragraph-marker.mjs';
 import { characterBorderPlans } from './character-borders.mjs';
@@ -147,8 +151,14 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const glyph = glyphSource(paragraph, unit, 'text');
     const language = languageAt(glyph.text, glyph.unit);
     if (language === null) return null;
-    const place = paragraph.tableCell ? 2 : paragraph.drawingText ? 1 : 0;
-    return ((shape.id * 8 + language) * 3 + place) * 1e6 + shape.height;
+    // A leading dot can change both its own metrics and those of the
+    // following syllables. Later dots still use the ordinary cell width.
+    const list =
+      paragraph.tableCell &&
+      paragraph.text?.[0] === '∙' &&
+      (unit === 0 || paragraph.text[unit] !== '∙');
+    const place = list ? 3 : paragraph.tableCell ? 2 : paragraph.drawingText ? 1 : 0;
+    return ((shape.id * 8 + language) * 4 + place) * 1e6 + shape.height;
   };
   resolve.displayGlyph = (paragraph, unit, kind, text) =>
     hancomLineSymbol(shapeAt, resolve, paragraph, unit, kind, text);
@@ -182,6 +192,12 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const shape = shapeAt(paragraph, unit, 'text');
     if (!shape || text !== paragraph.text?.[unit]) return null;
     const glyph = glyphSource(paragraph, unit, 'text');
+    if (text === '∙' && malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text))
+      return {
+        width,
+        advance: metrics.characterAdvance(shape.id, glyph.text, glyph.unit, width),
+        fitGlyph: true,
+      };
     // Keep the printed letter width when a cell is measured again to fit the saved table height.
     if (
       /^[A-Za-z]$/.test(text) &&

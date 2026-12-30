@@ -198,10 +198,9 @@ const scaled = (measure, factor, trial) => {
   let lastText, numeric;
   return (text, paragraph, unit, kind) => {
     const size = measure(text, paragraph, unit, kind);
-    // Fitting a measured Latin run requires room for the last glyph,
-    // even when the next glyph would have a smaller advance.
-    if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z]$/.test(text))
-      trial.fixedLatin = true;
+    // Keep measured Latin letters and list marks at their printed width.
+    if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z∙]$/.test(text))
+      trial.fixedWidth = true;
     if (factor < 1 && paragraph?.text && kind === 'text') {
       if (lastText !== paragraph.text) {
         lastText = paragraph.text;
@@ -249,9 +248,9 @@ export function settleStatedHeight(table, flows, before, total, measure, again) 
   const key = `${number} ${Math.round(before * 10)}`,
     settled = () => Math.abs(stated.height - total()) <= SAME;
   const change = (listNode, factor) => {
-    const trial = { fixedLatin: false };
+    const trial = { fixedWidth: false };
     const flow = again(listNode, scaled(measure, factor, trial));
-    if (trial.fixedLatin) return null;
+    if (trial.fixedWidth) return null;
     return flow && Math.abs(flow.height - flows.get(listNode).height) > SAME ? flow : null;
   };
   const answer = answers.get(key);

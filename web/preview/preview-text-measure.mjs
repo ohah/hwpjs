@@ -150,7 +150,9 @@ export function createPreviewTextMeasure(
       width,
       // A measured Latin glyph keeps its printed width even when a table
       // with zero character spacing is remeasured to match a saved height.
-      ...(cell && (advance < width || /^[A-Za-z]$/.test(text)) ? { fitGlyph: true } : {}),
+      ...(cell && (cell.fitGlyph || advance < width || /^[A-Za-z]$/.test(text))
+        ? { fitGlyph: true }
+        : {}),
       ...(advance !== width ? { advance } : {}),
       ...(kind === 'paragraph-marker' ? { em: fontAt.markerEm?.(paragraph, unit) } : {}),
       // A document sets its lines by the size of the letters, whatever the font draws.

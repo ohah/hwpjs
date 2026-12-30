@@ -578,3 +578,67 @@ test('저장 높이에 표를 맞출 때 실측한 KoPub돋움체 영문의 폭�
   assert.equal(body.width, cell.width);
   assert.equal(body.advance, cell.advance);
 });
+
+test('맑은 고딕 표 셀에서 목록의 첫 점과 한글은 같은 폭을 쓰고 표 높이 보정으로 좁히지 않는다', () => {
+  const name = '맑은 고딕';
+  const faces = ['hangul', 'symbol'].map((language) => ({ language, id: 0, name }));
+  const hwpx = {
+    format: 'hwpx',
+    font: { face: name, type: 'TTF', isEmbedded: '0' },
+    typeInfo: { familyType: 'FCAT_GOTHIC', proportion: '3' },
+    substitute: null,
+  };
+  const hwp5 = { attributes: 0x41, typeInfo: [2, 0, 5, 3, 2, 0, 0, 2, 0, 4], substitute: null };
+  const context = {
+    measureText: () => ({ width: 7, actualBoundingBoxAscent: 12, actualBoundingBoxDescent: 2 }),
+  };
+  for (const [format, data] of Object.entries({ hwpx, hwp5 })) {
+    const create = ({ symbol = data, hangul = data, bold = false } = {}) => {
+      const content = {
+        format,
+        characterShapes: [{ id: 0, height: 1200, bold, italic: false }],
+        characterFontReferences: [{ id: 0, fontIds: Array(7).fill(0) }],
+        fontFaces: faces,
+        fontFaceMetadata: faces.map((face) => ({
+          ...face,
+          ...(face.language === 'symbol' ? symbol : hangul),
+        })),
+      };
+      return createPreviewTextMeasure(context, createTextStyle(content, '16px serif'), {
+        projectionMemo: true,
+      });
+    };
+    const cached = create();
+    const measure = (text, unit, options) => {
+      const m = options ? create(options) : cached,
+        cell = options?.cell ?? true;
+      const p = {
+        text,
+        characterRanges: [{ start: 0, end: text.length, charShapeId: 0 }],
+        tableCell: cell,
+      };
+      return m(text[unit], p, unit, 'text');
+    };
+    const list = '∙ 표 안의 글';
+    assert.equal(measure('표 기호 ∙', 0).width, 16);
+    assert.equal(measure('표 기호 ∙', 5).width, 5.6);
+    const point = measure(list, 0);
+    assert.equal(point.width, 15.52);
+    assert.equal(point.fitGlyph, true);
+    assert.equal(measure(list, 2).width, 15.52);
+    for (const opts of [
+      { cell: false },
+      { bold: true },
+      { symbol: { ...data, typeInfo: null } },
+      { hangul: { ...data, substitute: {} } },
+    ]) {
+      assert.equal(measure(list, 0, opts).width, 5.6);
+      assert.equal(measure(list, 2, opts).width, 16);
+    }
+    assert.equal(measure('중간 ∙ 기호', 3).width, 5.6);
+    assert.equal(measure('∙AutoCAD', 0).width, 15.52);
+    assert.equal(measure('∙항목∙표', 3).width, 5.6);
+    assert.equal(measure('표', 0).width, 16);
+    assert.equal(measure('· 다른 점', 2).width, 16);
+  }
+});
