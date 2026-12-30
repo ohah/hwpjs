@@ -191,7 +191,7 @@ export function externalGothicTtf(format, { name, metadata }, proportion) {
     info[3] === proportion &&
     ((attributes === 0x41 && !defaultName) ||
       (attributes === 0x61 &&
-        name === '바탕' &&
+        (name === '바탕' || name === 'Batang') &&
         defaultName === 'Batang' &&
         proportion === 0 &&
         info[1] === 3))
@@ -319,6 +319,15 @@ export function createMeasuredFontWidth(
       if (/^[가-힣]$/.test(text)) return pixels() * 0.97 || null;
       if (/^[.,()]$/.test(text)) return pixels() * 0.32 || null;
       if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
+    }
+    // Viewer selects HCRDotum for the external Gothic TTF named Batang.
+    if (
+      source?.name === 'Batang' &&
+      shape.italic === false &&
+      externalGothicTtf(content.format, source, 0)
+    ) {
+      const em = hcrDotumWidth(text);
+      if (em !== null) return pixels() * em || null;
     }
     if (paragraph.tableCell) {
       if (

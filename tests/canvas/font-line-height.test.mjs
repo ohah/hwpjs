@@ -442,3 +442,49 @@ test('바탕 본문의 글자 폭과 자간을 각각 4단위로 반올림한다
     near(run(0)[0], 1400);
   }
 });
+
+test('외부 고딕 TTF Batang은 웹 글꼴 대신 인쇄된 영문 폭으로 줄을 나눈다', () => {
+  for (const format of ['hwpx', 'hwp5']) {
+    const face = { language: 'latin', id: 0, name: 'Batang' };
+    const meta = {
+      ...face,
+      substitute: null,
+      ...(format === 'hwpx'
+        ? {
+            format,
+            font: { type: 'TTF', face: 'Batang', isEmbedded: '0' },
+            typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+          }
+        : { attributes: 65, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] }),
+    };
+    const run = (italic = false, tableCell = false) => {
+      const font = style('', {
+        format,
+        fontFaces: [face],
+        fontFaceMetadata: [meta],
+        characterShapes: [{ id: 0, height: 1000, bold: false, italic }],
+      });
+      const read = createPreviewTextMeasure(context, font);
+      const row = { ...paragraph('htm', {}), tableCell };
+      return Array.from(row.text, (ch, i) => 75 * read(ch, row, i, 'text').width);
+    };
+    for (const cell of [false, true])
+      run(false, cell).forEach((v, i) => near(v, [594, 349, 919][i]));
+    const fallsBack = (italic = false) => assert.ok(Math.abs(run(italic)[0] - 594) > 1);
+    fallsBack(true);
+    if (format === 'hwp5') {
+      meta.attributes = 0x61;
+      meta.typeInfo[1] = 3;
+      meta.defaultName = 'BatangChe';
+      fallsBack();
+      meta.defaultName = 'Batang';
+      run().forEach((v, i) => near(v, [594, 349, 919][i]));
+    }
+    meta.substitute = { name: '대체' };
+    fallsBack();
+    meta.substitute = null;
+    if (format === 'hwpx') meta.font.isEmbedded = '1';
+    else meta.typeInfo[3] = 9;
+    fallsBack();
+  }
+});
