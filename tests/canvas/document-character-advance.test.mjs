@@ -642,3 +642,53 @@ test('맑은 고딕 표 셀에서 목록의 첫 점과 한글은 같은 폭을 �
     assert.equal(measure('· 다른 점', 2).width, 16);
   }
 });
+
+test('외부 바탕체를 쓴 표 셀의 한글, 반각 가운뎃점, 쉼표는 인쇄한 폭을 쓴다', () => {
+  const name = '바탕체';
+  const font = { type: 'TTF', face: name, isEmbedded: '0' };
+  const hwpx = {
+    format: 'hwpx',
+    font,
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '9' },
+  };
+  const hwp5 = { attributes: 65, typeInfo: [2, 0, 6, 9, 0, 1, 1, 1, 1, 1] };
+  const fontFaces = ['hangul', 'latin', 'symbol', 'other', 'japanese'].map((language) => ({
+    language,
+    id: 0,
+    name,
+  }));
+  const width = (format, metadata, text, { cell = true, bold = false } = {}) => {
+    const measure = createMeasuredFontWidth({
+      format,
+      fontFaces,
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      fontFaceMetadata: fontFaces.map((f) => ({ ...f, substitute: null, ...metadata })),
+    });
+    return measure(
+      { id: 1, height: 1200, bold, italic: false },
+      { tableCell: cell, text },
+      0,
+      'text',
+      text,
+      '16px serif',
+    );
+  };
+  for (const [format, meta] of Object.entries({ hwpx, hwp5 })) {
+    for (const [ch, em] of [
+      ['한', 0.97],
+      ['･', 0.485],
+      ['1', 0.55],
+      [',', 0.258],
+      ['.', 0.27],
+      [' ', 0.5],
+    ])
+      assert.equal(width(format, meta, ch), 16 * em, ch);
+    assert.equal(width(format, meta, '한', { cell: false }), 16);
+    assert.equal(width(format, meta, '한', { bold: true }), 16);
+    assert.equal(width(format, { ...meta, substitute: {} }, '한'), 16);
+    assert.equal(width(format, { ...meta, typeInfo: null }, '한'), 16);
+  }
+  for (const attrs of [{ face: '바탕' }, { isEmbedded: '1' }, { binaryItemIDRef: 'font-1' }])
+    assert.equal(width('hwpx', { ...hwpx, font: { ...font, ...attrs } }, '한'), 16);
+  assert.equal(width('hwp5', { ...hwp5, attributes: 97, defaultName: 'BatangChe' }, '한'), 16);
+});

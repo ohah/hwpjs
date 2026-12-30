@@ -124,7 +124,7 @@ const dotumLower = [
   563, 581, 513, 578, 567, 336, 563, 594, 271, 268, 559, 258, 919, 595, 582, 552, 552, 427, 513,
   349, 595, 469, 760, 483, 466, 479,
 ];
-const koPubMarks = {
+const hcrDotumMarks = {
   ...dotumPunctuation,
   ':': 0.312,
   ';': 0.312,
@@ -138,12 +138,12 @@ const koPubMarks = {
   '·': 0.294,
   '~': 0.546,
 };
-function koPubDotumWidth(text) {
+function hcrDotumWidth(text) {
   if (/^[가-힣]$/.test(text)) return 0.97;
   if (/^[A-Z]$/.test(text)) return dotumUpper[text.charCodeAt(0) - 65] / 1000;
   if (/^[a-z]$/.test(text)) return dotumLower[text.charCodeAt(0) - 97] / 1000;
   if (/^[0-9]$/.test(text)) return 0.55;
-  return koPubMarks[text] ?? null;
+  return hcrDotumMarks[text] ?? null;
 }
 
 // Viewer prints the leading dot operator and the syllables of these
@@ -184,6 +184,33 @@ export function malgunListGlyph(format, sourceAt, shape, paragraph, unit, text) 
   return (
     malgunFace(format, sourceAt(shape.id, '∙', 0)) &&
     malgunFace(format, sourceAt(shape.id, '가', 0))
+  );
+}
+
+// The unembedded fixed-pitch BatangChe in the reference tables
+// printed with HCRDotum. Check the classification before using it.
+function externalBatangChe(format, { metadata }) {
+  if (metadata?.substitute !== null || metadata.defaultName) return false;
+  const { font, typeInfo: info, attributes } = metadata;
+  if (format === 'hwpx')
+    return (
+      metadata.format === format &&
+      font?.face === '바탕체' &&
+      font.type === 'TTF' &&
+      ['0', 'false'].includes(font.isEmbedded) &&
+      !font.binaryItemIDRef &&
+      info?.familyType === 'FCAT_GOTHIC' &&
+      info.weight === '6' &&
+      info.proportion === '9'
+    );
+  return (
+    format === 'hwp5' &&
+    attributes === 0x41 &&
+    Array.isArray(info) &&
+    info.length === 10 &&
+    info[0] === 2 &&
+    info[2] === 6 &&
+    info[3] === 9
   );
 }
 
@@ -263,6 +290,15 @@ export function createMeasuredFontWidth(
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
     const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
     if (paragraph.tableCell) {
+      if (
+        source?.name === '바탕체' &&
+        shape.bold === false &&
+        shape.italic === false &&
+        externalBatangChe(content.format, source)
+      ) {
+        const em = text === '･' ? 0.485 : hcrDotumWidth(text);
+        if (em !== null) return pixels() * em || null;
+      }
       if (malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text))
         return pixels() * 0.97 || null;
       const em = batangCellWidth(content.format, sourceAt, source, shape, text);
@@ -325,7 +361,7 @@ export function createMeasuredFontWidth(
     )
       return pixels() * 0.32 || null;
     if (usesKoPubDotum(content.format, source)) {
-      const em = koPubDotumWidth(text);
+      const em = hcrDotumWidth(text);
       if (em !== null) return pixels() * em || null;
     }
     if (source?.name === '돋움체') {
