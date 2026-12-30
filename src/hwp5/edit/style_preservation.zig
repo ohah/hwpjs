@@ -2295,6 +2295,14 @@ pub const Session = opaque {
         defer if (current) |bytes| a.free(bytes);
         return @import("drawing_line_endpoints.zig").read(a, current orelse state.decoded[section], state.source.header.version());
     }
+    pub fn drawingConnectorPaths(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("drawing_line_endpoints.zig").ConnectorPath {
+        try self.materializeLiveText();
+        const state = self.stateConst();
+        if (section >= state.document.sections.len) return error.InvalidSection;
+        const current = try self.currentDrawingSection(a, section);
+        defer if (current) |bytes| a.free(bytes);
+        return @import("drawing_line_endpoints.zig").readConnectors(a, current orelse state.decoded[section], state.source.header.version());
+    }
     pub fn drawingEllipsePoints(self: *const Session, a: std.mem.Allocator, section: usize) ![]@import("drawing_ellipse_points.zig").Points {
         try self.materializeLiveText();
         const state = self.stateConst();

@@ -39,3 +39,33 @@ export function decodeHwp5DrawingLineEndpoints(bytes) {
     JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
   );
 }
+
+export function decodeHwp5ConnectorPaths(bytes) {
+  const rows = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  const uint = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffffff;
+  const components = new Set(),
+    nodes = new Set();
+  if (!Array.isArray(rows) || rows.length > 100000) throw Error('InvalidHwp5ConnectorPaths');
+  for (const row of rows) {
+    if (
+      !row ||
+      ![row.owner_node, row.component_node, row.connector_node].every(uint) ||
+      row.owner_node >= row.component_node ||
+      row.component_node >= row.connector_node ||
+      components.has(row.component_node) ||
+      nodes.has(row.connector_node) ||
+      ![1, 4].includes(row.kind) ||
+      !Array.isArray(row.points) ||
+      row.points.length !== 4 ||
+      !row.points.every((point, i) =>
+        row.kind === 1 && i >= 2
+          ? point === null
+          : Array.isArray(point) && point.length === 2 && point.every(Number.isFinite),
+      )
+    )
+      throw Error('InvalidHwp5ConnectorPaths');
+    components.add(row.component_node);
+    nodes.add(row.connector_node);
+  }
+  return rows;
+}

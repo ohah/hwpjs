@@ -1170,6 +1170,13 @@ export const HWP5_EQUATION_DELETE_ABI = Object.freeze({
   }),
 });
 
+export const HWP5_DRAWING_CONNECTOR_PATHS_ABI = Object.freeze({
+  hwp5_edit_drawing_connector_paths: Object.freeze({
+    params: Object.freeze(['i32']),
+    results: Object.freeze(['i32']),
+  }),
+});
+
 export const HWP5_DRAWING_ELLIPSE_POINTS_ABI = Object.freeze({
   hwp5_edit_drawing_ellipse_points: Object.freeze({
     params: Object.freeze(['i32']),

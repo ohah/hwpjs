@@ -35,6 +35,7 @@ import {
   HWP5_EQUATION_COLOR_ABI,
   HWP5_EQUATION_DELETE_ABI,
   HWP5_DRAWING_DELETE_ABI,
+  HWP5_DRAWING_CONNECTOR_PATHS_ABI,
   HWP5_DRAWING_ELLIPSE_POINTS_ABI,
   HWPX_CHART_DELETE_FUNCTIONS,
   HWPX_CHART_SERIES_PLOT_ABI,
@@ -760,6 +761,14 @@ const generated =
   '};\n' +
   'pub const hwp5_drawing_delete_signatures = [_]OptionalFunctionSignature{\n' +
   Object.entries(HWP5_DRAWING_DELETE_ABI)
+    .map(
+      ([name, signature]) =>
+        `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,
+    )
+    .join('') +
+  '};\n' +
+  'pub const hwp5_drawing_connector_paths_signatures = [_]OptionalFunctionSignature{\n' +
+  Object.entries(HWP5_DRAWING_CONNECTOR_PATHS_ABI)
     .map(
       ([name, signature]) =>
         `    .{ .name = ${JSON.stringify(name)}, .params = ${signatureTypes(signature.params)}, .results = ${signatureTypes(signature.results)} },\n`,

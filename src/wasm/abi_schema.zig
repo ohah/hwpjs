@@ -570,6 +570,9 @@ pub const hwp5_drawing_delete_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_delete_drawing", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
     .{ .name = "hwp5_edit_drawing_delete_release", .params = &.{ "i32", "i32" }, .results = &.{"i32"} },
 };
+pub const hwp5_drawing_connector_paths_signatures = [_]OptionalFunctionSignature{
+    .{ .name = "hwp5_edit_drawing_connector_paths", .params = &.{"i32"}, .results = &.{"i32"} },
+};
 pub const hwp5_drawing_ellipse_points_signatures = [_]OptionalFunctionSignature{
     .{ .name = "hwp5_edit_drawing_ellipse_points", .params = &.{"i32"}, .results = &.{"i32"} },
 };
