@@ -246,3 +246,74 @@ test('page hiding ahead of a block table keeps the editable units without an ext
   assert.ok(layout('글').sequence[0].height > 0);
   assert.equal(layout('', [hide(1), hide(1)]).state, 'unavailable');
 });
+
+test('블록 표 앞의 쪽 번호 위치와 새 번호는 편집 경계만 남긴다', () => {
+  const controls = ['position', 'restart'].map((kind, i) => ({
+    section: 0,
+    paragraph: 0,
+    kind,
+    unit: i + 2,
+    control_node: i + 3,
+    source_unit: (i + 2) * 8,
+    current_unit: (i + 2) * 8,
+    attributes: i ? 0 : 1280,
+    extra_bytes: 0,
+    extra_nonzero: false,
+    number: i ? 1 : null,
+    symbol: i ? null : 0,
+    prefix: i ? null : 0,
+    suffix: i ? null : 0,
+    dash: i ? null : 45,
+  }));
+  const place = (s = '', pageControls = controls) => {
+    const paragraph = {
+      section: 0,
+      paragraph: 0,
+      text: '\ufffc'.repeat(4) + s + '\ufffc',
+      editable: true,
+      pageControls,
+      structuralAnchors: ['section', 'column'].map((kind, unit) => ({
+        kind,
+        paragraph: 0,
+        unit,
+        control_node: unit + 1,
+      })),
+    };
+    const table = {
+      section: 0,
+      hostParagraph: 0,
+      tableNode: 7,
+      anchorUnit: paragraph.text.length - 1,
+      sourceGeometry: { geometry: { treat_as_character: false } },
+    };
+    return measureBlockTableHost(
+      paragraph,
+      [{ table, tableIndex: 0 }],
+      500,
+      () => ({ width: 10, height: 16 }),
+      100,
+    );
+  };
+  const [row, table] = place().sequence;
+  assert.deepEqual(
+    [row.height, row.startUnit, row.endUnit, row.editable, table.tableIndex],
+    [0, 0, 4, true, 0],
+  );
+  assert.notEqual(row.selectable, false);
+  assert.deepEqual(
+    row.boundaries.map(({ unit, x }) => [unit, x]),
+    [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [3, 0],
+      [4, 0],
+    ],
+  );
+  assert.ok(place('글').sequence[0].height > 0);
+  assert.ok(
+    place('', [controls[0], { ...controls[1], kind: 'parity', number: null }]).sequence[0].height >
+      0,
+  );
+  assert.equal(place('', [controls[0], { ...controls[1], unit: 2 }]).state, 'unavailable');
+});

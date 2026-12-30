@@ -52,11 +52,22 @@ export function measureBlockTableHost(
   if (ownership.state !== 'resolved') return unavailable('InvalidBlockTableAnchorPosition');
   const zeroWidth = new Set(ownership.zeroWidthUnits),
     floating = new Set(overlays.map((anchor) => anchor.anchorUnit));
-  // Page hiding has already been checked against the same anchor units.
-  // It can share a line with other control marks without creating text ink.
-  const hiding = new Set(
-    paragraph.pageControls?.filter((c) => c.kind === 'hide').map((c) => c.unit),
-  );
+  // A page number position and its restart can share the table's line.
+  // Keep the units for numbering and caret placement after ownership validation.
+  const controls = paragraph.pageControls ?? [];
+  const pageMarks = new Set(controls.filter((c) => c.kind === 'hide').map((c) => c.unit));
+  if (
+    entries.length === 1 &&
+    entries[0].table.sourceGeometry?.geometry?.treat_as_character === false &&
+    anchors[0].unit === paragraph.text.length - 1 &&
+    controls.length === 2 &&
+    controls[0].kind === 'position' &&
+    controls[1].kind === 'restart' &&
+    controls[0].unit + 1 === controls[1].unit &&
+    controls[1].unit + 1 === anchors[0].unit
+  ) {
+    for (const control of controls) pageMarks.add(control.unit);
+  }
   anchors.sort((a, b) => a.unit - b.unit);
   const sequence = [];
   let rows = 0,
@@ -87,10 +98,10 @@ export function measureBlockTableHost(
     if (rows >= maxRows) return false;
     // Floating objects beside a table are tied to this place but open no line.
     let onlyObjects = true,
-      onlyHiding = true;
+      onlyPageMarks = true;
     for (let unit = cursor; unit < end && onlyObjects; unit++) {
-      if (structural.has(unit) || hiding.has(unit)) continue;
-      onlyHiding = false;
+      if (structural.has(unit) || pageMarks.has(unit)) continue;
+      onlyPageMarks = false;
       onlyObjects = floating.has(unit);
     }
     // 처음 놓는 글이 문단의 첫 줄이다. 앞에 표만 있어도 들여쓰기와 머리표는 여기서 시작한다.
@@ -116,7 +127,7 @@ export function measureBlockTableHost(
             textHeight: 0,
             textTop: 0,
             // A page control still owns a position for the initial caret.
-            ...(!onlyHiding && { editable: false, selectable: false, sourceObjectAnchor: true }),
+            ...(!onlyPageMarks && { editable: false, selectable: false, sourceObjectAnchor: true }),
           }))
         : measured.rows),
     );
