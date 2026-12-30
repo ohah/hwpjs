@@ -117,6 +117,9 @@ test('a cell with overlapping square frames and overlap disabled reserves all pi
 test('keep explicit cell placement when the pictures are not a single non-overlapping group', () => {
   for (const change of [
     ({ pictures }) => (pictures[2].position.flags[2] = true),
+    ({ pictures }) => (pictures[2].position.flags[3] = true),
+    ({ pictures }) => (pictures[2].position.flags[3] = undefined),
+    ({ pictures }) => (pictures[2].position.flags[2] = null),
     ({ pictures }) => (pictures[2].position.flags[1] = false),
     ({ pictures }) => (pictures[2].geometry.horizontalOffset = 15000),
     ({ pictures }) => (pictures[2].geometry.verticalOffset = 15000),
@@ -135,7 +138,10 @@ test('keep explicit cell placement when the pictures are not a single non-overla
 
 test('every continued picture paints on its own page using the original mark in the same cell', () => {
   const { content, layout, paragraph } = cellPictures();
+  // HWP5 records omit holdAnchor. They still carry flowWithText and allowOverlap.
+  for (const picture of content.pictures) picture.position.flags[3] = null;
   const flow = layout();
+  assert.equal(flow.height, 270);
   const { tableCell } = paragraph;
   const split = {
     rows: flow.rows.map((row) => ({

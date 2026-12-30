@@ -23,7 +23,9 @@ export function stackCellSquarePictures(sources, placements, top) {
       item.flow.textWrap !== 0 ||
       item.flow.textFlow !== 0 ||
       !same(item.flow.outsideMargins, [0, 0, 0, 0]) ||
-      !same(source.position.flags, [false, true, false, false]) ||
+      // HWP5 has no holdAnchor field. The explicit overlap bit is still required.
+      !(same(source.position.flags, [false, true, false, false]) ||
+        same(source.position.flags, [false, true, false, null])) ||
       !same(source.position.relations, [2, 3, 0, 0])
     )
       return placements;
