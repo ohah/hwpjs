@@ -1,3 +1,4 @@
+import { fixedPaperFrame } from './protected-paper-table.mjs';
 import { tableVerticalReference } from './table-vertical-reference.mjs';
 import { tableBodyIntersection } from './table-body-intersection.mjs';
 import { placeFloatingTable } from './table-placement.mjs';
@@ -53,7 +54,7 @@ export function projectPaperTablePage(table, measured, page, maxRows = 20000) {
   )
     return fail('InvalidTableOuterInsets');
   const [left, right, top, bottom] = source.out_margin.map(hwpUnitPixels);
-  const clipCellText = source.size_protected === true && !!measured.protectedPaper;
+  const clipCellText = fixedPaperFrame(table) && !!measured.protectedPaper;
   if (clipCellText) measured = measured.protectedPaper;
   const prepared = prepareTablePageBands(table, measured.grid.rows, 'whole', {
     left,

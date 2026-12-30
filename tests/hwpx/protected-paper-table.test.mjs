@@ -204,3 +204,37 @@ test('용지에 고정한 글상자와 같은 문단의 뒤 표에서 걸친 칸
     assert.equal(match(other), null, String(mutate));
   }
 });
+
+test('용지 기준 HWP5 표의 원본 크기와 양쪽 위치가 맞을 때만 인쇄 영역을 고정한다', () => {
+  const raw = {
+    object_flags: 0x083a2000,
+    object_extra_bytes: 0,
+    table_record_node: 8,
+    width: 7200,
+    height: 4500,
+    offset_x: 1500,
+    offset_y: 3000,
+  };
+  const table = { ...documentTable(false), layoutSource: raw };
+  const { result, measured } = project(table);
+  assert.equal(table.sourceGeometry.size_protected, false);
+  assert(measured.grid.height > 60);
+  assert.equal(result.footprint.height, 60);
+  assert(result.rows.some((r) => r.pageClip));
+  for (const patch of [
+    { object_flags: 0x082a2000 },
+    { object_extra_bytes: 2 },
+    { table_record_node: 99 },
+    { width: 7201 },
+    { height: 4499 },
+    { offset_x: 0 },
+    { offset_y: 0 },
+  ]) {
+    const q = project({ ...table, layoutSource: { ...raw, ...patch } }).result;
+    assert(q.footprint.height > 60);
+    assert(q.rows.every((r) => !r.pageClip));
+  }
+  assert(
+    project({ ...documentTable(false, true), layoutSource: raw }).result.footprint.height > 60,
+  );
+});

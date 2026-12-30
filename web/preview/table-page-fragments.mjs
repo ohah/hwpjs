@@ -1,3 +1,4 @@
+import { fixedPaperFrame } from './protected-paper-table.mjs';
 import { translatePicturePlacement } from './picture-placement-translation.mjs';
 import { tableCellInsets } from './table-insets.mjs';
 import { projectNestedTableCellContent } from './nested-table-cell-projection.mjs';
@@ -170,7 +171,7 @@ export function projectTablePageFragments(
       }
       const clip =
         clipCellText &&
-        table.sourceGeometry?.size_protected === true &&
+        fixedPaperFrame(table) &&
         flow.height + insets.top + insets.bottom > box.height + 1e-8
           ? {
               x: box.x + insets.left,
