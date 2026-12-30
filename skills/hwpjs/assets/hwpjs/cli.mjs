@@ -34015,11 +34015,12 @@ async function createHwpxEditor(source) {
 				wasm.hwpx_edit_output_free();
 			}
 		},
-		paragraphShapes() {
+		paragraphShapes(options) {
 			ready();
-			if (typeof wasm.hwpx_edit_paragraph_shapes !== "function") throw new Error("HwpxParagraphShapesAbiUnavailable");
+			const query = options?.forLayout === true && typeof wasm.hwpx_edit_paragraph_layout_shapes === "function" ? wasm.hwpx_edit_paragraph_layout_shapes : wasm.hwpx_edit_paragraph_shapes;
+			if (typeof query !== "function") throw new Error("HwpxParagraphShapesAbiUnavailable");
 			try {
-				if (!wasm.hwpx_edit_paragraph_shapes()) throw memory.error();
+				if (!query()) throw memory.error();
 				return decodeHwpxParagraphShapes(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
 			} finally {
 				wasm.hwpx_edit_output_free();
