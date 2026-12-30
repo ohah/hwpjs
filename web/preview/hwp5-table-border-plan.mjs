@@ -2,7 +2,7 @@ import { hwp5RadialCellFill } from './table-radial-fill.mjs';
 import { hwp5DiagonalDirections } from '../../js/table-diagonal-directions.mjs';
 import { tableDiagonalPaintPlan } from './table-diagonal-paint.mjs';
 import { colorrefCss } from './colorref-css.mjs';
-import { gradientStepStops, supportsCone, topLeftCone } from './gradient-step-stops.mjs';
+import { gradientStepStops, supportsCone, coneGradient } from './gradient-step-stops.mjs';
 import { hwp5HatchStyle } from '../../js/hwp5-hatch-style.mjs';
 import { HWP5_BORDER_LINES } from '../../js/border-fill-values.mjs';
 import { bulletPictureId } from '../../js/bullet-picture.mjs';
@@ -123,7 +123,7 @@ export function hwp5TableBorderPaintPlan(style, { cellImage = false } = {}) {
       if (stops.length)
         fill =
           g.kind === 3
-            ? topLeftCone(stops)
+            ? coneGradient(stops, g.angle, g.center_x, g.center_y)
             : g.kind !== 1
               ? {
                   state: g.kind === 4 ? 'square_gradient' : 'center_gradient',

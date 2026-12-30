@@ -14,7 +14,8 @@ export function curvedShapePaintPlan(content, item, kind) {
     drawingNode: item.source.node,
     source,
   });
-  const gradients = kind === 'Ellipse' ? ['linear_gradient', 'center_gradient'] : [];
+  const gradients =
+    kind === 'Ellipse' ? ['linear_gradient', 'center_gradient', 'square_gradient'] : [];
   if (!['none', 'solid', ...gradients].includes(fill.state))
     return fail(fill.error ?? `Unsupported${kind}Fill`);
   const stroke = source.stroke;

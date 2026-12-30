@@ -11,7 +11,11 @@ export function drawingFillStyle(ctx, fill, box, createPatternCanvas) {
   if (fill.state === 'pattern') return createDrawingPattern(ctx, fill, createPatternCanvas) || null;
   const gradient =
     fill.state === 'conical_gradient'
-      ? ctx.createConicGradient?.(-Math.PI / 2, box.x, box.y)
+      ? ctx.createConicGradient?.(
+          (-(fill.angle % 360) * Math.PI) / 180,
+          box.x + box.width * fill.center[0],
+          box.y + box.height * fill.center[1],
+        )
       : fill.state === 'center_gradient'
         ? centerGradient(ctx, fill, box)
         : linearGradient(ctx, fill, box);

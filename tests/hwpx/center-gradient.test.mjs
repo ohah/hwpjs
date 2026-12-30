@@ -105,6 +105,69 @@ test('a cone starts on the upward ray at the box origin, with no linear fallback
   ]);
   assert.equal(drawingFillStyle({}, cone, box), null);
   assert.equal(validDrawingFill(cone), true);
-  assert.equal(validDrawingFill({ ...cone, angle: 270 }), false);
-  assert.equal(validDrawingFill({ ...cone, center: [1, 0] }), false);
+  assert.equal(validDrawingFill({ ...cone, angle: 270 }), true);
+  assert.equal(validDrawingFill({ ...cone, center: [1, 0] }), true);
+  assert.equal(validDrawingFill({ ...cone, angle: NaN }), false);
+  assert.equal(validDrawingFill({ ...cone, center: [1.01, 0] }), false);
+  assert.equal(validDrawingFill({ ...cone, center: [null, 0] }), false);
+  const offset = { ...cone, angle: 10, center: [0.1, 0.1] };
+  const ctx = {
+    createConicGradient(...args) {
+      assert.deepEqual(args, [-Math.PI / 18, 30.1, 48.7]);
+      return paint;
+    },
+  };
+  assert.equal(drawingFillStyle(ctx, offset, box), paint);
+});
+
+test('a square gradient clips its bands inside an ellipse and restores the ellipse before stroking', () => {
+  const paths = [];
+  let path,
+    depth = 0;
+  const ctx = {
+    save() {
+      depth++;
+    },
+    restore() {
+      depth--;
+    },
+    beginPath() {
+      path = null;
+    },
+    ellipse() {
+      path = 'ellipse';
+    },
+    rect() {
+      path = 'rect';
+    },
+    clip() {
+      paths.push('clip ' + path);
+    },
+    fillRect() {
+      assert.equal(depth, 3);
+    },
+    translate() {},
+    rotate() {},
+    stroke() {
+      paths.push('stroke ' + path);
+    },
+    setLineDash() {},
+  };
+  const item = {
+    center: [10, 20],
+    u: [5, 0],
+    v: [0, 10],
+    bounds: { x: 5, y: 10, width: 10, height: 20 },
+    paintPlan: {
+      state: 'planned',
+      strokeEnabled: true,
+      lineWidth: 1,
+      strokeColor: '#000000',
+      dash: [],
+      fill: { ...fill, angle: 40, state: 'square_gradient' },
+    },
+  };
+  assert(paintEllipse(ctx, item, 3));
+  assert.deepEqual(paths, ['clip ellipse', 'clip rect', 'stroke ellipse']);
+  assert.equal(depth, 0);
 });

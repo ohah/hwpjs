@@ -223,7 +223,13 @@ test('the table cone keeps color order, location and steps', () => {
   assert.equal(plan.fill.stops[0].color, '#ccffff');
   assert.equal(plan.fill.stops[99].color, '#ffffff');
   assert.equal(plan.fill.stops.at(-1).color, '#ccffff');
-  for (const patch of [{ angle: 0 }, { center_x: 1 }, { center_y: 35 }, { positions: [1] }])
+  const offset = hwp5TableBorderPaintPlan({
+    ...s,
+    gradient: { ...s.gradient, angle: 10, center_x: 10, center_y: 10 },
+  });
+  assert.deepEqual(offset.fill.center, [0.1, 0.1]);
+  assert.equal(offset.fill.angle, 10);
+  for (const patch of [{ angle: NaN }, { center_x: -1 }, { center_y: 101 }, { positions: [1] }])
     assert.equal(
       hwp5TableBorderPaintPlan({ ...s, gradient: { ...s.gradient, ...patch } }).state,
       'unavailable',

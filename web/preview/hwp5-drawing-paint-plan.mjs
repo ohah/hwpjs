@@ -1,13 +1,13 @@
 import { validateHwp5DrawingStyleSources } from '../../js/hwp5-drawing-style-sources.mjs';
 import { hwp5HatchStyle } from '../../js/hwp5-hatch-style.mjs';
-import { gradientStepStops, supportsCone, topLeftCone } from './gradient-step-stops.mjs';
+import { gradientStepStops, supportsCone, coneGradient } from './gradient-step-stops.mjs';
 import { hwp5DrawingPaintTail } from './hwp5-drawing-paint-tail.mjs';
 import { colorrefCss } from './colorref-css.mjs';
 import { parallelShadow } from './drawing-shadow-policy.mjs';
 import { hwp5StrokeDisplay } from './hwp5-stroke-display.mjs';
-// A flat brush may accompany a radial fill. Only the opaque, unhatched
+// A flat brush may accompany a gradient. Only the opaque, unhatched
 // pair has the same precedence as the two HWPX children in selectedFillPlan.
-function radialWithBase(style) {
+function gradientWithBase(style, ellipse) {
   const { pattern, gradient, alpha } = style;
   return (
     style.fill_flags === 5 &&
@@ -15,7 +15,11 @@ function radialWithBase(style) {
     colorrefCss(pattern.background) !== null &&
     (pattern.foreground === 0xffffffff || colorrefCss(pattern.foreground) !== null) &&
     alpha?.pattern === 0 &&
-    gradient?.kind === 2 &&
+    ((ellipse && gradient?.kind === 2) ||
+      (style.fileVersion === 0x05010001 &&
+        style.tailLayout === 'alpha_shadow_metadata' &&
+        style.borderLayout === 'observed13' &&
+        [1, 2, 3, 4].includes(gradient?.kind))) &&
     gradient.blur >= 2 &&
     gradient.blur <= 100
   );
@@ -68,7 +72,7 @@ export function hwp5DrawingPaintPlan(style, { ellipse = false } = {}) {
       };
     else return fail('UnsupportedHwp5DrawingHatch');
   } else if (
-    (style.fill_flags === 4 || (ellipse && radialWithBase(style))) &&
+    (style.fill_flags === 4 || gradientWithBase(style, ellipse)) &&
     style.additional_bytes === 1 &&
     style.alpha?.gradient === 0
   ) {
@@ -90,7 +94,7 @@ export function hwp5DrawingPaintPlan(style, { ellipse = false } = {}) {
       fill = !stops.length
         ? { state: 'none' }
         : g.kind === 3
-          ? topLeftCone(stops)
+          ? coneGradient(stops, g.angle, g.center_x, g.center_y)
           : g.kind !== 1
             ? {
                 state: g.kind === 4 ? 'square_gradient' : 'center_gradient',

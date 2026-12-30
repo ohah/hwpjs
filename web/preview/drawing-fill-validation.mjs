@@ -1,4 +1,3 @@
-import { supportsCone } from './gradient-step-stops.mjs';
 import { DRAWING_PATTERN_KINDS } from './drawing-pattern-fill.mjs';
 const color = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 export function validDrawingFill(fill) {
@@ -9,7 +8,8 @@ export function validDrawingFill(fill) {
     fill?.state === 'conical_gradient'
       ? Array.isArray(fill.center) &&
         fill.center.length === 2 &&
-        supportsCone(fill.angle, ...fill.center)
+        Number.isSafeInteger(fill.angle) &&
+        [fill.center[0], fill.center[1]].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)
       : fill?.state === 'center_gradient' || fill?.state === 'square_gradient'
         ? fill.center?.length === 2 &&
           fill.center.every((value) => value >= 0 && value <= 1) &&

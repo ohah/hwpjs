@@ -1,7 +1,7 @@
 import { opaqueAlpha, selectedSolidFill } from './drawing-solid-fill.mjs';
 import { selectedGradientSource } from './drawing-gradient-source.mjs';
 import { selectedPatternFill } from './drawing-pattern-fill.mjs';
-import { gradientStepStops, supportsCone, topLeftCone } from './gradient-step-stops.mjs';
+import { gradientStepStops, supportsCone, coneGradient } from './gradient-step-stops.mjs';
 
 /**
  * Files converted from HWP 3 keep a plain color beside a gradation. The gradation is what the shape
@@ -52,7 +52,7 @@ export function selectedFillPlan(selected, projectSource = (source) => source) {
   try {
     const stops = gradientStepStops(source.colors, Number(source.step), Number(source.stepCenter));
     if (!stops.length) return { state: 'none' };
-    if (source.type === 'CONICAL') return topLeftCone(stops);
+    if (source.type === 'CONICAL') return coneGradient(stops, angle, ...center);
     return source.type !== 'LINEAR'
       ? {
           state: source.type === 'SQUARE' ? 'square_gradient' : 'center_gradient',

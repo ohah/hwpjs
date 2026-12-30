@@ -45,13 +45,12 @@ export function gradientStepStops(colors, steps, centerPercent) {
   return stops;
 }
 
-/** In the observed top-left cone the first color is on the upward ray.
- * Two equal ramps meet below the origin. The canvas turns clockwise. */
-export function topLeftCone(stops) {
+/** The start ray has the first color. Two mirrored ramps meet on the opposite ray. */
+export function coneGradient(stops, angle, x, y) {
   return {
     state: 'conical_gradient',
-    center: [0, 0],
-    angle: 90,
+    center: [x / 100, y / 100],
+    angle,
     stops: [
       ...stops.map(({ offset, color }) => ({ offset: offset / 2, color })),
       ...stops.toReversed().map(({ offset, color }) => ({ offset: 1 - offset / 2, color })),
@@ -61,5 +60,7 @@ export function topLeftCone(stops) {
 }
 
 export function supportsCone(angle, x, y) {
-  return angle === 90 && x === 0 && y === 0;
+  return (
+    Number.isSafeInteger(angle) && [x, y].every((v) => Number.isInteger(v) && v >= 0 && v <= 100)
+  );
 }

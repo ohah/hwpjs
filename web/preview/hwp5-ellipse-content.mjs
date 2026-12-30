@@ -151,7 +151,16 @@ function projectHwp5Ellipse(content, root, points, group = null) {
   if (
     // Only a line of the text gives a place in other text than that of the body.
     (!common.geometry.treat_as_character && !(flow.top_level === true && flow.host === 'body')) ||
-    (common.geometry.treat_as_character ? group : ![2, 3].includes(common.flow.text_wrap)) ||
+    (common.geometry.treat_as_character
+      ? group
+      : ![2, 3].includes(common.flow.text_wrap) &&
+        !(
+          common.flow.text_wrap === 1 &&
+          !group &&
+          source.flags === 0x043a2000 &&
+          source.rotation_angle === 0 &&
+          source.component_attributes === 0x80000
+        )) ||
     common.affect_line_spacing ||
     common.has_caption ||
     (content.hwp5DrawingBodies ?? []).some(
@@ -189,7 +198,7 @@ function ellipsePaintPlan(style) {
   if (
     plan.state !== 'planned' ||
     style.metadata?.shadow_alpha ||
-    !['none', 'solid', 'center_gradient'].includes(plan.fill.state)
+    !['none', 'solid', 'center_gradient', 'square_gradient'].includes(plan.fill.state)
   )
     return null;
   const { stroke, fill } = plan;

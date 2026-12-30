@@ -297,7 +297,7 @@ test('unsupported source expressions and gradient variants are not upgraded by n
   p.fill_report.nodes[0].raw[1] = '#FFFFFFFF';
   unavailable(p);
   const cone = genericGradient();
-  cone.fill_report.nodes[0].raw[4] = 'CONICAL';
+  Object.assign(cone.fill_report.nodes[0].raw, { 4: 'CONICAL', 6: '101' });
   assert.equal(unavailable(cone).fill.error, 'UnsupportedDrawingGradientPlan');
   const mixed = genericGradient();
   mixed.fill_report.brushes[0].direct_children = 2;
@@ -357,10 +357,11 @@ test('optional hook defaults preserve ordinary drawing plans and unsupported res
     rasterParity: 'unverified',
   });
   g.fill_report.nodes[0].raw[4] = 'CONICAL';
-  assert.deepEqual(selectedFillPlan(selected(g)), {
-    state: 'unavailable',
-    error: 'UnsupportedDrawingGradientPlan',
-  });
+  const cone = selectedFillPlan(selected(g));
+  assert.equal(cone.state, 'conical_gradient');
+  assert.deepEqual(cone.center, [0.38, 0.3]);
+  assert.equal(cone.angle, 0);
+  assert.equal(cone.stops.length, 2 * stops.length);
 });
 
 test('old Native missing diagonal raw fields preserves canonical generic solid without inventing known-none geometry', () => {
@@ -437,7 +438,7 @@ test('hatch and gradient sources keep their owner, count and color checks', () =
     [genericPattern, (s) => (s.fill_report.nodes[0].other_attributes = 1)],
     [genericPattern, (s) => (s.fill_report.nodes[0].raw[2] = 'OTHER')],
     [genericPattern, (s) => (s.semantic_fill_colors[1].rgb = null)],
-    [genericGradient, (s) => (s.fill_report.nodes[0].raw[4] = 'CONICAL')],
+    [genericGradient, (s) => (s.fill_report.nodes[0].raw[4] = 'UNKNOWN')],
     [genericGradient, (s) => (s.fill_report.nodes[0].raw[9] = '3')],
     [genericGradient, (s) => (s.fill_report.nodes[1].parent_node_index = null)],
     [genericGradient, (s) => (s.fill_report.nodes[2].other_attributes = 1)],
@@ -463,7 +464,7 @@ test('a gradation beside a plain color is what is drawn, and the color stands in
   const brush = { direct_children: 2, other_attributes: 0 };
   const selected = { state: 'selected', brush, nodes, report: { nodes } };
   assert.equal(selectedFillPlan(selected).state, 'linear_gradient');
-  gradation.raw[4] = 'CONICAL';
+  gradation.raw[4] = 'UNKNOWN';
   assert.deepEqual(selectedFillPlan(selected), { state: 'solid', color: '#112233' });
 });
 
@@ -486,5 +487,7 @@ test('a top left 90 degree cone uses both halves of the projected palette', () =
     fill.stops.map((v) => v.color).reverse(),
   );
   s.fill_report.nodes[0].raw[6] = '10';
+  assert.deepEqual(selectedFillPlan(selected(s)).center, [0.1, 0]);
+  s.fill_report.nodes[0].raw[6] = 'not a number';
   assert.equal(selectedFillPlan(selected(s)).state, 'unavailable');
 });
