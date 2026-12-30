@@ -189,3 +189,34 @@ test('every continued picture paints on its own page using the original mark in 
     [[5, 2]],
   );
 });
+
+test('표 안의 단 설정은 바로 뒤에 있는 그림 밑에 빈 줄을 만들지 않는다', () => {
+  const { content, paragraph, pictures, layout } = cellPictures();
+  paragraph.text = '\ufffc\ufffc';
+  paragraph.paragraphShape.spacingFormat = 'hwp5';
+  pictures.length = 1;
+  const [picture] = pictures;
+  picture.position.flags[3] = null;
+  picture.anchorUnit = 1;
+  picture.geometry.width = 22500;
+  picture.crop = { clip: [0, 22500, 0, 7500], imageDimensions: [22500, 7500] };
+  const column = { kind: 'column', control_node: 9, paragraph: 1, unit: 0 };
+  paragraph.structuralAnchors = [column];
+  const before = structuredClone(content);
+  const flow = layout();
+  assert.equal(flow.height, 100);
+  assert.equal(flow.rows[0].y, 25);
+  assert.equal(flow.pictures[0].anchorUnit, 1);
+  assert.equal(flow.rows[0].text, paragraph.text);
+  assert.deepEqual(content, before);
+  for (const anchors of [
+    [],
+    [{ ...column, unit: 1 }],
+    [{ ...column, paragraph: 0 }],
+    [{ ...column, kind: 'section' }],
+    [column, column],
+  ]) {
+    paragraph.structuralAnchors = anchors;
+    assert.ok(layout().height > 100, JSON.stringify(anchors));
+  }
+});

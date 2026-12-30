@@ -1,3 +1,4 @@
+import { structuralAnchorUnits } from './structural-anchor-units.mjs';
 import { pictureParagraphFlow } from './picture-paragraph-flow.mjs';
 import { paragraphSpacePixels } from './paragraph-geometry.mjs';
 import { textMeasurement } from './text-measurement.mjs';
@@ -17,10 +18,29 @@ export function pictureAnchorOnlyFlow(
     !paragraph.text.length ||
     paragraph.text !== '\ufffc'.repeat(paragraph.text.length) ||
     (paragraph.textStartUnit ?? 0) !== 0 ||
-    placements.length !== paragraph.text.length
+    !placements.length
   )
     return null;
-  const units = new Set();
+  // A leading HWP5 column declaration in a cell has a protected unit
+  // but no ink. Keep both original positions in the line and in hit testing.
+  let units = new Set();
+  if (paragraph.structuralAnchors?.length) {
+    if (
+      !paragraph.tableCell ||
+      paragraph.paragraphShape?.spacingFormat !== 'hwp5' ||
+      paragraph.structuralAnchors.length !== 1 ||
+      paragraph.structuralAnchors[0]?.kind !== 'column' ||
+      paragraph.structuralAnchors[0].unit !== 0 ||
+      placements.length !== 1
+    )
+      return null;
+    try {
+      units = structuralAnchorUnits(paragraph);
+    } catch {
+      return null;
+    }
+  }
+  if (units.size + placements.length !== paragraph.text.length) return null;
   for (const p of placements) {
     if (
       p.section !== paragraph.section ||
