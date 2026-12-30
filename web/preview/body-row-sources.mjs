@@ -1,3 +1,4 @@
+import { pageRowRequiredHeight } from './page-row-extents.mjs';
 import { isPositionedBodySource } from './positioned-row-fragments.mjs';
 import { graphemeBounds } from './text-input.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
@@ -114,6 +115,19 @@ export function bodyRowSources(rows, paragraphs, { maxRows = 20000, splitUnit } 
       continue;
     }
     const carrier = { ...row, paragraphSource: p, paragraphShape: p.paragraphShape };
+    // Keep the first line's fit for its preceding gap. The carrier itself
+    // can span several lines and has no ink bounds until it is remeasured.
+    if (
+      last?.kind === 'gap' &&
+      last.section === row.section &&
+      last.paragraph === row.paragraph &&
+      last.keepNextHeight === undefined &&
+      row.startUnit === 0 &&
+      !empty
+    ) {
+      const fit = pageRowRequiredHeight(row, row.keepNextHeight);
+      if (fit !== null && fit > 0 && fit < row.height) carrier.firstLineFitHeight = fit;
+    }
     for (const field of [
       'x',
       'y',

@@ -38,8 +38,22 @@ function lineBelowGap(gap, row) {
     row?.kind === 'text' &&
     row.section === gap.section &&
     row.paragraph === gap.paragraph
-    ? (pageRowRequiredHeight(row, row.keepNextHeight ?? 0) ?? 0)
+    ? firstLineHeight(row)
     : 0;
+}
+
+function firstLineHeight(row) {
+  const fit = row.firstLineFitHeight;
+  if (
+    row.paragraphSource &&
+    row.startUnit === 0 &&
+    !row.keepNextHeight &&
+    Number.isFinite(fit) &&
+    fit > 0 &&
+    fit < row.height
+  )
+    return fit;
+  return pageRowRequiredHeight(row, row.keepNextHeight ?? 0) ?? 0;
 }
 
 /**
