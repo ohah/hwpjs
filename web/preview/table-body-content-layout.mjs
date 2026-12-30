@@ -62,7 +62,7 @@ import { projectFloatingPicturePage } from './picture-page-projection.mjs';
 import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { clipCellOverlayPicture } from './cell-overlay-page-clip.mjs';
 import { unrestrictedCellPictureReferences } from './unrestricted-cell-picture-reference.mjs';
-import { blockTable } from './block-table-source.mjs';
+import { blockTable, standsBeside } from './block-table-source.mjs';
 import { fitFollowingInlineTable, withLinesAboveTables } from './lines-above-table.mjs';
 import { measureWholeTableHost } from './whole-table-host-flow.mjs';
 import { ownLineBelowTables, tableDeferral } from './own-line-below-table.mjs';
@@ -123,11 +123,6 @@ export function layoutTableBodyContent(
     content.hwp5CaptionGeometryErrors?.length
   )
     return unavailable('UnsupportedTableCaption');
-  const standsBeside = (table) =>
-    table.parentTableNode == null &&
-    ([0, 4].includes(table.sourceGeometry?.text_wrap) ||
-      table.sourceGeometry?.flow_with_text === false) &&
-    table.sourceGeometry.geometry?.treat_as_character === false;
   if (content.tables?.some(standsBeside)) {
     // Text that cannot go around such a table goes below it: so where a page keeps room for its
     // notes, and where the layout beside the table does not know something in the document.

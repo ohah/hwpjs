@@ -272,7 +272,8 @@ export function layoutFloatingTableBody(
     flowPictures = [],
     groupReservations = [];
   let current, cursor;
-  const placements = [],
+  const tableCollisionFootprints = [],
+    placements = [],
     flowAnchors = [];
   const registerPlacement = (owner, placement) => {
     const table = owner.table;
@@ -290,6 +291,7 @@ export function layoutFloatingTableBody(
       groupReservations,
     );
     if (collected.state !== 'collected') return collected;
+    tableCollisionFootprints.push(...collected.footprints);
     for (const [fragmentOrdinal, entry] of collected.footprints.entries()) {
       const footprint = entry.rectangle,
         ordinal = entry.pageOrdinal;
@@ -702,6 +704,7 @@ export function layoutFloatingTableBody(
     ...(repeatedTableHeaderRows.length
       ? { repeatedTableHeaderRows, repeatedTableHeaderBoxes }
       : {}),
+    tableCollisionFootprints,
     tableAnchors: [...placedTables.values()].map((table) => ({
       section: table.section,
       tableNode: table.tableNode,

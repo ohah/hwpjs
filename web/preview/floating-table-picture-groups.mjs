@@ -1,3 +1,4 @@
+import { standsBeside } from './block-table-source.mjs';
 import { groupShapeChildren } from './group-shape-children.mjs';
 import { drawingPageReference } from './drawing-page-reference.mjs';
 import { placeGroupedRoot } from './grouped-root-placement.mjs';
@@ -12,10 +13,7 @@ import { DEFAULT_ROW_HEIGHT, TEXT_TOP } from './row-geometry.mjs';
 
 // Preserve this compositor's exact supported ownership before selecting an outer one.
 export function floatingTableOwnsPictureGroups(content) {
-  if (
-    !content.tables?.some((table) => table.sourceGeometry?.geometry?.treat_as_character === false)
-  )
-    return false;
+  if (!content.tables?.some(standsBeside)) return false;
   const prepared = floatingTablePictureGroups(content);
   if (prepared.state !== 'prepared') return false;
   const roots = (content.containers ?? []).filter((root) => root.source?.group_context === null);

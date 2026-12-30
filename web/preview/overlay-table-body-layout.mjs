@@ -1,3 +1,6 @@
+import { layoutInlineGroupTableCells } from './inline-group-table-cell-layout.mjs';
+import { sourceInlineTableCollisionFootprints } from './source-inline-table-collision-footprints.mjs';
+import { outsideMarginPixels } from './picture-placement.mjs';
 import { measureWithoutAnchors } from './anchor-unit-lookup.mjs';
 import { tableSourceFailure } from './table-source-failure.mjs';
 import { measureNestedTable } from './nested-table-measurement.mjs';
@@ -17,7 +20,7 @@ export function layoutOverlayTableBody(
   measure,
   maxRows,
   layoutBody,
-  { minimumCellHeight } = {},
+  { minimumCellHeight, measureCellFlow } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
@@ -45,10 +48,40 @@ export function layoutOverlayTableBody(
       .filter((p) => removed.has(`${p.section}:${p.tableCell?.tableNode}`))
       .map((p) => `${p.section}:${p.paragraph}`),
   );
+  const inOverlay = (d) => local.has(`${d.section}:${d.hostParagraph}`);
   if (
-    content.drawings?.some((d) => local.has(`${d.section}:${d.hostParagraph}`)) ||
-    content.containers?.some((d) => local.has(`${d.section}:${d.hostParagraph}`)) ||
-    content.lines?.some((d) => local.has(`${d.section}:${d.hostParagraph}`)) ||
+    content.containers?.length &&
+    content.containers.every(inOverlay) &&
+    content.containers.every(
+      (c) =>
+        c.source?.group_context === null &&
+        c.source.geometry?.treat_as_character === true &&
+        !c.source.caption,
+    ) &&
+    !content.drawings?.some(inOverlay) &&
+    !content.lines?.some(inOverlay)
+  ) {
+    // Reserve the group during cell measurement. Project its children after the overlay moves.
+    // Standalone drawings remain in the main flow, including their text paragraphs.
+    const cells = { ...content, drawings: [] };
+    return layoutInlineGroupTableCells(cells, measure, maxRows, (_core, glyph, limit, options) => {
+      const page = layoutOverlayTableBody(
+        { ...content, containers: [] },
+        glyph,
+        limit,
+        layoutBody,
+        {
+          minimumCellHeight,
+          measureCellFlow: options.measureCellFlow,
+        },
+      );
+      return page.state === 'paginated' ? options.completeLayout(page) : page;
+    });
+  }
+  if (
+    content.drawings?.some(inOverlay) ||
+    content.containers?.some(inOverlay) ||
+    content.lines?.some(inOverlay) ||
     content.pictures?.some(
       (p) => local.has(`${p.section}:${p.paragraph}`) && p.geometry?.treatAsCharacter !== true,
     )
@@ -111,6 +144,7 @@ export function layoutOverlayTableBody(
     tableAnchors: [...(base.tableAnchors ?? [])],
     flowPictures: [...(base.flowPictures ?? [])],
   };
+  const overlayBounds = new Map();
   for (const table of roots) {
     const source = table.sourceGeometry,
       g = source.geometry;
@@ -151,6 +185,7 @@ export function layoutOverlayTableBody(
       maxRows: remaining,
       overflow: 'visible',
       minimumCellHeight,
+      measureCellFlow,
     });
     if (measured.state !== 'measured') return { ...measured, tableNode: table.tableNode };
     const host = base.rows.find(
@@ -166,6 +201,11 @@ export function layoutOverlayTableBody(
       maxRows: remaining,
     });
     if (placed.state !== 'placed') return { ...placed, tableNode: table.tableNode };
+    const [left, right, top, bottom] = outsideMarginPixels(source.out_margin);
+    overlayBounds.set(`${table.section}:${table.tableNode}`, {
+      table,
+      outerInsets: { left, right, top, bottom },
+    });
     result.rows.push(...placed.rows);
     result.boxes.push(...placed.boxes);
     result.flowPictures.push(...(placed.flowPictures ?? []));
@@ -182,6 +222,7 @@ export function layoutOverlayTableBody(
   if (coverage.state !== 'complete') return coverage;
   return {
     ...result,
+    ...sourceInlineTableCollisionFootprints({ tables: overlayBounds }, result, content),
     rows: result.rows.toSorted((a, b) => a.pageOrdinal - b.pageOrdinal || a.y - b.y || a.x - b.x),
     spatialRows: true,
   };

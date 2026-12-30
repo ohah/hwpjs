@@ -1,5 +1,12 @@
 import { statedHeight } from './stated-table-height.mjs';
 
+// Use the same eligibility test for the table compositor and the owner of picture groups.
+export const standsBeside = (table) =>
+  table.parentTableNode == null &&
+  ([0, 4].includes(table.sourceGeometry?.text_wrap) ||
+    table.sourceGeometry?.flow_with_text === false) &&
+  table.sourceGeometry.geometry?.treat_as_character === false;
+
 // When an unconfined object becomes a block we would split a single
 // cell at its frame height and send an empty tail to the next page.
 // Use the intact frame as the minimum. Content still grows the grid.

@@ -14,7 +14,12 @@ import {
 } from './inline-group-caption-projection.mjs';
 
 // Reserve native cell groups first; resolve their children only in final pages.
-export function layoutInlineGroupTableCells(content, measure, maxRows = 20000) {
+export function layoutInlineGroupTableCells(
+  content,
+  measure,
+  maxRows = 20000,
+  layoutTables = layoutTableBodyContent,
+) {
   const fail = (error) => ({ state: 'unavailable', error });
   const roots = (content.containers ?? []).filter((root) => root.source?.group_context === null);
   const byNode = new Map(),
@@ -82,14 +87,14 @@ export function layoutInlineGroupTableCells(content, measure, maxRows = 20000) {
       (flow) => !drawingTextKeys.has(`${flow.section}:${flow.paragraph}`),
     ),
   };
-  return layoutTableBodyContent(core, measure, maxRows, {
+  return layoutTables(core, measure, maxRows, {
     measureCellFlow(input) {
       return measureInlineGroupCell(core, input, hosts, byNode, measuredHosts);
     },
     completeLayout(page) {
       const rows = page.rows.map((row) => ({ ...row })),
-        placedContainers = [],
-        placedDrawings = [];
+        placedContainers = [...(page.placedContainers ?? [])],
+        placedDrawings = [...(page.placedDrawings ?? [])];
       if (measuredHosts.size !== hosts.size) return fail('MissingCellGroupHost');
       for (const flow of measuredHosts.values()) {
         const projection = projectInlineObjectPages(flow, rows);
