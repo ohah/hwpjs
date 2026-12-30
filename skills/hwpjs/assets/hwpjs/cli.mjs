@@ -3066,6 +3066,10 @@ var init_abi_schema = __esmMin((() => {
 			results: Object.freeze(["i32"])
 		})
 	});
+	Object.freeze({ hwp5_edit_drawing_connector_paths: Object.freeze({
+		params: Object.freeze(["i32"]),
+		results: Object.freeze(["i32"])
+	}) });
 	Object.freeze({ hwp5_edit_drawing_ellipse_points: Object.freeze({
 		params: Object.freeze(["i32"]),
 		results: Object.freeze(["i32"])
@@ -22460,6 +22464,22 @@ function validateHwp5DrawingLineEndpoints(rows) {
 function decodeHwp5DrawingLineEndpoints(bytes) {
 	return validateHwp5DrawingLineEndpoints(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
 }
+function decodeHwp5ConnectorPaths(bytes) {
+	const rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+	const uint = (v) => Number.isInteger(v) && v >= 0 && v <= 4294967295;
+	const components = /* @__PURE__ */ new Set(), nodes = /* @__PURE__ */ new Set();
+	if (!Array.isArray(rows) || rows.length > 1e5) throw Error("InvalidHwp5ConnectorPaths");
+	for (const row of rows) {
+		if (!row || ![
+			row.owner_node,
+			row.component_node,
+			row.connector_node
+		].every(uint) || row.owner_node >= row.component_node || row.component_node >= row.connector_node || components.has(row.component_node) || nodes.has(row.connector_node) || ![1, 4].includes(row.kind) || !Array.isArray(row.points) || row.points.length !== 4 || !row.points.every((point, i) => row.kind === 1 && i >= 2 ? point === null : Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))) throw Error("InvalidHwp5ConnectorPaths");
+		components.add(row.component_node);
+		nodes.add(row.connector_node);
+	}
+	return rows;
+}
 var init_hwp5_drawing_line_endpoints = __esmMin((() => {}));
 // ../../js/hwp5-drawing-style-sources.mjs
 function drawingStyleLayoutArgs(options) {
@@ -27768,6 +27788,13 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			const index = u32$1(section, "section");
 			if (typeof wasm.hwp5_edit_drawing_ellipse_points !== "function") throw new Error("Hwp5DrawingEllipsePointsAbiUnavailable");
 			return decodeHwp5DrawingEllipsePoints(output(() => wasm.hwp5_edit_drawing_ellipse_points(index)).bytes);
+		},
+		drawingConnectorPaths(section) {
+			check();
+			const index = u32$1(section, "section");
+			if (typeof wasm.hwp5_edit_drawing_connector_paths !== "function") throw new Error("Hwp5DrawingConnectorPathsAbiUnavailable");
+			const bytes = output(() => wasm.hwp5_edit_drawing_connector_paths(index)).bytes;
+			return decodeHwp5ConnectorPaths(bytes);
 		},
 		drawingLineEndpoints(section) {
 			check();
