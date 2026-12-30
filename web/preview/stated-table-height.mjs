@@ -192,6 +192,46 @@ export function statedFirstPart(table, measured, above = 0) {
   return end > SAME && end < total - SAME && stated.number?.() != null ? end : null;
 }
 
+// A merged label beside a tall inline object, or above floating pictures,
+// can wrap onto one more line than the stored table height allows.
+// Preserve that label without blocking adjustments in unrelated cells.
+function mergedLabel(table, flows) {
+  if (
+    table.parentTableNode != null ||
+    table.sourceGeometry?.geometry?.treat_as_character !== true ||
+    table.pagination?.page_break !== 'cell' ||
+    !(table.rows > 1 && table.columns > 1)
+  )
+    return null;
+  const first = table.cells.find((cell) => cell.row === 0 && cell.column === 0);
+  if (!first) return null;
+  const left = first.rowSpan === table.rows && first.columnSpan === 1;
+  const top = first.columnSpan === table.columns && first.rowSpan === 1;
+  if (!left && !top) return null;
+  const lines = flows.get(first.listNode)?.rows;
+  if (
+    !lines?.some((row) => row.kind === 'text' && row.text?.trim() && !row.text.includes('\ufffc'))
+  )
+    return null;
+  for (const cell of table.cells) {
+    const flow = flows.get(cell.listNode);
+    if (
+      left &&
+      cell.column > 0 &&
+      flow?.rows.some(
+        (row) =>
+          row.kind === 'text' &&
+          row.text === '\ufffc' &&
+          row.spacingBasisHeight > 0 &&
+          row.textHeight > row.spacingBasisHeight,
+      )
+    )
+      return first.listNode;
+    if (top && cell.row > 0 && flow?.flowPictures?.length) return first.listNode;
+  }
+  return null;
+}
+
 const scaled = (measure, factor, trial) => {
   // A printed number can be just wider than its column. A sign, decimal
   // point or thousands separator does not make it safe to squeeze.
@@ -204,7 +244,9 @@ const scaled = (measure, factor, trial) => {
     if (factor < 1 && paragraph?.text && kind === 'text') {
       if (lastText !== paragraph.text) {
         lastText = paragraph.text;
-        numeric = /^[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?$/.test(lastText);
+        numeric =
+          /^ *\([0-9]+(?:\.[0-9]+)?\) *$/.test(lastText) ||
+          /^[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?$/.test(lastText);
       }
       if (numeric) return size;
     }
@@ -245,9 +287,11 @@ export function settleStatedHeight(table, flows, before, total, measure, again) 
   if (lines > MOST_LINES) return false;
   const number = stated.number?.();
   if (number == null) return false;
-  const key = `${number} ${Math.round(before * 10)}`,
+  const label = missing < 0 ? mergedLabel(table, flows) : null;
+  const key = `${number} ${Math.round(before * 10)} ${label !== null}`,
     settled = () => Math.abs(stated.height - total()) <= SAME;
   const change = (listNode, factor) => {
+    if (label !== null && label === listNode) return null;
     const trial = { fixedWidth: false };
     const flow = again(listNode, scaled(measure, factor, trial));
     if (trial.fixedWidth) return null;

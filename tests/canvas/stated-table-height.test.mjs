@@ -79,7 +79,17 @@ test('셀 단위로 나눌 수 있는 인라인 표는 큰 높이 차이를 글�
 });
 
 test('표의 기록 높이에 맞추려고 숫자나 부호가 있는 금액의 글자 폭을 줄이지 않는다', () => {
-  for (const text of ['1859', '123,753', '-123,753', '-123456', '-123.753', '2025-01', '123,45']) {
+  for (const text of [
+    '1859',
+    '123,753',
+    '-123,753',
+    '-123456',
+    '-123.753',
+    '   (100.0)',
+    '(17) ',
+    '2025-01',
+    '123,45',
+  ]) {
     const numeric = !['2025-01', '123,45'].includes(text);
     const read = (_, use) => {
       const width = [...text].reduce(
@@ -172,5 +182,53 @@ test('실측한 영문과 목록 기호가 있는 셀을 원래 표 높이에 �
       assert.equal(settleStatedHeight(table, flows, total(), total, run, read), !fixed);
       assert.equal(total(), fixed ? 40 : 20);
     }
+  }
+});
+
+test('그림과 나란히 놓인 병합 셀의 새 줄을 표 높이에 맞춰 없애지 않는다', () => {
+  const text = '가'.repeat(101);
+  function layout(top, picture, merged = true, parent = null) {
+    const content = contentOf(text, 200 / UNIT);
+    const table = content.tables[0];
+    table.rows = table.columns = 2;
+    table.parentTableNode = parent;
+    table.pagination = { page_break: 'cell' };
+    table.sourceGeometry.geometry.treat_as_character = true;
+    if (merged) table.cells[0][top ? 'columnSpan' : 'rowSpan'] = 2;
+    table.cells.push({
+      row: top ? 1 : 0,
+      column: top ? 0 : 1,
+      rowSpan: 1,
+      columnSpan: 1,
+      listNode: 8,
+    });
+    const other = {
+      rows: [
+        {
+          kind: 'text',
+          text: '\ufffc',
+          textHeight: picture && !top ? 40 : 12,
+          spacingBasisHeight: 12,
+        },
+      ],
+      flowPictures: picture && top ? [{}] : [],
+      height: 40,
+    };
+    const [opened] = withStatedTables(withOpenedTables({}, content)).tables;
+    const read = (id, use) => (id === 7 ? flowOf(text)(id, use) : other);
+    const original = read(7, measure);
+    original.rows[0] = { kind: 'text', text: '가' };
+    const flows = new Map([
+      [7, original],
+      [8, other],
+    ]);
+    const total = () => flows.get(7).height;
+    return [settleStatedHeight(opened, flows, total(), total, measure, read), total()];
+  }
+  for (const top of [false, true]) {
+    assert.deepEqual(layout(top, false), [true, 200]);
+    assert.deepEqual(layout(top, true), [false, 220]);
+    assert.deepEqual(layout(top, true, false), [true, 200]);
+    assert.deepEqual(layout(top, true, true, 0), [true, 200]);
   }
 });
