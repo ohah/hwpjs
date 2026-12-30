@@ -875,3 +875,25 @@ test('one floating point step at the top of a merged cell keeps vertical centeri
   assert.equal(aligned(898.520001), flow, 'an actual continuation remains top aligned');
   assert.equal(flow.rows[0].y, 0);
 });
+
+test('각주를 빼고 셀을 다시 나눌 때 조각 아래의 여백도 다시 확보한다', () => {
+  const { table, measured } = oneRow([6]);
+  const plan = (height) =>
+    planPageableCellCuts(table, measured, 155, {
+      origin: { x: 0, y: 0 },
+      padding: 3,
+      frameInsets: { top: 2, bottom: 2 },
+      repeatedMargins: { top: 2, bottom: 2 },
+      fragmentCapacity: ({ start, end, available }) =>
+        start === 0 && end >= 15 ? available - height : available,
+    });
+  const narrow = plan(90);
+  assert.equal(narrow.state, 'planned', narrow.error);
+  const [first, second] = narrow.fragments;
+  near(first.end + first.below + 2 + ROOM, 65);
+  near(second.start, first.end);
+  assert.equal(narrow.fragments.length, 2);
+  const exact = plan(35);
+  assert.equal(exact.fragments.length, 1);
+  near(exact.fragments[0].end, measured.grid.height);
+});

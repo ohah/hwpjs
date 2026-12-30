@@ -193,7 +193,13 @@ export function planCellPageCuts(
         const reduced = fragmentCapacity({ start, end: probe, pageIndex, available });
         if (!Number.isFinite(reduced) || reduced < 0 || reduced > available)
           return unavailable('InvalidTablePageCapacities');
-        let candidate = Math.min(probe, start + reduced);
+        // A cell reference lowers the boundary after the first seam calculation.
+        // Leave the repeated margins above the notes even when the full table
+        // would have fitted on this page without them.
+        const boundary = start + reduced;
+        const limitWithNotes =
+          seams && reduced < available && boundary < height ? seamEnd(seams, boundary) : boundary;
+        let candidate = Math.min(probe, limitWithNotes);
         const band = containingBand(candidate);
         if (band) candidate = band.start;
         if (candidate <= best) continue;
