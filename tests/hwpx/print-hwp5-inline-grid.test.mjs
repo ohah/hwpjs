@@ -9,7 +9,11 @@ import {
   withHwp5LineOverlayAnchors,
   hasOnlyHwp5TableLineOverlays,
 } from '../../web/preview/hwp5-line-overlay-anchors.mjs';
-import { cellGroupOwner, cellGroupWithinPage } from '../../web/preview/hwp5-cell-overlays.mjs';
+import {
+  cellOverlayPosition,
+  cellGroupOwner,
+  cellGroupWithinPage,
+} from '../../web/preview/hwp5-cell-overlays.mjs';
 import { attachHwp5Lines } from '../../web/preview/hwp5-line-content.mjs';
 import { previewLineLayers } from '../../web/preview/line-layers.mjs';
 import { linePaintPoints } from '../../web/preview/line-paint.mjs';
@@ -206,6 +210,15 @@ test('a paragraph relative group in a table cell must fit the current page', () 
     referenceBoxes: { page: { x: 10, y: 10, width: 120, height: 100 } },
   };
   assert.equal(cellGroupOwner(content, drawing, placement), host);
+  const fixed = structuredClone(placement);
+  fixed.position.flags[2] = false;
+  const fixedRoot = { ...root, source: { ...root.source, flags: 0x046a2310 } };
+  const fixedContent = { ...content, hwp5Drawings: [fixedRoot] };
+  assert.equal(cellGroupOwner(fixedContent, drawing, fixed), host);
+  assert.equal(cellGroupOwner(content, drawing, fixed), null);
+  assert.equal(cellGroupOwner(fixedContent, drawing, placement), null);
+  assert.equal(cellOverlayPosition(fixed), false);
+  assert.equal(cellOverlayPosition(placement), true);
   assert.equal(cellGroupWithinPage(host, placement, [row]), true);
   for (const rows of [
     [],

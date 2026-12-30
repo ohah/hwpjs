@@ -165,6 +165,15 @@ export function layoutMixedTableDrawingBody(
         pictureNode: picture.pictureNode,
       });
   }
+  const ownAnchors = inline
+    .filter((e) => !e.owner.tableCell)
+    .map(({ drawing }) => ({
+      section: drawing.section,
+      paragraph: drawing.hostParagraph,
+      anchorUnit: drawing.anchorUnit,
+      node: drawing.drawingNode,
+    }));
+  const ownAnchorSet = new Set(ownAnchors);
   const delegated = {
     ...content,
     drawings: floats,
@@ -176,17 +185,7 @@ export function layoutMixedTableDrawingBody(
     paragraphFlows: content.paragraphFlows?.filter((p) =>
       paragraphIds.has(`${p.section}:${p.paragraph}`),
     ),
-    inlineObjectAnchors: [
-      ...(content.inlineObjectAnchors ?? []),
-      ...inline
-        .filter((e) => !e.owner.tableCell)
-        .map(({ drawing }) => ({
-          section: drawing.section,
-          paragraph: drawing.hostParagraph,
-          anchorUnit: drawing.anchorUnit,
-          node: drawing.drawingNode,
-        })),
-    ],
+    inlineObjectAnchors: [...(content.inlineObjectAnchors ?? []), ...ownAnchors],
   };
   const bodyMeasure = (text, paragraph, unit, kind) => {
     // Without a letter this asks for the height of the text alone.
@@ -212,7 +211,16 @@ export function layoutMixedTableDrawingBody(
     };
     // The boxes of the drawings alone make room in any body, also in one with cells.
     const plain = () => {
-      const page = layoutPlainBody(value, measured, limit, flow);
+      // Only this pass places our inline drawings after the tables are complete.
+      const inlineObjectAnchors = value.inlineObjectAnchors.map((a) =>
+        ownAnchorSet.has(a) ? { ...a, placedLater: true } : a,
+      );
+      const page = layoutPlainBody(
+        { ...value, inlineObjectAnchors, lines: tablePassLines(value) },
+        measured,
+        limit,
+        flow,
+      );
       if (page.state !== 'paginated') return page;
       const placed = projectOwnedInlineDrawings(
         inline,
@@ -289,4 +297,51 @@ export function layoutMixedTableDrawingBody(
     rows: rows.toSorted((a, b) => a.pageOrdinal - b.pageOrdinal || a.y - b.y || a.x - b.x),
     placedDrawings,
   };
+}
+
+// A foreground group reserves one anchor for all its children. Keep the lines
+// in the source for collision checks and painting after the table pass.
+function tablePassLines(content) {
+  if (content.format !== 'hwp5' || !content.lines?.length || content.lineErrors?.length)
+    return content.lines;
+  return content.lines.filter((line) => {
+    const group = line.groupContext;
+    if (
+      !group ||
+      group.rootAnchor !== group.parentContainer ||
+      line.state !== 'located' ||
+      line.placementError ||
+      !line.placement
+    )
+      return true;
+    const roots = content.containers?.filter(
+      (c) => c.section === line.section && c.containerNode === group.rootAnchor,
+    );
+    const root = roots?.[0];
+    if (
+      roots?.length !== 1 ||
+      root.hostParagraph !== line.paragraph ||
+      root.anchorUnit !== line.anchorUnit ||
+      root.source?.group_context !== null ||
+      root.source.container_node !== root.containerNode ||
+      root.source.geometry?.treat_as_character !== false ||
+      root.source.flow?.text_wrap !== 3 ||
+      root.source.has_caption ||
+      root.source.affect_line_spacing ||
+      !Array.isArray(root.source.shape_children) ||
+      root.source.shape_children?.filter((c) => c.kind === 'line' && c.node === line.anchorNode)
+        .length !== 1
+    )
+      return true;
+    return (
+      content.floatingDrawingAnchors?.filter(
+        (a) =>
+          a.section === line.section &&
+          a.node === root.containerNode &&
+          a.paragraph === line.paragraph &&
+          a.anchorUnit === line.anchorUnit &&
+          !a.independent,
+      ).length !== 1
+    );
+  });
 }

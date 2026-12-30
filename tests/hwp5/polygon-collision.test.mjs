@@ -96,3 +96,91 @@ test('missing, duplicate or unrelated polygon geometry cannot prove collision co
     assert.equal(drawingCollisionInventory(x.content, x.layout).state, 'unavailable');
   }
 });
+
+function groupWithLine() {
+  const { content, layout, root, polygon } = shape(3);
+  delete content.polygons;
+  root.source = { kind_id: 0x24636f6e, component_node: 7 };
+  const source = {
+    container_node: 7,
+    group_context: null,
+    shape_children: [{ node: 8, kind: 'line' }],
+    geometry: { ...polygon.source.geometry, width: 750, height: 750 },
+    flow: { ...polygon.source.flow, outside_margins: [75, 0, 150, 0] },
+    position: { relations: [0, 0, 0, 0], flags: [false, false, true, null] },
+  };
+  content.containers = [{ section: 0, containerNode: 7, hostParagraph: 3, anchorUnit: 0, source }];
+  const line = {
+    section: 0,
+    paragraph: 3,
+    anchorUnit: 0,
+    anchorNode: 8,
+    lineNode: 9,
+    state: 'located',
+    groupContext: { rootAnchor: 7, parentContainer: 7 },
+    endpoints: [
+      [0, 0],
+      [1500, 1500],
+    ],
+    stroke: { color: 0, width: 150, style: 1 },
+    placement: {
+      geometry: { treatAsCharacter: false },
+      position: source.position,
+      flow: { textWrap: 3, zOrder: 0, outsideMargins: [0, 0, 0, 0] },
+    },
+  };
+  content.lines = [line];
+  layout.width = 201;
+  layout.height = 300;
+  return { content, layout, source, root, line };
+}
+
+test('a floating HWP5 group covers its margins and the stroke beyond its frame once', () => {
+  const { content, layout } = groupWithLine();
+  const before = structuredClone({ content, layout });
+  const inventory = drawingCollisionInventory(content, layout);
+  assert.equal(inventory.state, 'collected', inventory.error);
+  // The offset starts at (0, 10). The margins move the line origin to (1, 12).
+  assert.deepEqual(inventory.footprints, [
+    {
+      kind: 'group',
+      section: 0,
+      node: 7,
+      pageOrdinal: 0,
+      rectangle: { x: 0, y: 10, width: 22, height: 23 },
+    },
+  ]);
+  assert.deepEqual([...inventory.groupNodes], ['0:7', '0:8']);
+  assert.deepEqual({ content, layout }, before);
+});
+
+test('a grouped line must belong to the sole matching foreground group on this page', () => {
+  for (const change of [
+    (x) => x.content.lines.splice(0),
+    (x) => x.content.lines.push(structuredClone(x.line)),
+    (x) => x.line.groupContext.parentContainer++,
+    (x) => x.line.groupContext.rootAnchor++,
+    (x) => x.line.anchorNode++,
+    (x) => x.line.paragraph++,
+    (x) => x.line.anchorUnit++,
+    (x) => (x.line.stroke.width = 0),
+    (x) => x.source.shape_children.splice(0),
+    (x) => x.source.shape_children.push({ node: 8, kind: 'line' }),
+    (x) => (x.source.flow.text_wrap = 0),
+    (x) => (x.source.has_caption = true),
+    (x) => (x.source.flow.outside_margins[0] = -1),
+    (x) => x.root.source.component_node++,
+    (x) => x.root.source.kind_id++,
+    (x) => x.root.hostParagraph++,
+    (x) => x.layout.rows.push(structuredClone(x.layout.rows[0])),
+    (x) => (x.layout.placedContainers = [{ section: 0, containerNode: 7, pageOrdinal: 0 }]),
+  ]) {
+    const x = groupWithLine();
+    change(x);
+    assert.equal(
+      drawingCollisionInventory(x.content, x.layout).state,
+      'unavailable',
+      String(change),
+    );
+  }
+});

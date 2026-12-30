@@ -1,3 +1,6 @@
+import { drawingPageReference } from './drawing-page-reference.mjs';
+import { placeGroupedRoot } from './grouped-root-placement.mjs';
+import { objectCollisionBox } from './object-collision-box.mjs';
 import { groupShapeChildren } from './group-shape-children.mjs';
 import { projectGroupedPicturePage } from './grouped-picture-page-projection.mjs';
 
@@ -10,8 +13,43 @@ const boxValid = (b) =>
   b.width > 0 &&
   b.height > 0;
 
+function floatingGroupPlacement(root, content, layout) {
+  const source = root.source;
+  if (
+    content.format !== 'hwp5' ||
+    source.geometry?.treat_as_character !== false ||
+    source.flow?.text_wrap !== 3 ||
+    source.has_caption ||
+    source.affect_line_spacing ||
+    !Array.isArray(source.shape_children) ||
+    !source.shape_children.length
+  )
+    return null;
+  const raw = content.hwp5Drawings?.filter(
+    (d) => d.section === root.section && d.componentNode === root.containerNode,
+  );
+  if (
+    raw?.length !== 1 ||
+    raw[0].source?.kind_id !== 0x24636f6e ||
+    raw[0].source.component_node !== root.containerNode ||
+    raw[0].hostParagraph !== root.hostParagraph ||
+    raw[0].anchorUnit !== root.anchorUnit
+  )
+    return null;
+  const selected = drawingPageReference(root, content.paragraphs, layout.rows);
+  if (selected.state !== 'selected') return null;
+  const placed = placeGroupedRoot(source, selected.boxes, selected.host);
+  if (placed.state !== 'placed') return null;
+  return {
+    pageOrdinal: selected.host.pageOrdinal,
+    rectangle: placed.rectangle,
+    outerRectangle: objectCollisionBox(placed.rectangle, source.flow.outside_margins),
+  };
+}
+
 // A group is one obstacle, including children extending beyond its reserved frame.
-export function inlineGroupCollisionFootprints(content, layout) {
+export function inlineGroupCollisionFootprints(content, layout, groupedLines = new Map()) {
+  const coveredLines = new Set();
   const fail = (error) => ({ state: 'unavailable', error }),
     covered = new Set(),
     drawingIds = new Set(),
@@ -27,14 +65,16 @@ export function inlineGroupCollisionFootprints(content, layout) {
       covered.add(id);
     };
     for (const root of containers.filter((c) => c.source?.group_context === null)) {
-      if (
-        root.source.container_node !== root.containerNode ||
-        root.source.geometry?.treat_as_character !== true
-      )
+      if (root.source.container_node !== root.containerNode)
         throw Error('UnsupportedGroupCollisionPlacement');
       const placed = (layout.placedContainers ?? []).filter(
         (p) => p.section === root.section && p.containerNode === root.containerNode,
       );
+      if (root.source.geometry?.treat_as_character !== true) {
+        const position = floatingGroupPlacement(root, content, layout);
+        if (!position || placed.length) throw Error('UnsupportedGroupCollisionPlacement');
+        placed.push(position);
+      }
       if (
         placed.length !== 1 ||
         !boxValid(placed[0].outerRectangle) ||
@@ -96,6 +136,19 @@ export function inlineGroupCollisionFootprints(content, layout) {
                 throw Error('IncompleteGroupCollisionChildren');
               projected = matches[0];
             }
+          } else if (child.kind === 'line' && content.format === 'hwp5') {
+            const id = key(root.section, child.node);
+            const entry = groupedLines.get(id);
+            if (
+              !entry ||
+              entry.line.groupContext.rootAnchor !== root.containerNode ||
+              entry.line.groupContext.parentContainer !== parent.containerNode ||
+              entry.line.paragraph !== root.hostParagraph ||
+              entry.line.anchorUnit !== root.anchorUnit
+            )
+              throw Error('IncompleteGroupCollisionChildren');
+            projected = entry.footprint;
+            coveredLines.add(id);
           } else if (child.kind === 'picture') {
             pictureIds.add(key(root.section, child.node));
             const sources = (content.pictures ?? []).filter(
@@ -140,6 +193,7 @@ export function inlineGroupCollisionFootprints(content, layout) {
       });
     }
     if (
+      groupedLines.size !== coveredLines.size ||
       seenContainers.size !== containers.length ||
       (layout.placedContainers ?? []).some((p) => !covered.has(key(p.section, p.containerNode)))
     )

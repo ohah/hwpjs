@@ -3,6 +3,10 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 // A line in the foreground of a cell is attached to its paragraph, not to
 // the body paragraph holding the table. The table provides the reference box.
 export function cellOverlayPosition(source) {
+  return foregroundCellPosition(source) && source.position.flags[2] === true;
+}
+
+function foregroundCellPosition(source) {
   const position = source?.position;
   return (
     source?.geometry?.treat_as_character === false &&
@@ -11,14 +15,14 @@ export function cellOverlayPosition(source) {
     !source.affect_line_spacing &&
     position?.flags?.[0] === false &&
     position.flags[1] === true &&
-    position.flags[2] === true &&
+    typeof position.flags[2] === 'boolean' &&
     position.relations?.length === 4 &&
     [2, 3, 0, 0].every((v, i) => position.relations[i] === v)
   );
 }
 
 export function cellGroupOwner(content, drawing, placement) {
-  if (content.format !== 'hwp5' || !cellOverlayPosition(placement)) return null;
+  if (content.format !== 'hwp5' || !foregroundCellPosition(placement)) return null;
   const group = drawing.source.group_context;
   if (group?.depth !== 1 || group.root_anchor !== group.parent_container) return null;
   const root = content.hwp5Drawings?.filter(
@@ -27,7 +31,7 @@ export function cellGroupOwner(content, drawing, placement) {
   if (
     root?.length !== 1 ||
     root[0].source.kind_id !== 0x24636f6e ||
-    root[0].source.flags !== 0x046a6310 ||
+    root[0].source.flags !== (placement.position.flags[2] ? 0x046a6310 : 0x046a2310) ||
     root[0].hostParagraph !== drawing.hostParagraph ||
     root[0].anchorUnit !== drawing.anchorUnit
   )

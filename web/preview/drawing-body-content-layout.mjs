@@ -26,6 +26,7 @@ import { pictureTextMeasure } from './picture-text-measurement.mjs';
 import { resolveDrawingWrapReservations } from './drawing-wrap-reservations.mjs';
 import { withInlineDrawingCollisionSources } from './inline-drawing-collision-sources.mjs';
 import { retainedGroupDrawingOwnership } from './retained-group-drawing-ownership.mjs';
+import { restrictDrawingPlacement } from './drawing-restricted-placement.mjs';
 import { drawingNeedsCollision } from './drawing-collision-policy.mjs';
 import { behindTextboxScopeError } from './behind-textbox-scene.mjs';
 
@@ -381,7 +382,15 @@ function layoutDrawingBodyAttempt(
         : {}),
     });
   }
-  if (preparedDrawings.some((item) => drawingNeedsCollision(item.drawing.source))) {
+  const fixedGroups = new Set(
+    cellGroups
+      .filter(({ placementSource }) => placementSource.position.flags[2] === false)
+      .map(({ placementSource }) => placementSource),
+  );
+  if (
+    fixedGroups.size ||
+    preparedDrawings.some((item) => drawingNeedsCollision(item.drawing.source))
+  ) {
     const collisionContent = withInlineDrawingCollisionSources(
       { ...collisionSource, drawings: [...collisionSource.drawings, ...retainedDrawings] },
       body,
@@ -436,6 +445,35 @@ function layoutDrawingBodyAttempt(
           f.node === item.drawing.drawingNode,
       );
       own.rectangle = restricted.collisionFootprint;
+    }
+    // Check the whole cell group after movable drawings settle. Its children
+    // share a single anchor, so moving just one child would break the group.
+    for (const source of fixedGroups) {
+      const root = content.containers.find((c) => c.source === source);
+      const scope = drawingCellCollisionScope(
+        root,
+        collisionContent,
+        { ...body, rows, placedDrawings: [...(body.placedDrawings ?? []), ...placedDrawings] },
+        inventory,
+      );
+      if (scope.state !== 'scoped') return scope;
+      const own = scope.inventory.footprints.find(
+        (f) => f.kind === 'group' && f.section === root.section && f.node === root.containerNode,
+      );
+      if (!own) return unavailable('IncompleteGroupCollisionPlacement');
+      const checked = restrictDrawingPlacement(
+        own.rectangle,
+        scope.body,
+        scope.inventory.footprints.filter((f) => f !== own),
+        {
+          section: root.section,
+          pageOrdinal: own.pageOrdinal,
+          restrictToBody: false,
+          allowOverlap: false,
+        },
+      );
+      if (checked.state !== 'placed' || checked.blockers?.length)
+        return unavailable('UnsupportedFixedDrawingCollision');
     }
     rows.length = 0;
     for (const row of [...body.rows, ...pictureRows]) rows.push(row);

@@ -27,7 +27,34 @@ export function drawingCollisionInventory(content, layout) {
     )
   )
     return fail('IncompleteDrawingCollisionLayout');
-  const groups = inlineGroupCollisionFootprints(content, layout);
+  if (content.lineErrors?.length) return fail('IncompleteLineCollisionInventory');
+  const groupedLines = new Map();
+  let placedLines = [];
+  if (content.lines?.length) {
+    try {
+      const layers = previewLineLayers(content, layout, layout.width);
+      placedLines = [...layers.front, ...layers.behind];
+      if (layers.unavailable.length || placedLines.length !== content.lines.length)
+        return fail('IncompleteLineCollisionInventory');
+      for (const item of placedLines) {
+        const line = item.line;
+        if (content.format !== 'hwp5' || !line.groupContext) continue;
+        const id = key(line.section, line.anchorNode);
+        const footprint = lineCollisionFootprint(line, item);
+        if (
+          !footprint ||
+          !Number.isSafeInteger(line.anchorNode) ||
+          line.anchorNode < 0 ||
+          groupedLines.has(id)
+        )
+          return fail('IncompleteLineCollisionInventory');
+        groupedLines.set(id, { line, footprint });
+      }
+    } catch {
+      return fail('IncompleteLineCollisionInventory');
+    }
+  }
+  const groups = inlineGroupCollisionFootprints(content, layout, groupedLines);
   if (groups.state !== 'collected') return groups;
   if (
     (content.hwp5Drawings ?? []).some(
@@ -46,7 +73,6 @@ export function drawingCollisionInventory(content, layout) {
       tableNode: first?.tableNode,
     };
   }
-  if (content.lineErrors?.length) return fail('IncompleteLineCollisionInventory');
   const footprints = [...groups.footprints],
     expected = new Set(groups.covered);
   const localPictureBindings = [],
@@ -92,11 +118,8 @@ export function drawingCollisionInventory(content, layout) {
         );
         if (anchors.length !== 1) throw new Error('IncompleteLineCollisionInventory');
       }
-      const layers = previewLineLayers(content, layout, layout.width);
-      const placed = [...layers.front, ...layers.behind];
-      if (layers.unavailable.length || placed.length !== content.lines.length)
-        throw new Error('IncompleteLineCollisionInventory');
-      for (const item of placed) {
+      for (const item of placedLines) {
+        if (content.format === 'hwp5' && item.line.groupContext) continue;
         const footprint = lineCollisionFootprint(item.line, item);
         const node = item.line.anchorNode;
         if (Array.isArray(content.hwp5Drawings)) {
