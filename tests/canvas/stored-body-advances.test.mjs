@@ -101,7 +101,12 @@ test('complete HWPX lines fit by ink, advance by saved height and retain only un
       /InvalidParagraphFlow/,
     );
   }
+  // Ordinary heights and their 160% style already agree. Retain the renderer’s metrics
+  // when conversion preserved that redundant measurement with the paragraph.
+  const ordinary = structuredClone(content);
+  for (const flow of ordinary.paragraphFlows) flow.stored_single_line.spacing = 720;
   const noCache = structuredClone(content);
   for (const flow of noCache.paragraphFlows) delete flow.stored_single_line;
   assert.equal(layout(noCache).pages.length, 1);
+  assert.deepEqual(rowInfo(layout(ordinary)), rowInfo(layout(noCache)));
 });

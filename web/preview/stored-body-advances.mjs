@@ -1,3 +1,4 @@
+import { hwp5LineSpacing } from './hwp5-line-spacing.mjs';
 import { LINE_ASCENT } from './row-baseline.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { paragraphSpacing, lineRoom } from './paragraph-geometry.mjs';
@@ -21,6 +22,7 @@ export function storedBodyAdvances(content, rows, flows, page) {
     const paragraph = content.paragraphs[i];
     const flow = flows[i];
     const line = flow.stored_single_line;
+    const spacing = paragraphSpacing(row.paragraphShape);
     if (
       flow.host !== 'body' ||
       !flow.top_level ||
@@ -39,24 +41,30 @@ export function storedBodyAdvances(content, rows, flows, page) {
       row.numberPrefix ||
       row.textTop !== 0 ||
       row.paragraphShape?.spacingFormat !== 'hwpx' ||
-      paragraphSpacing(row.paragraphShape).kind !== 0
+      spacing.kind !== 0
     )
       return rows;
-    if (!line) {
+    if (
+      line &&
+      (![line.width, line.height, line.spacing].every(Number.isSafeInteger) ||
+        (line.width !== Math.round(page.width * 75) &&
+          line.width !== Math.round(lineRoom(page.width) * 75)) ||
+        row.paragraphX !== 0 ||
+        row.width !== page.width ||
+        line.height < Math.round(row.textHeight * 75) ||
+        line.spacing < 0)
+    )
+      return rows;
+    // HWP conversions can carry the same percentage in the style and the saved line.
+    // A redundant advance must not replace the current font measurement with an old one.
+    if (
+      !line ||
+      hwp5LineSpacing(spacing.kind, spacing.value, line.height)?.extra === line.spacing
+    ) {
       result.push({ ...row, y });
       y += row.height;
       continue;
     }
-    if (
-      ![line.width, line.height, line.spacing].every(Number.isSafeInteger) ||
-      (line.width !== Math.round(page.width * 75) &&
-        line.width !== Math.round(lineRoom(page.width) * 75)) ||
-      row.paragraphX !== 0 ||
-      row.width !== page.width ||
-      line.height < Math.round(row.textHeight * 75) ||
-      line.spacing < 0
-    )
-      return rows;
     const height = hwpUnitPixels(line.height + line.spacing);
     if (height > page.height || height <= 0) return rows;
     // A taller stored line moves the glyphs down to its baseline without changing their size.
