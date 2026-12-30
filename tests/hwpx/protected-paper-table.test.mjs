@@ -1,3 +1,5 @@
+import { drawingCellCollisionScope } from '../../web/preview/drawing-cell-collision-scope.mjs';
+import { restrictDrawingLayout } from '../../web/preview/drawing-restricted-layout.mjs';
 import { paperTextboxOverlay } from '../../web/preview/paper-textbox-overlay.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -237,4 +239,82 @@ test('용지 기준 HWP5 표의 원본 크기와 양쪽 위치가 맞을 때만 
   assert(
     project({ ...documentTable(false, true), layoutSource: raw }).result.footprint.height > 60,
   );
+});
+
+test('a paragraph picture and its unfilled HWP5 outline stay together inside the page', () => {
+  const overlap = () => ({ relations: [2, 2, 0, 0], flags: [false, true, true, null] });
+  const drawing = {
+    section: 0,
+    drawingNode: 6,
+    hostParagraph: 2,
+    anchorUnit: 1,
+    fillPlan: { state: 'none' },
+    source: {
+      geometry: { treat_as_character: false, width: 2400, height: 2400 },
+      flow: { text_wrap: 3, z_order: 5, outside_margins: [0, 0, 0, 0] },
+      position: overlap(),
+      text: null,
+      caption: null,
+      group_context: null,
+      round_rate: 0,
+      stroke: { style: 1, width: 150 },
+      paint: { shadow_type: 0 },
+      rendering: { matrix: [1, 0, 0, 0, 1, 0], angle: 0, flip: [false, false], reverse: null },
+      rendering_corners: [
+        [0, 0],
+        [2400, 0],
+        [2400, 2400],
+        [0, 2400],
+      ],
+    },
+  };
+  const picture = {
+    section: 0,
+    pictureNode: 3,
+    paragraph: 2,
+    owner: { anchorNode: 3 },
+    position: overlap(),
+    geometry: { treatAsCharacter: false },
+    transform: { identity: true },
+    flow: { textWrap: 0, zOrder: 1, outsideMargins: [0, 0, 0, 0] },
+  };
+  const host = { section: 0, paragraph: 2, text: '\ufffc\ufffc' };
+  const content = { format: 'hwp5', pictures: [picture], paragraphs: [host] };
+  const layout = {
+    pages: [page],
+    rows: [{ ...host, ...area, kind: 'text', startUnit: 0, endUnit: 2, pageOrdinal: 0 }],
+  };
+  const item = (node, kind, x, w) => ({
+    section: 0,
+    pageOrdinal: 0,
+    node,
+    kind,
+    rectangle: { x, y: x, width: w, height: w },
+  });
+  const own = item(6, 'drawing', 30, 32);
+  const photo = item(3, 'picture', 31, 30);
+  const extra = item(7, 'table', 200, 60);
+  const inventory = { state: 'collected', footprints: [own, photo, extra] };
+  const scope = () => drawingCellCollisionScope(drawing, content, layout, inventory).inventory;
+  assert.deepEqual(scope().footprints, [own, extra]);
+  const prepared = { state: 'placed', pageOrdinal: 0, rows: [], rectangle: own.rectangle };
+  const place = () => restrictDrawingLayout(drawing, prepared, scope(), area).rectangle.y;
+  assert.equal(place(), 30);
+  for (const [target, key, value] of [
+    [picture.position.flags, 2, false],
+    [drawing.source.position.flags, 2, false],
+    [picture, 'paragraph', 0],
+    [picture.flow, 'zOrder', 10],
+    [drawing.fillPlan, 'state', 'solid'],
+    [photo.rectangle, 'x', 29],
+    [drawing.source.stroke, 'width', 75],
+    [content, 'format', 'hwpx'],
+    [inventory, 'footprints', [own, photo, item(4, 'picture', 31, 30)]],
+  ]) {
+    const old = target[key];
+    target[key] = value;
+    assert.equal(place(), 61, String(key));
+    target[key] = old;
+  }
+  assert.deepEqual(inventory.footprints, [own, photo, extra]);
 });

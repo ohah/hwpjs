@@ -1,3 +1,4 @@
+import { hwp5PictureQuarterTurn } from './hwp5-picture-quarter-turn.mjs';
 import { hwp5DrawingGeometry } from './hwp5-drawing-geometry.mjs';
 import { validateHwp5PictureSources } from '../../js/hwp5-picture-sources.mjs';
 import { validateHwp5DrawingLocalTransforms } from '../../js/hwp5-drawing-local-transforms.mjs';
@@ -138,6 +139,7 @@ export function projectHwp5PictureGeometry(content) {
           reverseApplicable: false,
           unknownMatrixNodes: 0,
           unknownComponentAttributes: (owner.attributes & ~3) >>> 0,
+          ...(source.text_wrap === 1 && hwp5PictureQuarterTurn(content, owner, m, tail)),
         },
         renderingCorners: corners,
         ...(tone ? { bitmapTone: tone } : {}),

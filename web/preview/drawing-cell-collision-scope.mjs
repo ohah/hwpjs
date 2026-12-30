@@ -1,3 +1,4 @@
+import { hwp5PictureOutlineOverlay } from './hwp5-picture-outline-overlay.mjs';
 import { paperTextboxOverlay } from './paper-textbox-overlay.mjs';
 import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { validateNestedTableOwnership } from './nested-table-ownership.mjs';
@@ -21,6 +22,13 @@ export function drawingCellCollisionScope(drawing, content, layout, inventory) {
   );
   if (!page) return fail('IncompleteDrawingCollisionScope');
   if (!owners[0].tableCell) {
+    const frame = hwp5PictureOutlineOverlay(drawing, content, inventory, page);
+    if (frame)
+      return {
+        state: 'scoped',
+        body: page.page,
+        inventory: { ...inventory, footprints: inventory.footprints.filter((f) => f !== frame) },
+      };
     const overlay = paperTextboxOverlay(drawing, content, layout, inventory, page);
     if (!overlay) return { state: 'scoped', body: page.page, inventory };
     return {

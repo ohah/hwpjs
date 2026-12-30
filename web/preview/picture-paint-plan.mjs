@@ -73,15 +73,21 @@ export function picturePaintPlan(picture) {
 // 한컴에서 확인한 독립 그림에 한해, 현재 크기와 중심이 바깥 틀을 가리킬 때만 적용합니다.
 function uprightQuarterTurn(picture) {
   const { imageSource, geometry: g, transform, owner, crop } = picture;
-  const turn = imageSource?.quarterTurn;
+  const hwp5 = picture.source != null && imageSource == null;
+  const turn = hwp5 ? transform.quarterTurn : imageSource?.quarterTurn;
   if (
     turn?.rotateImage !== true ||
     turn.angle !== transform.angle ||
     ![90, 270].includes(turn.angle) ||
-    imageSource.state !== 'observed' ||
-    imageSource.borderState !== 'absent' ||
-    !['absent', 'empty'].includes(imageSource.effectsState) ||
-    imageSource.unknownAttributes !== 0 ||
+    (hwp5
+      ? transform.unknownComponentAttributes !== 0x80000 ||
+        picture.flow?.textWrap !== 1 ||
+        picture.recordNode !== picture.source.picture_node ||
+        picture.pictureNode !== picture.source.component_node
+      : imageSource.state !== 'observed' ||
+        imageSource.borderState !== 'absent' ||
+        !['absent', 'empty'].includes(imageSource.effectsState) ||
+        imageSource.unknownAttributes !== 0) ||
     hasPictureSourceErrors(picture) ||
     !owner ||
     owner.anchorNode !== picture.pictureNode ||

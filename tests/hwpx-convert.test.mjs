@@ -8,6 +8,7 @@ import {
   supportsHwpxConversion,
 } from '../js/hwpx-convert.mjs';
 import { projectHwp5PictureGeometry } from '../web/preview/hwp5-picture-geometry.mjs';
+import { picturePaintPlan } from '../web/preview/picture-paint-plan.mjs';
 import { pictureResizeTarget } from '../web/preview/picture-resize-target.mjs';
 import { layoutHwp5PageContent } from '../web/preview/hwp5-page-layout.mjs';
 import { createPlaceholderPageLayout } from '../web/preview/object-placeholder-layout.mjs';
@@ -459,4 +460,54 @@ sys.stdout.buffer.write(buf.getvalue())
   const changed = structuredClone(content);
   changed.paragraphs[0].structuralAnchors.pop();
   assert.throws(() => projectHwp5ColumnFlow(changed), /AmbiguousHwp5ColumnFlow/);
+});
+
+test('a converted upright quarter turn needs the original matrices, frame and matching owner', async () => {
+  const { bytes } = await convertHwpxToHwp5(wasm, fixture('shapepict-scaled.hwpx'));
+  const { content, runtime } = await open('hwp5', bytes);
+  await runtime.request({ kind: 'close' });
+  const root = content.hwp5Drawings[0].source;
+  const [component] = content.hwp5DrawingComponents;
+  const [tail] = content.hwp5PictureTails;
+  const [move, scale, rotate] = content.hwp5DrawingMatrices;
+  Object.assign(root, {
+    component_attributes: 0x80000,
+    rotation_angle: 90,
+    current_width: root.height,
+    current_height: root.width,
+  });
+  Object.assign(component, {
+    attributes: 0x80000,
+    rotation_angle: 90,
+    current_width: root.height,
+    current_height: root.width,
+    rotation_x: root.width / 2,
+    rotation_y: root.height / 2,
+  });
+  Object.assign(tail, { image_width: root.width, image_height: root.height });
+  const observe = () => picturePaintPlan(projectHwp5PictureGeometry(content).pictures[0]).state;
+  const original = structuredClone(content);
+  assert.equal(observe(), 'plain');
+  assert.deepEqual(content, original);
+  for (const [target, key, value] of [
+    [root, 'component_attributes', 0x180000],
+    [component, 'rotation_x', 0],
+    [component, 'current_width', root.width],
+    [component, 'owner_node', 0],
+    [component, 'section', 1],
+    [tail, 'image_height', root.height + 1],
+    [move, 'bits', scale.bits],
+    [scale, 'bits', move.bits],
+    [rotate, 'bits', scale.bits],
+    [rotate, 'owner_node', 0],
+    [content, 'hwp5DrawingComponents', [component, component]],
+    [content, 'hwp5DrawingMatrices', [move, scale]],
+  ]) {
+    const old = target[key];
+    target[key] = value;
+    assert.equal(observe(), 'unsupported_transform', key);
+    target[key] = old;
+  }
+  root.rotation_angle = component.rotation_angle = 270;
+  assert.equal(observe(), 'plain');
 });

@@ -1,3 +1,4 @@
+import { projectHwp5RectangleGeometry } from '../../web/preview/hwp5-rectangle-geometry-projection.mjs';
 import { measureInlineDrawingContent } from '../../web/preview/inline-drawing-measurement.mjs';
 import { layoutInlineDrawingPageContent } from '../../web/preview/inline-drawing-page-content.mjs';
 import test from 'node:test';
@@ -401,4 +402,73 @@ test('outer margins reserve line space without stretching the frame or translati
   assert.deepEqual(place(collect()).rectangle, { x: 40, y: 100, width: 60, height: 1984 / 75 });
   drawing.source.flow.outside_margins = [0, 0, 0, -1];
   assert.equal(collect().error, 'InvalidInlineDrawingMargins');
+});
+
+test('protected inline HWP5 text uses the declared frame without replacing the stored points', () => {
+  const box = (w, h) => [
+    [0, 0],
+    [w, 0],
+    [w, h],
+    [0, h],
+  ];
+  const source = {
+    control_node: 2,
+    component_node: 3,
+    paragraph_node: 0,
+    kind_id: 0x24726563,
+    flags: 0x83a2211,
+    width: 16968,
+    height: 1284,
+    original_width: 69504,
+    original_height: 6768,
+    current_width: 69504,
+    current_height: 6768,
+    offset_x: 0,
+    offset_y: 0,
+    component_offset_x: 0,
+    component_offset_y: 0,
+    component_attributes: 0x01080000,
+    rotation_angle: 0,
+    matrix_pairs: 1,
+    component_extra_bytes: 56,
+    instance_id: 1,
+    z_order: 2,
+    outer_margins: [56, 56, 0, 0],
+    prevent_page_break: 0,
+    description_bytes: 0,
+    object_extra_bytes: 0,
+  };
+  const corners = {
+    section: 0,
+    component_node: 3,
+    rectangle_node: 4,
+    round_rate: 0,
+    points: box(69504, 6768),
+    raw_points: box(69504, 6768),
+  };
+  const matrix = [1, 0, 0, 0, 1, 0];
+  const content = {
+    hwp5Drawings: [{ section: 0, controlNode: 2, componentNode: 3, source }],
+    hwp5DrawingLocalTransforms: [{ section: 0, component_node: 3, owner_node: 2, matrix }],
+    hwp5DrawingCorners: [corners],
+  };
+  const before = structuredClone(content);
+  const read = () => projectHwp5RectangleGeometry(content).drawings[0].source;
+  assert.deepEqual(read().rendering_corners, box(16968, 1284));
+  assert.deepEqual(read().rectangle.points, box(69504, 6768));
+  assert.deepEqual(content, before);
+  for (const [target, key, value] of [
+    [source, 'flags', source.flags & ~(1 << 20)],
+    [source, 'flags', source.flags & ~1],
+    [source, 'component_attributes', 0x01080001],
+    [source, 'current_width', 16968],
+    [source, 'rotation_angle', 90],
+    [matrix, 4, 2],
+    [corners, 'raw_points', box(69504, 6767)],
+  ]) {
+    const old = target[key];
+    target[key] = value;
+    assert.deepEqual(read().rendering_corners, box(69504, 6768), key);
+    target[key] = old;
+  }
 });
