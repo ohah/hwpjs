@@ -488,3 +488,69 @@ test('외부 고딕 TTF Batang은 웹 글꼴 대신 인쇄된 영문 폭으로 �
     fallsBack();
   }
 });
+
+test('표 안에서 한글과 영문에 함께 지정한 한양신명조 HFT의 줄 끝을 맞춘다', () => {
+  const name = '한양신명조';
+  const xml = {
+    format: 'hwpx',
+    font: { type: 'HFT', face: name, isEmbedded: '0' },
+    typeInfo: {
+      familyType: 'FCAT_MYUNGJO',
+      weight: '0',
+      proportion: '0',
+      contrast: '0',
+      strokeVariation: '0',
+      armStyle: '0',
+      letterform: '0',
+      midline: '0',
+      xHeight: '0',
+    },
+  };
+  const raw = { attributes: 0x42, typeInfo: [1, ...Array(9).fill(0)] };
+  const named = { ...raw, attributes: 0x62, defaultName: 'HY Sinmyeongjo' };
+  function measure(
+    meta,
+    { latin = meta, hangul = meta, tableCell = true, bold = false, italic = false } = {},
+  ) {
+    const font = style(name, {
+      format: meta.format ?? 'hwp5',
+      characterShapes: [{ id: 0, height: 1200, bold, italic }],
+      fontFaceMetadata: [
+        { language: 'hangul', id: 0, substitute: null, ...hangul },
+        { language: 'latin', id: 0, substitute: null, ...latin },
+      ],
+      characterFontMetrics: [
+        { id: 0, values: { ratio: Array(7).fill(100), spacing: Array(7).fill(0) } },
+      ],
+    });
+    const run = createPreviewTextMeasure(context, font);
+    return (text) => {
+      const row = { ...paragraph(text, {}), tableCell };
+      return Array.from(text, (ch, i) => run(ch, row, i, 'text').width * 75);
+    };
+  }
+  for (const meta of [raw, named, xml]) {
+    const widths = measure(meta);
+    const line = '1.1.1 수면비행선박은 비행기와 선박의 중간형태로 구조는 수상 및 수면 위 대기';
+    const units = (text) => widths(text).reduce((a, b) => a + b, 0);
+    assert.ok(units(line) <= 44008);
+    assert.ok(units(line + ' 중') > 44008);
+    for (const [i, actual] of widths('가1.)A').entries())
+      near(actual, [1164, 660, 384, 384, 848][i]);
+    for (const change of [
+      { bold: true },
+      { italic: true },
+      { tableCell: false },
+      { latin: { ...meta, substitute: { name: '대체' } } },
+    ])
+      assert.notEqual(measure(meta, change)('가')[0], widths('가')[0]);
+  }
+  for (const meta of [
+    { ...named, defaultName: '다른 글꼴' },
+    { ...raw, typeInfo: [2, ...Array(9).fill(0)] },
+    { ...xml, font: { ...xml.font, isEmbedded: '1' } },
+    { ...xml, font: { ...xml.font, binaryItemIDRef: 'ref' } },
+    { ...xml, typeInfo: { ...xml.typeInfo, weight: '6' } },
+  ])
+    assert.notEqual(measure(meta)('가')[0], 1164);
+});

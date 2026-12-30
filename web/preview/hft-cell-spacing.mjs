@@ -151,6 +151,32 @@ export function batangBodyWidth(format, sourceAt, source, shape, ch) {
   return (upper[code - 65] ?? lower[code - 97]) / 1000;
 }
 
+// The Mac Viewer prints both scripts in HCRBatang for this HFT profile.
+// HWPX omits the English default face name preserved by some HWP5 files.
+function sinmyeongjo(format, source) {
+  if (source?.name !== '한양신명조' || !plainHft(format, source)) return false;
+  const { font, typeInfo, attributes, defaultName } = source.metadata;
+  if (font?.binaryItemIDRef) return false;
+  if (format === 'hwpx')
+    return (
+      typeInfo?.familyType === 'FCAT_MYUNGJO' &&
+      typeInfo.weight === '0' &&
+      typeInfo.proportion === '0' &&
+      typeInfo.contrast === '0' &&
+      typeInfo.strokeVariation === '0' &&
+      typeInfo.armStyle === '0' &&
+      typeInfo.letterform === '0' &&
+      typeInfo.midline === '0' &&
+      typeInfo.xHeight === '0'
+    );
+  return (
+    format === 'hwp5' &&
+    ((attributes === 0x42 && !defaultName) ||
+      (attributes === 0x62 && defaultName === 'HY Sinmyeongjo')) &&
+    typeInfo.every((value, index) => value === (index === 0 ? 1 : 0))
+  );
+}
+
 // Neutral punctuation may inherit Hangul, even in the middle of a Latin run.
 // Check both font references before using the fallback's printed widths.
 export function batangCellWidth(format, sourceAt, source, shape, ch) {
@@ -172,7 +198,9 @@ export function batangCellWidth(format, sourceAt, source, shape, ch) {
   }
   if (!em) return null;
   const hangul = language === 'hangul' ? source : sourceAt(shape.id, '가', 0);
-  if (hangul?.name !== '휴먼명조') return null;
+  if (hangul?.name !== '휴먼명조' && hangul?.name !== '한양신명조') return null;
   const latin = language === 'latin' ? source : sourceAt(shape.id, 'A', 0);
+  if (language !== 'symbol' && sinmyeongjo(format, hangul) && sinmyeongjo(format, latin))
+    return em / 1000;
   return externalBatangPair(format, hangul, latin) ? em / 1000 : null;
 }
