@@ -300,6 +300,7 @@ export function measureNestedTable(
                 {
                   ...input,
                   captionParagraphs: content.paragraphs,
+                  compactTerminalAdvance,
                   maxRows: input.maxRows - rows.length,
                 },
                 paragraph,

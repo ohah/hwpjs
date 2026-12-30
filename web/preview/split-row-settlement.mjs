@@ -1,3 +1,4 @@
+import { canTrimAfterPictures } from './cell-picture-text-tail.mjs';
 import { tableCellInsets } from './table-insets.mjs';
 import { tableCellRowInk, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
 import { cellRowSplitPolicy } from './cell-row-split-policy.mjs';
@@ -76,7 +77,27 @@ export function settleSplitRow(
     let height = flow.height;
     if (start !== Infinity) {
       // A table in the cell that no page can hold is cut between its own lines.
-      if (anchored(flow) || flow.boxes?.some((box) => box.height > page)) return null;
+      if (
+        (anchored(flow) &&
+          !(
+            table.columns === 1 &&
+            row === rows.length - 1 &&
+            canTrimAfterPictures(
+              {
+                ...boxes[index],
+                section: table.section,
+                tableNode: table.tableNode,
+                listNode: cell.listNode,
+              },
+              flow,
+              insets,
+              cut - offset,
+              start,
+            )
+          )) ||
+        flow.boxes?.some((box) => box.height > page)
+      )
+        return null;
       behind = true;
       const shift = cut - (offset + start) + EPSILON;
       if (Math.abs(shift) > 2 * EPSILON) {

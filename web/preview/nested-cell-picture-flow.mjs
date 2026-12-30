@@ -93,24 +93,26 @@ export function measureNestedCellPictureParagraph(
     kind === 'text' && overlays.includes(unit) && text !== ''
       ? { ...textMeasurement(input.measure('', owner, unit, kind)), width: 0 }
       : input.measure(text, owner, unit, kind);
+  const { compactTerminalAdvance = true } = input;
   let flow = entries.length
     ? measureInlineObjectParagraph(paragraph, entries, input.width, measure, {
         maxRows: input.maxRows,
         allowLineOverflow: overflow !== 'reject',
         compactLines: true,
+        compactTerminalAdvance,
         includeTerminalAfter: paragraph !== input.paragraphs.at(-1),
         zeroWidthUnits: overlays,
         pictureFlow,
       })
-    : compactTerminalTextFlow(
-        layoutContent(
-          { ...pictureFlow, paragraphs: [paragraph], limited: false },
-          input.width,
-          measure,
-          input.maxRows,
-          { documentBody: true, includeTerminalAfter: paragraph !== input.paragraphs.at(-1) },
-        ),
+    : layoutContent(
+        { ...pictureFlow, paragraphs: [paragraph], limited: false },
+        input.width,
+        measure,
+        input.maxRows,
+        { documentBody: true, includeTerminalAfter: paragraph !== input.paragraphs.at(-1) },
       );
+  // Previously placed pictures stay in the flow for all remaining paragraphs in this cell.
+  if (!entries.length && compactTerminalAdvance) flow = compactTerminalTextFlow(flow);
   if (flow.state === 'unavailable')
     return flow.error === 'UnsupportedInlinePictureFlow'
       ? { ...flow, error: 'UnsupportedNestedCellPictureSource' }

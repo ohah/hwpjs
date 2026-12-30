@@ -1,3 +1,5 @@
+import { settleSplitRow } from '../../web/preview/split-row-settlement.mjs';
+import { measureNestedCellPictureParagraph } from '../../web/preview/nested-cell-picture-flow.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { planPageableCellCuts } from '../../web/preview/pageable-cell-cuts.mjs';
@@ -150,4 +152,131 @@ test('no line begins with a space as wide as a letter', () => {
   const rules = { latinWord: true, hangulWord: false };
   assert.equal(mayBreakBetween('계', '\u3000', rules), false);
   assert.equal(mayBreakBetween('\u3000', '계', rules), true);
+});
+
+// The earlier floating picture is still tracked when measuring a later paragraph.
+function afterPicture(spacingFormat, last, inlineHeight) {
+  const owner = { tableNode: 10, listNode: 11 };
+  const paragraph = {
+    section: 0,
+    paragraph: 1,
+    tableCell: owner,
+    text: inlineHeight ? '가\ufffc나' : '가나다',
+    paragraphShape: { spacingFormat, modernSpacing: { attributes: 0, value: 160 }, after: 600 },
+  };
+  const picture = {
+    section: 0,
+    paragraph: 0,
+    cell: owner,
+    pictureNode: 5,
+    rectangle: { x: 0, y: 1, width: 10, height: 10 },
+    flow: { textWrap: 2, textFlow: 0 },
+  };
+  const flow = measureNestedCellPictureParagraph(
+    {
+      table: { tableNode: owner.tableNode },
+      cell: owner,
+      paragraphs: last ? [paragraph] : [paragraph, { ...paragraph, paragraph: 2 }],
+      width: 140,
+      maxRows: 10,
+      measure: (text) => ({ width: text.length * 12, height: 16 }),
+      compactTerminalAdvance: last,
+    },
+    paragraph,
+    inlineHeight ? [{ unit: 1, objectNode: 12, width: 10, height: inlineHeight }] : [],
+    [],
+    30,
+    [],
+    [picture],
+    'reject',
+  );
+  assert.equal(flow.rows[0].text, paragraph.text);
+  assert.deepEqual(flow.flowPictures, []);
+  if (inlineHeight) assert.equal(flow.anchors[0].height, inlineHeight);
+  return flow;
+}
+
+for (const format of ['hwpx', 'hwp5']) {
+  test(format + ' nested cell retains inter-paragraph leading after a floating picture', () => {
+    for (const h of [0, 8, 40]) {
+      const ink = Math.max(h, 16);
+      const continuing = afterPicture(format, false, h);
+      near(continuing.rows[0].height, ink + 9.6);
+      near(continuing.height, ink + 9.6 + 4);
+      const terminal = afterPicture(format, true, h);
+      near(terminal.rows[0].height, ink);
+      near(terminal.height, ink);
+    }
+  });
+}
+
+// A 16 px line at 160% leaves 9.6 px below it. Only the part that fits
+// belongs to the page that ends here.
+function carry(overrides = {}, options = {}) {
+  const owner = { section: 0, tableNode: 10, listNode: 11 };
+  const picture = {
+    ...owner,
+    paragraph: 1,
+    cell: owner,
+    rectangle: { x: 0, y: 0, width: 10, height: 10 },
+  };
+  const flow = {
+    height: 71.6,
+    flowPictures: [picture],
+    rows: [
+      { ...line(1, 11, 0), text: '\ufffc' },
+      { ...line(2, 11, 30), height: 25.6, textHeight: 16 },
+      { ...line(3, 11, 55.6), height: 16, textHeight: 16 },
+    ],
+    ...overrides,
+  };
+  const measured = {
+    flows: new Map([[11, flow]]),
+    grid: {
+      height: flow.height,
+      rows: [flow.height],
+      cells: [{ x: 0, y: 0, width: 90, height: flow.height }],
+    },
+  };
+  const result = settleSplitRow(
+    { section: 0, tableNode: 10, columns: 1, cells: [cell(0, 11, 1)], ...options },
+    measured,
+    0,
+    0,
+    50,
+    100,
+  );
+  assert.equal(flow.rows.at(-1).y, 55.6);
+  return result;
+}
+
+test('a continuing cell drops the remainder of the previous line spacing after all pictures', () => {
+  const adjusted = carry(),
+    flow = adjusted.flows.get(11);
+  near(flow.rows[2].y, 50);
+  near(flow.height, 66);
+  near(adjusted.grid.height, 66);
+  assert.equal(flow.flowPictures[0].rectangle.y, 0);
+  assert.equal(flow.rows[0].y, 0);
+  assert.equal(flow.rows[1].y, 30);
+});
+
+test('a picture, its caption or its owner at the cut keeps the original placement', () => {
+  const rectangle = { x: 0, y: 0, width: 20, height: 15 },
+    across = { ...rectangle, y: 40 };
+  const p = { section: 0, paragraph: 1, cell: { tableNode: 10, listNode: 11 }, rectangle };
+  for (const change of [
+    { rectangle: across },
+    { flowRectangle: across },
+    { captionRectangle: across },
+    { captionRows: [across] },
+    { paragraph: 2 },
+    { paragraph: 3 },
+    { paragraph: 4 },
+    { cell: { tableNode: 11, listNode: 11 } },
+  ])
+    assert.equal(carry({ flowPictures: [{ ...p, ...change }] }), null);
+  assert.equal(carry({ boxes: [across] }), null);
+  assert.equal(carry({ cellPageBreaks: [{ y: 50 }] }), null);
+  assert.equal(carry({}, { columns: 2 }), null);
 });

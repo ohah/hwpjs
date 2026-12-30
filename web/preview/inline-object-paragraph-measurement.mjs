@@ -152,7 +152,7 @@ export function measureInlineObjectParagraph(
     },
   );
   if (pictureFlow && !flow.spatialRows) return unavailable('UnsupportedInlinePictureFlow');
-  if (pictureFlow && compactLines) {
+  if (pictureFlow && compactLines && compactTerminalAdvance) {
     const originalRows = flow.rows;
     const occupiedRows = flow.rows.map((row) => {
       const ink = [...byUnit]
