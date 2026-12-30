@@ -6,7 +6,7 @@ import { tableSourceHorizontalLayout } from '../../web/preview/table-source-hori
 import { measureTableCells } from '../../web/preview/table-cell-measurement.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
 
-test('real Worker row-local table cells match independent XML through both measurement passes', async (t) => {
+test('real Worker preserves declared cell widths and places shared columns at the saved line widths', async (t) => {
   const path = 'reference/rhwp/samples/issue6298/copay_cap_tac_table_leading.hwpx';
   if (!existsSync(path)) {
     t.skip('reference fixture unavailable');
@@ -68,9 +68,33 @@ test('real Worker row-local table cells match independent XML through both measu
   assert.equal(result.state, 'measured', result.error);
   assert.equal(result.grid.columns, null);
   assert.equal(result.grid.width, expected.declaredWidth / 75);
+  // Derive the nine columns from unmerged XML cells. The final column
+  // has two declared widths. The last row reaches the full table width.
+  const edges = [0];
+  for (let column = 0; column < expected.columns; column++) {
+    const single = expected.cells.find(
+      (c) =>
+        c.column === column &&
+        c.columnSpan === 1 &&
+        (column + 1 < expected.columns || c.row + 1 === expected.rows),
+    );
+    assert.ok(single);
+    edges.push(edges.at(-1) + single.width);
+  }
+  assert.equal(edges.at(-1), expected.declaredWidth);
   for (const [index, cell] of expected.cells.entries()) {
     assert.equal(result.grid.cells[index].listNode, cell.listNode);
-    assert.equal(result.grid.cells[index].width, cell.width / 75);
+    const left = edges[cell.column];
+    const width = edges[cell.column + cell.columnSpan] - left;
+    assert.equal(result.grid.cells[index].x, left / 75);
+    assert.equal(result.grid.cells[index].width, width / 75);
+    // The file stores text room in multiples of four HWPUNIT. Only
+    // the line, never the cell box, has the 1440-unit minimum.
+    const { inset, widths } = expected.lines[index];
+    assert.ok(widths.length);
+    for (const saved of widths) {
+      assert.equal(saved, Math.max(1440, Math.floor((width - inset) / 4) * 4));
+    }
     const flow = result.flows.get(cell.listNode);
     for (const id of table.cells[index].paragraphs) {
       const p = content.paragraphs.find((p) => p.section === 0 && p.paragraph === id);

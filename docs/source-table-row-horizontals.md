@@ -21,3 +21,9 @@
 `mise exec -- node --test tests/hwpx/source-table-row-horizontals.test.mjs`는5/5·skip0입니다. 행별 폭·병합/rowSpan·순서 독립·작업 예산·잘못된 입력·선행/최종 측정의 동일 셀 폭과 실제 XML을 검사합니다. 기존 표 조각 검사까지 함께 실행하면26개 중25통과·1실패입니다. 실패는 기존 inline object height 기대800/실측812이며 HEAD의 table-grid만 주입한 대조 실행에서도 같습니다. 이 실패를 지우거나 성공으로 계수하지 않습니다. 대조 로더는 `/tmp/hwpjs-row-grid-baseline.rrAG8I/loader.mjs`입니다.
 
 새 경로를 현재 Worker/후보 WASM으로 실제 파일에 연결하면 기존 ConflictingSourceTableColumns를 통과하고 table1497/paragraph139의 TablePageWidthOverflow가 첫 제한으로 나옵니다. 전체 파일 성공·브라우저 조판 동치 또는 모든 픽스쳐 완료를 뜻하지 않습니다. 이 작업은 별도 실행 중인 caption API 게시 스냅샷에 포함되지 않습니다.
+
+## 선언 폭과 저장된 줄 폭 검증
+
+`copay_cap_tac_table_leading.hwpx`의 표 1295981299에서 원본 셀 폭과 배치 폭이 다릅니다. 첫 행 두 번째 셀의 선언 폭은 36,030 HWPUNIT입니다. 단일 열 셀로 구한 첫 두 열의 합은 10,568이고 마지막 행까지 포함한 전체 폭은 48,013입니다. 따라서 배치 폭은 37,445입니다. 좌우 여백 510씩을 빼고 4단위로 내리면 XML에 저장된 줄 폭 36,424가 됩니다.
+
+`source-row-table-worker.test.mjs`는 Worker에서 읽은 131개 셀의 선언 폭을 원본 XML과 계속 대조합니다. 배치 단계에서는 XML의 단일 열 셀들로 구한 좌표와 양쪽 경계의 차이를 검사하고, 여백과 최소 줄 폭 1,440을 반영해 [저장된 줄](hancom-line-layout.md) 131개 모두를 검증합니다. `source-table-row-horizontals.test.mjs`의 독립적인 원본 행별 폭 검사도 유지합니다.
