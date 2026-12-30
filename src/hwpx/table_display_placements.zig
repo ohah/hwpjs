@@ -9,6 +9,7 @@ pub const Placement = struct {
     anchor_unit: ?usize = null,
     /// A control or an object beside the text stands before the table in its paragraph.
     after_control: bool = false,
+    leading_char_shape_id: ?u32 = null,
 };
 
 pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index: usize) ![]Placement {
@@ -31,17 +32,18 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section_index:
             try @import("table_display_host.zig").currentOrdinalWithAnchor(current.paragraphs, section.first_paragraph, source.paragraph_template, binding.owner.table_node)
         else
             try @import("table_display_host.zig").currentOrdinal(current.paragraphs, section.first_paragraph, source.paragraph_template);
+        const host = &current.paragraphs[paragraph - section.first_paragraph];
+        const unit = if (direct_anchor) try @import("table_display_host.zig").anchorUnit(a, &section.tree, host, binding.owner.table_node) else null;
+        const leading = @import("table_leading_control.zig");
+        const run = if (direct_anchor and host.generated_id == null) try leading.leadingRun(a, &section.tree, binding.owner.table_node) else null;
         try output.append(a, .{
             .table_node = binding.owner.table_node,
             .paragraph = paragraph,
             .parent_table_node = if (source.parent_cell) |parent| parent.table_node else null,
             .parent_list_node = if (source.parent_cell) |parent| parent.list_node else null,
-            .anchor_unit = if (direct_anchor)
-                try @import("table_display_host.zig").anchorUnit(a, &section.tree, &current.paragraphs[paragraph - section.first_paragraph], binding.owner.table_node)
-            else
-                null,
-            .after_control = direct_anchor and current.paragraphs[paragraph - section.first_paragraph].generated_id == null and
-                try @import("table_leading_control.zig").precedes(a, &section.tree, binding.owner.table_node),
+            .anchor_unit = unit,
+            .after_control = run != null,
+            .leading_char_shape_id = if (unit == 0 and run != null) try leading.leadingShape(a, &section.tree, run.?, binding.owner.table_node) else null,
         });
     }
     return output.toOwnedSlice(a);

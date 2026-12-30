@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { decodeTablePlacements } from '../../js/table-placements-wire.mjs';
+import { attachTablePlacements } from '../../web/preview/table-placements-content.mjs';
+import { lineAboveWideTable } from '../../web/preview/line-above-wide-table.mjs';
 import test from 'node:test';
 import { trailingPageControlLine } from '../../web/preview/trailing-page-control-line.mjs';
 import { hwp5ParagraphBeforeGap } from '../../web/preview/hwp5-paragraph-before-gap.mjs';
@@ -461,4 +464,52 @@ test('줄보다 넓은 마지막 표 뒤의 쪽 번호 감추기 표식은 글�
   reject(hide, 'kind', 'restart');
   reject(table.sourceGeometry.geometry, 'treat_as_character', false);
   reject(paragraph, 'text', '\ufffc나');
+});
+
+test('HWPX 넓은 표 앞의 제어가 쓰는 글자 모양은 표 본문의 모양과 별개다', () => {
+  const wire = (version, flags, id = 0, unit = 0) => {
+    const bytes = new Uint8Array(version === 3 ? 40 : 36);
+    const v = new DataView(bytes.buffer);
+    bytes.set([72, 84, 80, 48 + version]);
+    v.setUint32(4, 1, true);
+    v.setUint32(8, 41, true);
+    v.setUint32(12, 1, true);
+    v.setUint32(28, unit, true);
+    v.setUint32(32, flags, true);
+    if (version === 3) v.setUint32(36, id, true);
+    return bytes;
+  };
+  const p = {
+    section: 0,
+    paragraph: 0,
+    text: '\ufffc',
+    characterRanges: [{ start: 0, end: 1, charShapeId: 26 }],
+    paragraphShape: { spacingFormat: 'hwpx', legacySpacingKind: 0, legacySpacing: 110 },
+  };
+  const content = { paragraphs: [p], tables: [{ section: 0, tableNode: 41 }] };
+  const place = (b) => {
+    attachTablePlacements(
+      { tablePlacements: () => decodeTablePlacements(b) },
+      [{ index: 0 }],
+      content,
+      -1,
+    );
+    return lineAboveWideTable(p, 0, 101, 100, (_, q) => ({
+      width: 0,
+      height: q.characterRanges[0].charShapeId === 171 ? 100 / 75 : 1000 / 75,
+    }));
+  };
+  assert.equal(Math.round(place(wire(3, 7, 171)).height * 75), 112);
+  assert.equal(p.characterRanges[0].charShapeId, 26);
+  assert.equal(Math.round(place(wire(2, 3)).height * 75), 1100);
+  assert.equal(place(wire(2, 1)), null);
+  assert.equal(decodeTablePlacements(wire(3, 7))[0].leadingCharShapeId, 0);
+  for (const b of [
+    wire(2, 7),
+    wire(3, 5, 171),
+    wire(3, 7, 171, 2),
+    wire(3, 3, 171),
+    wire(3, 7, 171).slice(0, 36),
+  ])
+    assert.throws(() => decodeTablePlacements(b), /InvalidTablePlacements/);
 });

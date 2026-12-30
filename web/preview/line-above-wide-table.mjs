@@ -17,7 +17,14 @@ export function lineAboveWideTable(paragraph, unit, tableWidth, width, measure) 
   // Hancom Office counts the width of a line in whole steps of four units.
   const line = paragraphLineGeometry(paragraph.paragraphShape, width, 0, true).width;
   if (!(tableWidth > hwpUnitPixels(Math.floor((line * 75) / 4 + 1e-6) * 4) + 1e-6)) return null;
-  const { height } = textMeasurement(measure('', paragraph, 0, 'text'));
+  // The leading mark may use a different run from the table. Measure a
+  // separate view so that edits and the table retain their own style.
+  const id = paragraph.leadingTableControlStyle;
+  const prefix =
+    unit === 0 && Number.isSafeInteger(id) && id >= 0 && id <= 0xffffffff
+      ? { ...paragraph, characterRanges: [{ start: 0, end: 1, charShapeId: id }] }
+      : paragraph;
+  const { height } = textMeasurement(measure('', prefix, 0, 'text'));
   return {
     kind: 'gap',
     text: '',

@@ -274,6 +274,74 @@ test('a PAGE field in a repeated table cell uses its own page, not the saved num
       assert.equal(p.automaticNumbers[0].hwp5Source.number, 1);
     }
   }
+  // 표 셀 속 글상자의 번호는 글상자 본문과 표 양쪽의 연결이 모두 필요하다.
+  const textbox = (c) => {
+    delete c.paragraphs[0].tableCell;
+    c.paragraphs.push({
+      section: 0,
+      paragraph: 15,
+      text: '\ufffc',
+      tableCell: { tableNode: 102, listNode: 103 },
+    });
+    c.tables[0].cells[0].paragraphs = [15];
+    Object.assign(c.currentParagraphFlows[0], {
+      host: 'drawing',
+      list_node: 120,
+      parent_node: 119,
+    });
+    c.currentParagraphFlows.push({
+      section: 0,
+      paragraph: 15,
+      host: 'table_cell',
+      list_node: 103,
+      source_node: 116,
+    });
+    c.hwp5Drawings = [
+      {
+        section: 0,
+        componentNode: 119,
+        controlNode: 118,
+        hostParagraph: 15,
+        anchorUnit: 0,
+        anchor: { paragraph: 15, control_node: 118, component_node: 119 },
+        source: { paragraph_node: 116, component_node: 119, control_node: 118 },
+      },
+    ];
+    c.hwp5DrawingBodies = [
+      {
+        section: 0,
+        kind: 'body',
+        controlNode: 118,
+        ownerNode: 119,
+        listNode: 120,
+        paragraphs: [14],
+      },
+    ];
+  };
+  for (const host of ['header', 'footer', 'body']) {
+    const p = field(host, { change: textbox });
+    assert.equal(automaticNumberText(p, 0, 12), host === 'body' ? '1' : '12');
+    assert.equal(automaticNumberText(p, 0), '1');
+  }
+  for (const breakLink of [
+    (c) => c.hwp5Drawings[0].section++,
+    (c) => c.hwp5Drawings[0].source.paragraph_node++,
+    (c) => c.hwp5Drawings[0].anchor.paragraph++,
+    (c) => c.hwp5Drawings[0].anchorUnit++,
+    (c) => c.hwp5Drawings.push(c.hwp5Drawings[0]),
+    (c) => c.hwp5DrawingBodies[0].listNode++,
+    (c) => c.hwp5DrawingBodies[0].paragraphs.pop(),
+    (c) => (c.hwp5DrawingBodies[0].kind = 'caption'),
+    (c) => (c.tables[0].hostParagraph = 14),
+  ]) {
+    const p = field('header', {
+      change(c) {
+        textbox(c);
+        breakLink(c);
+      },
+    });
+    assert.equal(automaticNumberText(p, 0, 12), '1');
+  }
   for (const host of ['body', 'master_page', 'footnote'])
     assert.equal(automaticNumberText(field(host), 0, 12), '1');
   for (const change of [

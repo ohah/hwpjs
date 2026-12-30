@@ -94,7 +94,15 @@ export function projectPageAreaDrawings(content, area, tables, page, measure, ma
                 ],
               };
             })
-          : area.paragraphs;
+          : content.format === 'hwp5'
+            ? area.paragraphs.map((p) =>
+                p.drawingText?.drawingNode === drawing.drawingNode &&
+                p.drawingText.listNode === drawing.source.text?.list_node &&
+                p.automaticNumbers?.some((n) => n.source?.hwp5PageNumber === true)
+                  ? { ...p, displayPageNumber: page.number }
+                  : p,
+              )
+            : area.paragraphs;
       const fill = drawingFillPlan(content, drawing);
       if (fill.state === 'unavailable') return fill;
       const policy = drawingPagePolicyError(

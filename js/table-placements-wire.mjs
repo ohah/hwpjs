@@ -7,8 +7,9 @@ export function decodeTablePlacements(bytes, format = 'hwpx') {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     count = view.getUint32(4, true);
   const magic = view.getUint32(0, true),
-    hasAnchor = format === 'hwpx' && magic === 0x32505448,
-    stride = hasAnchor ? 28 : 20;
+    hasStyle = format === 'hwpx' && magic === 0x33505448,
+    hasAnchor = hasStyle || (format === 'hwpx' && magic === 0x32505448),
+    stride = hasStyle ? 32 : hasAnchor ? 28 : 20;
   if (
     (!hasAnchor && magic !== (format === 'hwp5' ? 0x35505448 : 0x31505448)) ||
     count > 100000 ||
@@ -32,7 +33,16 @@ export function decodeTablePlacements(bytes, format = 'hwpx') {
     const anchorUnit = hasAnchor ? view.getUint32(at + 20, true) : 0,
       anchorFlags = hasAnchor ? view.getUint32(at + 24, true) : 0,
       anchorPresent = (anchorFlags & 1) === 1;
-    if (anchorFlags > 3 || anchorFlags === 2 || (!anchorPresent && anchorUnit !== 0)) return fail();
+    const leadingId = hasStyle ? view.getUint32(at + 28, true) : 0;
+    if (anchorFlags === 7) {
+      if (!hasStyle || anchorUnit !== 0) return fail();
+    } else if (
+      leadingId !== 0 ||
+      anchorFlags > 3 ||
+      anchorFlags === 2 ||
+      (!anchorPresent && anchorUnit !== 0)
+    )
+      return fail();
     return {
       tableNode,
       paragraph,
@@ -40,6 +50,7 @@ export function decodeTablePlacements(bytes, format = 'hwpx') {
       parentListNode: flags ? parentList : null,
       ...(hasAnchor ? { anchorUnit: anchorPresent ? anchorUnit : null } : {}),
       ...(anchorFlags & 2 ? { afterControl: true } : {}),
+      ...(anchorFlags & 4 ? { leadingCharShapeId: leadingId } : {}),
     };
   });
   const byNode = new Map(rows.map((row) => [row.tableNode, row])),
