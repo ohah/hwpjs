@@ -60,6 +60,26 @@ test('a minus sign starts a number while a hyphen can separate two numbers', () 
   assert.deepEqual(lines('-123', 1, letters), ['-', '1', '2', '3']);
 });
 
+test('right-aligned pictures in a text box ignore trailing blanks but keep their source units', () => {
+  const p = { ...paragraph('\ufffc\ufffc     ', letters), drawingText: { drawingNode: 7 } };
+  p.paragraphShape.alignment = 2;
+  const right = (q) => nextTextRow(q, 0, 100, measure);
+  const result = right(p);
+  assert.equal(result.paragraphX, 80);
+  assert.equal(result.text, p.text);
+  assert.deepEqual(
+    result.boundaries.map((b) => b.unit),
+    [0, 1, 2, 3, 4, 5, 6, 7],
+  );
+  assert.equal(right({ ...p, text: '\ufffc\ufffc' }).paragraphX, 80);
+  assert.equal(right({ ...p, drawingText: undefined }).paragraphX, 30);
+  assert.equal(right({ ...p, text: '\ufffc 문구   ' }).paragraphX, 30);
+  assert.equal(
+    right({ ...p, paragraphShape: { ...p.paragraphShape, alignment: 1 } }).paragraphX,
+    0,
+  );
+});
+
 test('a space never begins a line and takes no room at its end', () => {
   assert.deepEqual(lines('가나다라 마바', 4, letters), ['가나다라 ', '마바']);
   assert.deepEqual(lines('가나다라  마바', 4, letters), ['가나다라  ', '마바']);

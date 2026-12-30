@@ -1,3 +1,5 @@
+import { paragraphAlignmentKey } from './paragraph-alignments.mjs';
+
 // What Hancom Office lets stand at the edges of a line, counted in the lines saved in documents: of
 // 7,492 closing brackets none begins a line, of 26,226 full stops ten do, and no opening bracket ends
 // one.
@@ -34,6 +36,12 @@ export function retainedPrefixWidth(prefix) {
  */
 export function createLineBreaker(paragraph, text, offset = 0, prefix = null) {
   const settings = paragraph?.paragraphShape?.lineBreak ?? NEW_PARAGRAPH;
+  // The right edge of this text box aligns with the last inline object.
+  // The following blanks keep their boundaries, just as at a soft wrap.
+  const objectTail =
+    paragraph?.drawingText &&
+    paragraphAlignmentKey(paragraph.paragraphShape?.alignment) === 'RIGHT' &&
+    /^\ufffc+ +$/.test(text);
   let given = 0,
     inWord = retainedPrefixWidth(prefix) > 0,
     started = inWord,
@@ -49,6 +57,7 @@ export function createLineBreaker(paragraph, text, offset = 0, prefix = null) {
      */
     hangs(segment, lineWidth, measured, width) {
       if (!isSpace(segment)) return false;
+      if (objectTail) return true;
       full ||= inWord && settings.condense > 0 && lineWidth.width() > width + 1e-6;
       return overflows(lineWidth, measured, width);
     },
