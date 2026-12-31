@@ -149,6 +149,97 @@ test('a shared row edge does not paint another cell on either side of a page cut
   assert.deepEqual(split[2].slice(0, 4), [2, 1, true, false]);
 });
 
+function outerCell(rows, boxes, height = 160) {
+  const cell = { listNode: 2, row: 0, column: 0, rowSpan: 1, columnSpan: 1, paragraphs: [20, 21] };
+  const table = { section: 0, tableNode: 1, rows: 1, columns: 1, cells: [cell] };
+  const measured = {
+    state: 'measured',
+    flows: new Map([[2, { rows, boxes, height }]]),
+    grid: {
+      width: 100,
+      height,
+      rows: [height],
+      cells: [{ ...cell, x: 0, y: 0, width: 100, height }],
+    },
+  };
+  return { table, measured };
+}
+
+const inside = (y, height, listNode = 4) => ({
+  section: 0,
+  tableNode: 3,
+  listNode,
+  x: 0,
+  y,
+  width: 100,
+  height,
+});
+const margins = { ...options, repeatedMargins: { top: 0, bottom: 0, lineMargins: 0 } };
+
+test('중첩 표를 가진 셀에서 다음 문단 위 간격은 해당 첫 줄과 함께 넘긴다', () => {
+  const gap = { ...line(2, 21, 80, 15), kind: 'gap', paragraphBefore: true };
+  const text = line(2, 21, 95, 15);
+  const cut = (first, space = gap, capacity = 100) => {
+    const { table, measured } = outerCell([line(2, 20, 0, 80), space, first], [inside(130, 20)]);
+    const result = planMeasuredCellCuts(table, measured, capacity, margins);
+    assert.equal(result.state, 'planned', result.error);
+    return result.fragments[0].end;
+  };
+  assert.equal(cut(text), 80);
+  // Allow space for the seam below the row.
+  assert.ok(cut(text, gap, 112) >= 110);
+  assert.equal(cut({ ...text, startUnit: 2 }), 95);
+  assert.equal(cut(text, { ...gap, paragraph: 20 }), 95);
+  assert.equal(cut(text, { ...gap, paragraphBefore: false }), 95);
+});
+
+test('한 쪽에 들어가는 인라인 표는 안쪽 행 경계에서 나누지 않는다', () => {
+  const host = {
+    ...line(2, 21, 70, 60),
+    text: '\ufffc',
+    textHeight: 10,
+    inlineTables: [{ tableNode: 3, unit: 0 }],
+  };
+  const { table, measured } = outerCell(
+    [line(2, 20, 0, 70), host],
+    [inside(70, 30), inside(100, 30, 5)],
+  );
+  const result = planMeasuredCellCuts(table, measured, 110, margins);
+  assert.equal(result.state, 'planned', result.error);
+  assert.deepEqual(
+    result.fragments.map((v) => [v.start, v.end]),
+    [
+      [0, 70],
+      [70, 160],
+    ],
+  );
+});
+
+test('중첩 표 테두리의 누적 오차만 허용하고 실제로 잘리는 셀은 거절한다', () => {
+  const end = 99.99999999999999;
+  const project = (height) => {
+    const { table, measured } = outerCell([], [inside(70, height)]);
+    const fragments = [
+      { start: 0, end, height: end },
+      { start: end, end: 160, height: 160 - end },
+    ];
+    return projectCellPageCuts(
+      table,
+      measured,
+      { state: 'planned', fragments },
+      fragments.map((_, pageOrdinal) => ({ x: 0, y: 0, pageOrdinal })),
+      options,
+    );
+  };
+  const value = project(30);
+  assert.equal(value.state, 'placed', value.error);
+  assert.deepEqual(
+    value.boxes.filter((v) => v.tableNode === 3).map((v) => v.pageOrdinal),
+    [0],
+  );
+  assert.equal(project(30 + 1 / 75).error, 'SplitNestedCellContent');
+});
+
 test('a page shows its part of a nested box and a line appears once', () => {
   const box = { y: 0, height: 300 };
   assert.deepEqual(nestedItemPageSlice(box, 0, 100, 200), {

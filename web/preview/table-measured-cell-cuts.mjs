@@ -204,13 +204,29 @@ export function planMeasuredCellCuts(
         const start = nestedBox.y - origin.y;
         bands.push({ start, end: start + nestedBox.height, divisible: true });
       }
+      let previous;
       for (const row of nested.rows) {
         if (++rows > maxRows) return unavailable('TableCellMeasurementLimit');
         if (!['text', 'gap'].includes(row.kind)) return unavailable('InvalidMeasuredCellCuts');
         if (row.kind === 'text') {
           const start = row.y - origin.y;
+          // The space before an outer paragraph goes with its first line.
+          // Keep the ink end relative to the text, including after a page cut.
+          const before =
+            repeatedMargins &&
+            !wholeLines &&
+            previous?.kind === 'gap' &&
+            previous.paragraphBefore === true &&
+            previous.tableNode === table.tableNode &&
+            row.tableNode === table.tableNode &&
+            previous.listNode === row.listNode &&
+            previous.paragraph === row.paragraph &&
+            row.startUnit === 0 &&
+            previous.height > 0 &&
+            Math.abs(previous.y + previous.height - row.y) < 1e-8 &&
+            !flow.cellPageBreaks?.length;
           bands.push({
-            start,
+            start: before ? previous.y - origin.y : start,
             ...(wholeLines &&
               row.tableNode === table.tableNode &&
               !row.inlineTables?.length && {
@@ -218,12 +234,13 @@ export function planMeasuredCellCuts(
               }),
             end:
               start +
-              (repeatedMargins && !wholeLines
+              (repeatedMargins && !wholeLines && !row.inlineTables?.length
                 ? Math.min(row.height, tableCellRowInk(row))
                 : row.height),
             ...(row.inlineTables?.length ? { divisible: true } : {}),
           });
         }
+        previous = row;
       }
       continue;
     }

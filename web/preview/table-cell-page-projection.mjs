@@ -320,8 +320,10 @@ export function projectCellPageCuts(
           if (++inspections > maxInspections) return limit('cell-nested-items');
           const itemTop = item.y - origin.y,
             itemBottom = itemTop + item.height;
-          if (itemBottom <= fragment.start || itemTop >= fragment.end) continue;
-          const crosses = itemTop < fragment.start || itemBottom > fragment.end;
+          if (!edgeBefore(fragment.start, itemBottom) || !edgeBefore(itemTop, fragment.end))
+            continue;
+          const crosses =
+            edgeBefore(itemTop, fragment.start) || edgeBefore(fragment.end, itemBottom);
           let part = null;
           if (item.kind !== 'gap' && crosses) {
             if (item.height <= tallest && !item.divides)
