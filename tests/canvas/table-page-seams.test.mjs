@@ -461,6 +461,57 @@ test('a table right below another counts its place from above the space of its p
   near(gap(60), 0);
 });
 
+test('다음 쪽으로 옮긴 셀 표의 기록된 첫 조각에 쪽을 넘기는 간격을 다시 더하지 않는다', () => {
+  const { table, measured } = oneRow([75]);
+  const flow = (paragraph) => ({
+    section: 0,
+    paragraph,
+    top_level: true,
+    column_break: false,
+    page_break: false,
+    single_column: true,
+  });
+  const setting = {
+    gutter_type: 'left_only',
+    width: 37500,
+    height: 60000,
+    orientation: 'widely',
+    duplicate_margins: 0,
+    margin: { left: 0, right: 0, top: 0, bottom: 0, header: 0, footer: 0, gutter: 0 },
+  };
+  Object.assign(table, {
+    hostParagraph: 1,
+    pagination: { page_break: 'cell' },
+    sourceGeometry: {
+      geometry: { treat_as_character: false, vertical_offset: 3000 },
+      vertical_relative: 2,
+      vertical_alignment: 0,
+      flow_with_text: true,
+      allow_overlap: false,
+    },
+  });
+  const plan = (height, current = true, used = 790) => {
+    const source = { ...table, stated: { height, number: () => (current ? 1 : null) } };
+    const result = planCellTableBodyPages(source, measured, setting, flow(1), {
+      beforeRows: [{ kind: 'gap', section: 0, paragraph: 0, height: used }],
+      bodyFlows: [flow(0)],
+      origin: { x: 0, y: 0 },
+      padding: 3,
+      frameInsets: { top: 2, bottom: 2 },
+      repeatedMargins: { top: 2, bottom: 2 },
+    });
+    assert.equal(result.state, 'planned', result.error);
+    return [result.placements[0].pageOrdinal, result.leadingGap];
+  };
+  // Page height 800, offset 40, outside margins 2 on each side.
+  assert.deepEqual(plan(796), [1, 0]);
+  assert.deepEqual(plan(756), [1, 40]);
+  assert.deepEqual(plan(757), [1, 0]);
+  assert.deepEqual(plan(797), [1, 40]);
+  assert.deepEqual(plan(796, false), [1, 40]);
+  assert.deepEqual(plan(796, true, 100), [0, 40]);
+});
+
 test('merged cell lines move below a page seam without mutating the source or losing empty anchors', async () => {
   const { withoutMergedText, withMergedText } =
     await import('../../web/preview/merged-cells-over-pages.mjs');
