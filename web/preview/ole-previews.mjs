@@ -15,6 +15,15 @@ export function createOlePreviews({ decode, changed }) {
     },
     /** Whether a picture is still on its way. */
     pending: () => [...entries.values()].some((entry) => entry.loading),
+    chartWithoutPicture(document, { section, node }, source) {
+      const entry = entries.get(source?.binary_item_id);
+      return (
+        document === owner &&
+        entry?.chartWithoutPicture === true &&
+        entry.section === section &&
+        entry.node === node
+      );
+    },
     /** The bitmap of an object of `document`, or null while there is none. */
     bitmap(document, { section, node }, source) {
       if (document !== owner) {
@@ -31,7 +40,15 @@ export function createOlePreviews({ decode, changed }) {
       entries.set(id, entry);
       Promise.resolve()
         .then(() => read(section, node))
-        .then((bytes) => (bytes ? decode(bytes) : null))
+        .then((bytes) => {
+          if (entries.get(id) !== entry) return null;
+          if (bytes?.chartWithoutPicture === true) {
+            Object.assign(entry, { loading: false, section, node, chartWithoutPicture: true });
+            changed();
+            return null;
+          }
+          return bytes ? decode(bytes) : null;
+        })
         .then((bitmap) => {
           if (!bitmap || entries.get(id) !== entry) return;
           entry.bitmap = bitmap;

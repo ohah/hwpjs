@@ -222,6 +222,12 @@ export async function capturePrintPages(
       const reply = await editor.readResource(message, token);
       check();
       if (reply.error) throw Error(reply.error);
+      if (
+        message.kind === 'ole-preview' &&
+        reply.bytes === null &&
+        reply.chartWithoutPicture === true
+      )
+        return { chartWithoutPicture: true };
       return reply[field];
     };
     const connect = (renderer, chartOptions) => {

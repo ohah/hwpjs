@@ -82,6 +82,92 @@ test('an OLE object shows the metafile that it keeps of itself', () => {
   assert.throws(() => olePresentation(new Uint8Array(600)), /InvalidOleObject/);
 });
 
+test('내용 표시 차트의 Contents 하나만 확인된 경우를 미리보기 오류와 구분한다', () => {
+  const file = compound('Contents', new Uint8Array(4096));
+  const view = new DataView(file.buffer);
+  const root = 1024,
+    contents = root + 128;
+  view.setUint32(root + 76, 1, true);
+  for (const n of [68, 72, 76]) view.setUint32(contents + n, FREE, true);
+  file.set(
+    [
+      0x80, 0x15, 0x72, 0x5a, 0xf0, 0x5a, 0xce, 0x11, 0x83, 0x84, 0x00, 0x20, 0xaf, 0x23, 0x37,
+      0xf2,
+    ],
+    root + 80,
+  );
+  const empty = (bytes, aspect = 'CONTENT') => {
+    const detail = {};
+    assert.equal(olePresentation(bytes, aspect, detail), null);
+    return detail.chartWithoutPicture === true;
+  };
+  assert.ok(empty(file));
+  assert.ok(!empty(file, 'ICON'));
+  const prefixed = new Uint8Array(file.length + 4);
+  prefixed.set(file, 4);
+  assert.ok(!empty(prefixed));
+  new DataView(prefixed.buffer).setUint32(0, file.length, true);
+  assert.ok(empty(prefixed));
+  for (const alter of [
+    (a) => a[root + 80]++,
+    (a) => a[root + 76]++,
+    (a) => (a[contents + 68] = 0),
+    (a) => (a[contents + 128 + 66] = 2),
+    (a) => a[contents + 120]++,
+  ]) {
+    const bytes = file.slice();
+    alter(bytes);
+    assert.ok(!empty(bytes));
+  }
+  const cycle = file.slice();
+  new DataView(cycle.buffer).setUint32(512 + 2 * 4, 2, true);
+  assert.throws(() => empty(cycle), /InvalidOleObject/);
+});
+
+test('인쇄용 빈 차트 표시는 현재 문서에서 확인이 끝난 개체에만 적용한다', async () => {
+  let changed = 0,
+    decode = 0;
+  const p = createOlePreviews({
+    decode: () => {
+      decode++;
+      return null;
+    },
+    changed: () => changed++,
+  });
+  const obj = { section: 0, node: 4 },
+    source = { binary_item_id: 'ole2' };
+  const ready = () => p.chartWithoutPicture('a', obj, source);
+  const wait = () => new Promise((r) => setTimeout(r, 0));
+  p.connect(async () => ({ chartWithoutPicture: true }));
+  assert.equal(p.bitmap('a', obj, source), null);
+  assert.ok(!ready() && p.pending());
+  await wait();
+  assert.ok(ready() && !p.pending());
+  assert.equal(changed, 1);
+  assert.equal(decode, 0);
+  assert.ok(!p.chartWithoutPicture('a', { ...obj, node: 3 }, source));
+  assert.ok(!p.chartWithoutPicture('b', obj, source));
+  for (const read of [
+    async () => null,
+    async () => {
+      throw Error('file');
+    },
+    async () => new Uint8Array(12),
+  ]) {
+    p.connect(read);
+    p.bitmap('a', obj, source);
+    await wait();
+    assert.ok(!ready());
+  }
+  assert.equal(decode, 1);
+  p.connect(async () => ({ chartWithoutPicture: true }));
+  p.bitmap('a', obj, source);
+  p.connect(async () => null);
+  await wait();
+  assert.ok(!ready());
+  assert.equal(changed, 1);
+});
+
 test('a preview is read once for each part and again for another document', async () => {
   const reads = [];
   let changes = 0,

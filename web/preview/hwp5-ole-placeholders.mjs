@@ -37,11 +37,15 @@ function frameKind({ owner, resource }) {
 }
 
 // The caller identifies a component. Only the current native owner selects the stored data.
-export function readHwp5OlePreview(editor, section, node) {
+export function readHwp5OlePreview(editor, section, node, detail) {
   const matches = editor
     .hwp5ChartCandidates()
     .candidates.filter((c) => c.section === section && c.owner?.component_node === node);
-  if (matches.length !== 1 || !['static', 'stored-equation'].includes(frameKind(matches[0])))
+  if (matches.length !== 1) throw Error('OlePreviewUnavailable');
+  const kind = frameKind(matches[0]);
+  const floating =
+    kind === 'floating' && matches[0].resource.error_name === 'ChartOOXMLUnavailable';
+  if (!floating && !['static', 'stored-equation'].includes(kind))
     throw Error('OlePreviewUnavailable');
   const { owner } = matches[0];
   if (
@@ -55,6 +59,7 @@ export function readHwp5OlePreview(editor, section, node) {
   return olePresentation(
     editor.binaryResource(owner.ordinal, { maxBytes: 32 * 1024 * 1024 }),
     'CONTENT',
+    floating ? detail : undefined,
   );
 }
 
@@ -71,7 +76,12 @@ export function hwp5OlePlaceholders(content) {
     if (!kind) return null;
     const id = key(section, owner.control_node);
     if (candidates.has(id)) return null;
-    candidates.set(id, { owner, kind });
+    candidates.set(id, {
+      owner,
+      kind,
+      floatingChart:
+        kind === 'floating' && candidate.resource.error_name === 'ChartOOXMLUnavailable',
+    });
   }
   for (const row of content.paragraphs ?? []) {
     const id = key(row.section, row.paragraph);
@@ -82,7 +92,7 @@ export function hwp5OlePlaceholders(content) {
   for (const root of roots) {
     const { section, controlNode, componentNode, hostParagraph, anchorUnit, source, anchor } = root;
     const id = key(section, controlNode),
-      { owner, kind } = candidates.get(id) ?? {};
+      { owner, kind, floatingChart } = candidates.get(id) ?? {};
     const paragraph = key(section, hostParagraph),
       row = paragraphs.get(paragraph);
     if (
@@ -124,7 +134,7 @@ export function hwp5OlePlaceholders(content) {
       )
         return null;
       if (kind === 'stored-equation') frame.object_type = 'EQUATION';
-      if (kind === 'static' || kind === 'stored-equation')
+      if (kind === 'static' || kind === 'stored-equation' || floatingChart)
         frame.binary_item_id = `hwp5-ole:${owner.ordinal}`;
       // The page engine keys root objects by their component, not their child record.
       frames.push({ section, oleNode: componentNode, hostParagraph, anchorUnit, source: frame });

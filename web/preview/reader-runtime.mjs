@@ -3738,16 +3738,22 @@ export function createReaderRuntime({
       } else if (message.kind === 'ole-preview') {
         if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('OlePreviewUnavailable');
         const { section, oleNode } = message;
-        reply({
-          kind: message.kind,
-          bytes:
-            format === 'hwp5'
-              ? readHwp5OlePreview(editor, section, oleNode)
-              : olePresentation(
-                  editor.oleBytes(section, oleNode, { allowExternalPackagedCopy: true }).bytes,
-                  editor.oleSource(section, oleNode).draw_aspect,
-                ),
-        });
+        const detail = {};
+        let bytes;
+        if (format === 'hwp5') bytes = readHwp5OlePreview(editor, section, oleNode, detail);
+        else {
+          const source = editor.oleSource(section, oleNode);
+          const floating =
+            source.object_type === 'UNKNOWN' &&
+            source.has_moniker === false &&
+            source.geometry?.treat_as_character === false;
+          bytes = olePresentation(
+            editor.oleBytes(section, oleNode, { allowExternalPackagedCopy: true }).bytes,
+            source.draw_aspect,
+            floating && source.draw_aspect === 'CONTENT' ? detail : undefined,
+          );
+        }
+        reply({ kind: message.kind, bytes, ...detail });
       } else if (message.kind === 'copy-object') {
         if (!editor || !['hwpx', 'hwp5'].includes(format)) throw Error('ObjectPasteUnavailable');
         const { others, alone } = message;

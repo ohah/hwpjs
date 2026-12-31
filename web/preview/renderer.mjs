@@ -1277,10 +1277,19 @@ export function createRenderer(
       layout.hwp5OleFrames ?? pictureDisplay.oles,
     );
     const previewOf = ({ item, source }) => olePreviews.bitmap(resourceDocument, item, source);
-    const paintPlaceholder = (placeholder) =>
+    const paintPlaceholder = (placeholder) => {
+      // Leave the space of a Contents-only chart clear on paper. The
+      // editor still draws its marker and both paths count it as undrawn.
+      if (
+        printSheet &&
+        placeholder.item.kind === 'oles' &&
+        olePreviews.chartWithoutPicture(resourceDocument, placeholder.item, placeholder.source)
+      )
+        return;
       paintObjectPlaceholders(ctx, [placeholder.item], viewport.scrollTop, height, () =>
         previewOf(placeholder),
       );
+    };
     layout.undrawnObjectCount = Object.values(placeholders)
       .flat()
       .filter((placeholder) => !placeholder.item.outline && !previewOf(placeholder)).length;

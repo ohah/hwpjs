@@ -4,6 +4,10 @@ const LAST = 0xfffffff0;
 const METAFILE = 3;
 const PLACEABLE = 0x9ac6cdd7;
 const MAX_SECTORS = 1 << 20;
+// Class stored in the root entry of the old Contents-only chart.
+const CHART = [
+  0x80, 0x15, 0x72, 0x5a, 0xf0, 0x5a, 0xce, 0x11, 0x83, 0x84, 0x00, 0x20, 0xaf, 0x23, 0x37, 0xf2,
+];
 
 const signed = (bytes, at) => SIGNATURE.every((value, index) => bytes[at + index] === value);
 
@@ -20,10 +24,14 @@ function compoundStreams(bytes) {
   if (![9, 12].includes(shift) || small !== 6) fail();
   const size = 1 << shift;
   const chain = (start, next, width, read) => {
-    const chunks = [];
+    const chunks = [],
+      seen = new Set();
     for (let at = start; at < LAST; at = next(at)) {
-      if (chunks.length >= MAX_SECTORS) fail();
-      chunks.push(read(at));
+      if (chunks.length >= MAX_SECTORS || seen.has(at)) fail();
+      seen.add(at);
+      const chunk = read(at);
+      if (chunk.length !== width) fail();
+      chunks.push(chunk);
     }
     const out = new Uint8Array(chunks.length * width);
     for (const [index, chunk] of chunks.entries()) out.set(chunk, index * width);
@@ -36,8 +44,10 @@ function compoundStreams(bytes) {
     if (at < LAST) fat.push(at);
   }
   let more = u32(68);
+  const visited = new Set();
   while (more < LAST) {
-    if (fat.length > MAX_SECTORS) fail();
+    if (fat.length > MAX_SECTORS || visited.has(more)) fail();
+    visited.add(more);
     const at = (more + 1) * size;
     for (let index = 0; index < size / 4 - 1; index++) {
       const value = u32(at + index * 4);
@@ -80,7 +90,31 @@ function compoundStreams(bytes) {
       (index) => mini.bytes.subarray(index * 64, index * 64 + 64),
     ).subarray(0, length);
   };
-  return { names: [...entries.keys()], read: (name) => read(entries.get(name)) };
+  function chartWithoutPicture() {
+    const contents = entries.get('Contents');
+    if (
+      !root ||
+      root.size !== 0 ||
+      entries.size !== 1 ||
+      !contents ||
+      contents.size < 4096 ||
+      directory.length < 256 ||
+      directory[66] !== 5 ||
+      directory[194] !== 2 ||
+      !CHART.every((v, i) => directory[80 + i] === v) ||
+      rows.getUint32(76, true) !== 1 ||
+      rows.getUint32(252, true) !== 0 ||
+      [196, 200, 204].some((at) => rows.getUint32(at, true) !== 0xffffffff)
+    )
+      return false;
+    for (let at = 256; at < directory.length; at += 128) if (directory[at + 66] !== 0) return false;
+    return read(contents).length === contents.size;
+  }
+  return {
+    names: [...entries.keys()],
+    read: (name) => read(entries.get(name)),
+    chartWithoutPicture,
+  };
 }
 
 /** A metafile with a head that tells how large its picture is. */
@@ -119,7 +153,7 @@ const ASPECTS = { CONTENT: 1, THUMB_NAIL: 2, ICON: 4, DOC_PRINT: 8 };
  * with the length that Hangul puts in front of the compound file. `shown` names what the document
  * shows of the object.
  */
-export function olePresentation(bytes, shown = 'CONTENT') {
+export function olePresentation(bytes, shown = 'CONTENT', detail) {
   const file = signed(bytes, 0) ? bytes : bytes.subarray(4);
   const streams = compoundStreams(file);
   const wanted = ASPECTS[shown] ?? ASPECTS.CONTENT;
@@ -142,5 +176,14 @@ export function olePresentation(bytes, shown = 'CONTENT') {
     if (view.getUint32(at, true) === wanted) return made();
     other ??= made;
   }
-  return other?.() ?? null;
+  if (other) return other();
+  if (
+    detail &&
+    shown === 'CONTENT' &&
+    (file === bytes ||
+      new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) === file.length) &&
+    streams.chartWithoutPicture()
+  )
+    detail.chartWithoutPicture = true;
+  return null;
 }

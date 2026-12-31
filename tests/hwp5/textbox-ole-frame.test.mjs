@@ -91,6 +91,42 @@ test('unresolved OLE occupies its common frame at the second displayed marker', 
   assert.deepEqual(content, original);
 });
 
+test('구형 차트도 같은 구성 요소와 저장소를 확인한 뒤에만 표시 그림을 읽는다', () => {
+  const c = example(),
+    candidate = c.hwp5ChartUnresolved[0];
+  const reads = [];
+  const editor = {
+    hwp5ChartCandidates: () => ({ candidates: c.hwp5ChartUnresolved }),
+    binaryResource: (id) => {
+      reads.push(id);
+      return new Uint8Array(8);
+    },
+  };
+  assert.equal(hwp5OlePlaceholders(c)[0].source.binary_item_id, undefined);
+  assert.throws(() => readHwp5OlePreview(editor, 0, 8), /OlePreviewUnavailable/);
+  candidate.resource.error_name = 'ChartOOXMLUnavailable';
+  const [frame] = hwp5OlePlaceholders(c);
+  assert.equal(frame.source.binary_item_id, 'hwp5-ole:2');
+  assert.equal(frame.source.geometry.treat_as_character, false);
+  const detail = {};
+  assert.throws(() => readHwp5OlePreview(editor, 0, 8, detail), /InvalidOleObject/);
+  assert.deepEqual(detail, {});
+  for (const change of [
+    (v) => (v.owner.attributes = 257),
+    (v) => (v.owner.ordinal = 0),
+    (v) => (v.owner.opaque_tail_bytes = 1),
+    (v) => (v.owner.ole_node = 8),
+    (v) => (v.owner.geometry.rotation_angle = 90),
+    (v) => (v.resource.error_name = 'InvalidOleBinaryReference'),
+  ]) {
+    const other = structuredClone(candidate);
+    change(other);
+    c.hwp5ChartUnresolved = [other];
+    assert.throws(() => readHwp5OlePreview(editor, 0, 8), /OlePreviewUnavailable/);
+  }
+  assert.deepEqual(reads, [2]);
+});
+
 test('disputed owners and different objects cannot borrow an OLE frame', () => {
   for (const change of [
     (c) => c.hwp5ChartUnresolved.push(c.hwp5ChartUnresolved[0]),
