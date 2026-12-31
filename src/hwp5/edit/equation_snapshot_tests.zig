@@ -153,7 +153,13 @@ test "HWP5 floating equation print sources prove the observed frame and live mar
     try std.testing.expectEqual(@as(usize, 0), inline_nodes.len);
     const boxes = try query.boxes(a, raw.items, version, .{});
     defer a.free(boxes);
-    try std.testing.expectEqualSlices(query.Box, &.{.{ .node = 3, .width = 5910, .height = 5445 }}, boxes);
+    // 0x0c6a2310 places the frame in front of text, relative to the paragraph.
+    try std.testing.expectEqualSlices(query.Box, &.{.{
+        .node = 3,
+        .width = 5910,
+        .height = 5445,
+        .place = .{ .margins = .{ 56, 56, 0, 0 }, .x = 0, .y = 0, .relations = .{ 2, 3, 0, 0 }, .wrap = 3, .order = 0 },
+    }}, boxes);
 
     const offset = 4 + 22 + 4 + anchor.len + 4;
     for ([_]usize{ 4, 12, 16, 28, 58 }) |index| {

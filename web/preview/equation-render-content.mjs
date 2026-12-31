@@ -209,6 +209,8 @@ export function attachEquationRendering(
           family,
           color,
           sourceStyle,
+          // The same script can occur in two frames with different line spacing.
+          ...(style?.affect_line_spacing === true ? { affectLineSpacing: true } : {}),
           plan,
           // A floating equation is put into its frame where it is placed.
           layout: paragraph.floatingEquationFrames?.some((frame) => frame.node === node)

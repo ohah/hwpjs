@@ -339,7 +339,12 @@ fn distance(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const 
 
 /// Horizontal space occupied by an inline equation, independent of its
 /// paragraph host and of the stricter print ownership checks.
-pub fn inlineMargins(a: std.mem.Allocator, tree: *const Tree, equation: usize) !?[2]u16 {
+pub const InlineFrame = struct {
+    margins: [2]u16,
+    affect_line_spacing: ?bool,
+};
+
+pub fn inlineFrame(a: std.mem.Allocator, tree: *const Tree, equation: usize) !?InlineFrame {
     const nodes = printChildren(tree, equation) orelse return null;
     const position = nodes[1] orelse return null;
     if (nodes[3] == null or ((try fields.optionalUnsigned(a, tree, equation, "groupLevel", 32)) orelse 0) != 0) return null;
@@ -348,7 +353,14 @@ pub fn inlineMargins(a: std.mem.Allocator, tree: *const Tree, equation: usize) !
     const frame = try absoluteFrame(a, tree, nodes[0] orelse return null, nodes[2] orelse return null) orelse return null;
     const m = frame.margins;
     if (m[0] > std.math.maxInt(i16) or m[1] > std.math.maxInt(i16) or m[2] != 0 or m[3] != 0) return null;
-    return .{ @intCast(m[0]), @intCast(m[1]) };
+    const spacing = if (try tree.attributeValue(a, position, "", "affectLSpacing")) |value|
+        fields.boolean(a, value, 32) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => null,
+        }
+    else
+        null;
+    return .{ .margins = .{ @intCast(m[0]), @intCast(m[1]) }, .affect_line_spacing = spacing };
 }
 
 fn absoluteFrame(a: std.mem.Allocator, tree: *const Tree, size: usize, margins: usize) !?FloatingPrintSource {

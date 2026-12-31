@@ -160,7 +160,12 @@ export function measureInlineObjectParagraph(
               width: byUnit.get(unit).width,
               height: Math.max(byUnit.get(unit).height, unit === last ? endHeight : 0),
               ...(pictureFlow
-                ? { spacingBasisHeight: textMeasurement(measure('', current, unit, kind)).height }
+                ? {
+                    spacingBasisHeight: Math.max(
+                      textMeasurement(measure('', current, unit, kind)).height,
+                      byUnit.get(unit).affectLineSpacing === true ? byUnit.get(unit).height : 0,
+                    ),
+                  }
                 : {}),
             }
           : currentMeasure(text, current, unit, kind),
@@ -213,20 +218,24 @@ export function measureInlineObjectParagraph(
         : Math.max(DEFAULT_ROW_HEIGHT, glyphHeight + TEXT_TOP);
       const terminal =
         terminalLine !== null && index >= terminalLine.first && index <= terminalLine.last;
+      const rowObjects = [...byUnit]
+        .filter(([unit]) => row.startUnit <= unit && row.endUnit > unit)
+        .map(([, entry]) => entry);
+      // Only the marked objects on this line participate in percentage spacing.
+      let basis =
+        row.startUnit <= last && row.endUnit > last
+          ? Math.max(glyphHeight, markHeight)
+          : glyphHeight;
+      for (const entry of rowObjects)
+        if (entry.affectLineSpacing === true) basis = Math.max(basis, entry.height);
       const pitch = inlineObjectLineAdvance(
         paragraph.paragraphShape,
         row.textHeight,
-        // The space of a percentage is that of the highest letter, which the mark can be.
-        row.startUnit <= last && row.endUnit > last
-          ? Math.max(glyphHeight, markHeight)
-          : glyphHeight,
+        basis,
         minimum,
         { terminal },
       );
       current = { ...current, textHeight: glyphHeight, height: pitch };
-      const rowObjects = [...byUnit]
-        .filter(([unit]) => row.startUnit <= unit && row.endUnit > unit)
-        .map(([, entry]) => entry);
       // The space below the line moves what follows, and may run past the page.
       const fitInk = Math.max(glyphHeight, ...rowObjects.map(pageRowFitHeight));
       if (fitInk < pitch) current.pageFitHeight = fitInk;

@@ -150,6 +150,18 @@ test('글자처럼 놓인 수식의 양옆 여백은 줄 폭과 시작점에만 
   const decode = (change) =>
     decodeEquationStyles(new TextEncoder().encode(JSON.stringify([{ ...style, ...change }])))[0];
   const raw = { ...layout, curves: layout.paths };
+  for (const value of [true, false, null]) {
+    assert.equal(
+      decode({ inline_margins: [0, 0], affect_line_spacing: value }).affect_line_spacing,
+      value,
+    );
+  }
+  for (const value of [0, 1, 'true', {}, []])
+    assert.throws(
+      () => decode({ inline_margins: [0, 0], affect_line_spacing: value }),
+      /InvalidHwpxEquationStyles/,
+    );
+  assert.throws(() => decode({ affect_line_spacing: true }), /InvalidHwpxEquationStyles/);
   const without = fitEquationFrame(raw, storedEquationFrame(decode({})));
   const withMargins = fitEquationFrame(
     raw,

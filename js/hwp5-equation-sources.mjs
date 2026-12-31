@@ -284,9 +284,12 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
             'height',
             ...(row?.place === undefined ? [] : ['place']),
             ...(row?.inline_margins === undefined ? [] : ['inline_margins']),
+            ...(row?.affect_line_spacing === undefined ? [] : ['affect_line_spacing']),
           ]);
           if (
             (row.place != null && !validEquationPlace(row.place)) ||
+            (row.affect_line_spacing != null &&
+              (typeof row.affect_line_spacing !== 'boolean' || row.inline_margins == null)) ||
             (row.inline_margins != null &&
               (row.place != null || !validInlineEquationMargins(row.inline_margins))) ||
             !uint(row.node) ||

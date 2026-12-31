@@ -13,14 +13,23 @@ test "equation display styles isolate inline horizontal margins from floats and 
         start ++ position ++ pair ++ pair ++ end ++
         start ++ position ++ "<p:outMargin left='32768' right='75' top='0' bottom='0'/>" ++ end ++
         start ++ position ++ "<p:outMargin left='1' right='0' top='1' bottom='0'/>" ++ end ++
-        start ++ position ++ end ++ "</p:run></p:p></s:sec>";
+        start ++ position ++ end ++
+        start ++ "<p:pos treatAsChar='true' affectLSpacing='true'/>" ++ pair ++ end ++
+        start ++ "<p:pos treatAsChar='1' affectLSpacing='0'/>" ++ pair ++ end ++
+        start ++ "<p:pos treatAsChar='1' affectLSpacing='2'/>" ++ pair ++ end ++ "</p:run></p:p></s:sec>";
     var session = try @import("editor_history_test_fixture.zig").open(t.allocator, input, 1);
     defer session.deinit();
     var report = try styles.read(t.allocator, &session, 0);
     defer report.deinit();
-    try t.expectEqual(6, report.rows.len);
+    try t.expectEqual(9, report.rows.len);
     try t.expectEqual([2]u16{ 56, 75 }, report.rows[0].inline_margins.?);
-    for (report.rows[1..]) |row| {
+    try t.expect(report.rows[0].affect_line_spacing == null);
+    try t.expectEqual(true, report.rows[6].affect_line_spacing.?);
+    try t.expectEqual(false, report.rows[7].affect_line_spacing.?);
+    try t.expect(report.rows[8].affect_line_spacing == null);
+    try t.expectEqual([2]u16{ 56, 75 }, report.rows[8].inline_margins.?);
+    for (report.rows[1..6]) |row| {
+        try t.expect(row.affect_line_spacing == null);
         try t.expect(row.inline_margins == null);
         try t.expectEqualStrings("1425", row.source_size.?.width.?);
     }

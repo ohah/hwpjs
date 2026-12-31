@@ -36,6 +36,30 @@ test('equation snapshot retains invalid UTF16 as raw units without inventing dis
   assert.deepEqual(rows[0].extraBytes, [0xab]);
   assert.ok(Object.isFrozen(rows) && Object.isFrozen(rows[0]) && Object.isFrozen(rows[0].site));
 });
+test('HWP5 인라인 수식 상자는 참과 거짓, 미지정을 구별하고 여백 없는 줄 간격은 거절한다', () => {
+  const box = (extra) => {
+    const row = { node: 3, width: 1200, height: 1500, ...extra };
+    const api = createHwp5EquationApi({
+      wasm: { hwp5_edit_equation_boxes: () => encode({ schemaVersion: 1, rows: [row] }) },
+      check() {},
+      u32: (n) => n,
+      output: (run) => ({ bytes: run() }),
+    });
+    return api.equationBoxes(0)[0];
+  };
+  const margins = { inline_margins: [56, 56] };
+  assert.equal(Object.hasOwn(box(margins), 'affect_line_spacing'), false);
+  for (const value of [true, false, null])
+    assert.equal(box({ ...margins, affect_line_spacing: value }).affect_line_spacing, value);
+  for (const extra of [
+    { affect_line_spacing: true },
+    { inline_margins: null, affect_line_spacing: false },
+    { ...margins, affect_line_spacing: 1 },
+    { ...margins, affect_line_spacing: 'false' },
+  ])
+    assert.throws(() => box(extra), /InvalidHwp5EquationSources/);
+});
+
 test('equation snapshot rejects duplicate physical bindings and malformed layouts', () => {
   const a = detail(),
     b = detail();

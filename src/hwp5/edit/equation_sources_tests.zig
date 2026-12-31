@@ -44,7 +44,7 @@ test "equation boxes keep horizontal inline margins separate from the native fra
     var raw: std.ArrayList(u8) = .empty;
     defer raw.deinit(a);
     const absolute = (4 << 15) | (2 << 18);
-    const flags = [_]u32{ absolute | 1, absolute, absolute | 1, absolute | 1, absolute | 1 | (1 << 29), 1 };
+    const flags = [_]u32{ absolute | 1, absolute | 4, absolute | 5, absolute | 1, absolute | 1 | (1 << 29), 1, absolute | 5 };
     for (flags, 0..) |word, i| {
         var control: [44]u8 = @splat(0);
         @memcpy(control[0..4], &owner);
@@ -59,11 +59,16 @@ test "equation boxes keep horizontal inline margins separate from the native fra
     }
     const rows = try query.boxes(a, raw.items, version, .{});
     defer a.free(rows);
-    try std.testing.expectEqual(5, rows.len);
+    try std.testing.expectEqual(6, rows.len);
     try std.testing.expectEqual(1425, rows[0].width);
     try std.testing.expectEqual(900, rows[0].height);
     try std.testing.expectEqual([2]u16{ 56, 75 }, rows[0].inline_margins.?);
-    for (rows[1..]) |row| try std.testing.expect(row.inline_margins == null);
+    try std.testing.expectEqual(false, rows[0].affect_line_spacing.?);
+    for (rows[1..5]) |row| {
+        try std.testing.expect(row.inline_margins == null);
+        try std.testing.expect(row.affect_line_spacing == null);
+    }
+    try std.testing.expectEqual(true, rows[5].affect_line_spacing.?);
 }
 
 test "equation query explicit layout retains rather than guesses font tail" {

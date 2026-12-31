@@ -150,6 +150,7 @@ pub const Box = struct {
     height: u32,
     place: ?Place = null,
     inline_margins: ?[2]u16 = null,
+    affect_line_spacing: ?bool = null,
 };
 
 fn inlineMargins(object: @import("../body/object_common.zig").Properties) ?[2]u16 {
@@ -182,12 +183,14 @@ pub fn boxes(a: std.mem.Allocator, raw: []const u8, version: Version, options: O
         const object = @import("../body/object_common.zig").parseControl(tree.nodes[site.control_node].record.value.control_header) catch continue;
         const absolute = @import("../body/object_common.zig").hasAbsoluteDimensions(object.flags);
         if (!absolute or object.width == 0 or object.height == 0) continue;
+        const margins = inlineMargins(object);
         try out.append(a, .{
             .node = std.math.cast(u32, site.equation_node) orelse return error.LimitExceeded,
             .width = object.width,
             .height = object.height,
             .place = place(tree, site.control_node, object),
-            .inline_margins = inlineMargins(object),
+            .inline_margins = margins,
+            .affect_line_spacing = if (margins != null) object.flags & (1 << 2) != 0 else null,
         });
     }
     return out.toOwnedSlice(a);
