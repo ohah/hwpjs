@@ -18976,7 +18976,7 @@ function createEquationEngine(wasm) {
 			"script_scale",
 			"fraction_scale"
 		]) if (!Number.isFinite(settings?.[key]) || settings[key] <= 0) throw new Error("InvalidEquationMeasurementSize");
-		if (settings.allow_unclosed_groups !== void 0 && typeof settings.allow_unclosed_groups !== "boolean") throw new Error("InvalidEquationRecoveryPolicy");
+		for (const key of ["allow_unclosed_groups", "allow_delimiter_preview"]) if (settings[key] !== void 0 && typeof settings[key] !== "boolean") throw new Error("InvalidEquationRecoveryPolicy");
 		const json = JSON.stringify({
 			operation,
 			source,
@@ -18984,6 +18984,7 @@ function createEquationEngine(wasm) {
 			script_scale: settings.script_scale,
 			fraction_scale: settings.fraction_scale,
 			...settings.allow_unclosed_groups === true ? { allow_unclosed_groups: true } : {},
+			...settings.allow_delimiter_preview === true ? { allow_delimiter_preview: true } : {},
 			...extra
 		});
 		if (json.length > 16777216) throw new Error("EquationProtocolLimitExceeded");
