@@ -109,7 +109,7 @@ test('Korean Myeongjo fallback respects declared substitutes, language and sourc
 
 test('한컴바탕의 한글 글꼴에만 문서 이름 뒤에 명조 계열을 더한다', () => {
   for (const format of ['hwp5', 'hwpx'])
-    for (const name of ['한컴바탕', 'Haansoft Batang']) {
+    for (const name of ['한컴바탕', 'Haansoft Batang', '바탕']) {
       const metadata =
         format === 'hwpx'
           ? {
@@ -118,7 +118,7 @@ test('한컴바탕의 한글 글꼴에만 문서 이름 뒤에 명조 계열을 
             }
           : {
               attributes: 0x61,
-              defaultName: 'Haansoft Batang',
+              defaultName: name === '바탕' ? 'Batang' : 'Haansoft Batang',
               typeInfo: [2, 3, 6, 0, 1, 1, 1, 1, 1, 1],
             };
       const face = (change = {}) =>
@@ -153,7 +153,11 @@ test('한컴바탕의 한글 글꼴에만 문서 이름 뒤에 명조 계열을 
             { font: { ...metadata.font, type: 'HFT' } },
             { typeInfo: null },
           ]
-        : [{ attributes: 0x62 }, { defaultName: 'Batang' }, { typeInfo: [] }])
+        : [
+            { attributes: 0x62 },
+            { defaultName: name === '바탕' ? 'Haansoft Batang' : 'Batang' },
+            { typeInfo: [] },
+          ])
         assert.equal(face(change)(7, '글', 0), declared);
     }
 });

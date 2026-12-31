@@ -193,6 +193,22 @@ test('실측한 영문과 단위 표제, 목록 기호가 있는 셀을 원래 �
   }
 });
 
+test('측정한 글자 폭을 늘려서 저장 시점의 추가 줄을 만들지 않는다', () => {
+  const text = '전면에 보호 구조물이 없는 경우';
+  const [table] = withStatedTables(withOpenedTables({}, contentOf(text, 40 / UNIT))).tables;
+  const read = (_, use) => {
+    const width = use('전', { text }, 0, 'text').width;
+    return width > 11.65 ? { height: 40, rows: [{}, {}] } : { height: 20, rows: [{}] };
+  };
+  for (const preventWidening of [false, true]) {
+    const measure = () => ({ width: 11.64, preventWidening });
+    const flows = new Map([[7, read(7, measure)]]);
+    const total = () => flows.get(7).height;
+    assert.equal(settleStatedHeight(table, flows, total(), total, measure, read), !preventWidening);
+    assert.equal(total(), preventWidening ? 20 : 40);
+  }
+});
+
 test('그림과 나란히 놓인 병합 셀의 새 줄을 표 높이에 맞춰 없애지 않는다', () => {
   const text = '가'.repeat(101);
   function layout(top, picture, merged = true, parent = null) {

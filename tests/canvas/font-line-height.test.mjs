@@ -402,18 +402,18 @@ test('바탕 본문의 글자 폭과 자간을 각각 4단위로 반올림한다
           }
         : { attributes: 65, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] }),
     }));
-    const run = (spacing, bold = false, cell = false) => {
+    const run = (spacing, bold = false, cell = false, height = 1400, text = '가0.') => {
       const font = style('', {
         format,
         fontFaces: faces,
         fontFaceMetadata: meta,
-        characterShapes: [{ id: 0, height: 1400, bold, italic: false }],
+        characterShapes: [{ id: 0, height, bold, italic: false }],
         characterFontMetrics: [
           { id: 0, values: { ratio: Array(7).fill(100), spacing: Array(7).fill(spacing) } },
         ],
       });
       const read = createPreviewTextMeasure(context, font);
-      const row = { ...paragraph('가0.', {}), tableCell: cell };
+      const row = { ...paragraph(text, {}), tableCell: cell };
       return Array.from(row.text, (ch, i) => {
         const size = read(ch, row, i, 'text');
         return 75 * (size.advance ?? size.width);
@@ -426,6 +426,13 @@ test('바탕 본문의 글자 폭과 자간을 각각 4단위로 반올림한다
       [7, [1456, 828, 480]],
     ])
       run(percent, percent === -11).forEach((actual, i) => near(actual, expected[i]));
+    // At 12 pt a half step in the letter n rounds up. Rounding the
+    // whole word instead can pull "means);" onto the preceding line.
+    const units = (word) => run(0, false, false, 1200, word).reduce((a, b) => a + b, 0);
+    near(units('n'), 764);
+    near(units('means);'), 4544);
+    near(units('30°와'), 2832);
+    near(units('분말소화기;'), 6204);
     if (format === 'hwp5') {
       for (const face of meta) {
         face.attributes = 0x61;

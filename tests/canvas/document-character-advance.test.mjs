@@ -885,15 +885,41 @@ for (const name of ['바탕', 'Haansoft Batang'])
         assert.equal(width('3', { bold }), 16 * 0.55);
       }
       if (name === '바탕') {
+        // The two straight quotes in "로로구역"이라 share 7.68 pt at 12 pt.
+        const phrase = [...'"로로구역"이라'].reduce((sum, ch) => sum + width(ch), 0);
+        assert.ok(Math.abs(phrase * 0.75 - 77.52) < 1e-8);
+        for (const [word, points] of [
+          ['탱크정부(tank', 76.1],
+          ['top)와', 33.96],
+          ['수평면(level)', 69.12],
+        ]) {
+          const pt = [...word].reduce((sum, ch) => sum + width(ch), 0) * 0.75;
+          assert.ok(Math.abs(pt - points) < 0.013, word);
+        }
+        for (const variant of [
+          { bold: true },
+          { italic: true },
+          { tableCell: true },
+          { substitute: {} },
+        ])
+          assert.notEqual(width('"', variant), 16 * 0.32);
         assert.deepEqual(
           [...'RMS'].map((c) => width(c)),
           [0.66, 0.839, 0.627].map((em) => 16 * em),
         );
         assert.notEqual(width('R', { bold: true }), 16 * 0.66);
         assert.notEqual(width('M', { tableCell: true }), 16 * 0.839);
+        const cell = { tableCell: true };
+        const label = [...'높이의'].reduce((sum, ch) => sum + width(ch, cell), 0);
+        assert.ok(Math.abs(label * 0.75 - 34.92) < 1e-8);
+        assert.equal(width('1', cell), 16 * 0.55);
+        assert.equal(width('.', cell), 16 * 0.32);
       }
       for (const opts of [
-        { tableCell: true },
+        { tableCell: true, bold: true },
+        { tableCell: true, italic: true },
+        { tableCell: true, substitute: {} },
+        ...(name === '바탕' ? [] : [{ tableCell: true }]),
         { italic: true },
         { substitute: {} },
         { typeInfo: null },

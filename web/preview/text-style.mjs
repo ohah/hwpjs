@@ -34,6 +34,7 @@ import {
   createMeasuredFontWidth,
   externalGothicTtf,
   malgunListGlyph,
+  printedBatangCell,
   usesGulimCheFallback,
   usesKoPubDotum,
 } from './measured-font-width.mjs';
@@ -217,6 +218,17 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       if (spacing) return spacing;
     }
     if (
+      shape.height === 1200 &&
+      !paragraph.drawingText &&
+      /^[가-힣]$/.test(text) &&
+      printedBatangCell(content.format, sourceAt, shape)
+    )
+      return {
+        width,
+        advance: metrics.characterAdvance(shape.id, glyph.text, glyph.unit, width),
+        preventWidening: true,
+      };
+    if (
       (text === '∙' && malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text)) ||
       (/^[가-힣]$/.test(text) &&
         usesGulimCheFallback(content.format, sourceAt(shape.id, glyph.text, glyph.unit)))
@@ -244,15 +256,16 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const ch = glyph.text?.[glyph.unit];
     // Mac Viewer rounds the printed width before computing the gap.
     // Keep the measured ink width separate from this cursor movement.
+    const lower = shape?.height === 1200 && shape.bold === false && /^[a-z]$/.test(ch);
     if (
       !paragraph.tableCell &&
       !paragraph.drawingText &&
       shape?.italic === false &&
-      /^[가-힣0-9.,() ]$/.test(ch)
+      (lower || /^[가-힣0-9.,() ]$/.test(ch))
     ) {
       const source = sourceAt(shape.id, glyph.text, glyph.unit);
       if (
-        bodySinmyeongjo(content.format, sourceAt, source, shape) ||
+        (!lower && bodySinmyeongjo(content.format, sourceAt, source, shape)) ||
         (source?.name === '바탕' && externalGothicTtf(content.format, source, 0))
       ) {
         const percent = metrics.spacingPercent(shape.id, glyph.text, glyph.unit);

@@ -242,6 +242,9 @@ const scaled = (measure, factor, trial, singleInline) => {
   let lastText, numeric, unitLabel;
   return (text, paragraph, unit, kind) => {
     const size = measure(text, paragraph, unit, kind);
+    // A saved extra line can be stale. Widening even by 1% would force a
+    // different break in a cell whose printed advances already fit.
+    if (factor > 1 && kind === 'text' && size?.preventWidening === true) trial.fixedWidth = true;
     // Keep measured Latin letters and list marks at their printed width.
     if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z∙]$/.test(text))
       trial.fixedWidth = true;

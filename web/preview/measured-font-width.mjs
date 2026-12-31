@@ -259,6 +259,17 @@ export const usesGulimCheFallback = (format, source) =>
 export const yoonGothicCell = (format, source) =>
   source?.name === '한컴 윤고딕 230' && externalGothicTtf(format, source, 3, 6);
 
+export function printedBatangCell(format, sourceAt, shape) {
+  if (
+    (shape.height !== 1000 && shape.height !== 1200) ||
+    shape.bold !== false ||
+    shape.italic !== false
+  )
+    return false;
+  const matches = (source) => source?.name === '바탕' && externalGothicTtf(format, source, 0);
+  return matches(sourceAt(shape.id, '가', 0)) && matches(sourceAt(shape.id, '0', 0));
+}
+
 export function createMeasuredFontWidth(
   content,
   metrics = createCharacterFontMetricDisplay(content),
@@ -365,8 +376,11 @@ export function createMeasuredFontWidth(
       shape.italic === false &&
       externalGothicTtf(content.format, source, 0)
     ) {
-      if (source.name === '바탕' && shape.bold === false && /^[A-Z]$/.test(text))
-        return pixels() * hcrBatangWidth(text) || null;
+      if (source.name === '바탕' && shape.bold === false) {
+        if (shape.height === 1200 && text === '°') return pixels() * 0.29 || null;
+        if (/^[A-Z"]$/.test(text) || (shape.height === 1200 && /^[a-z;]$/.test(text)))
+          return pixels() * hcrBatangWidth(text) || null;
+      }
       if (/^[가-힣]$/.test(text)) return pixels() * 0.97 || null;
       if (/^[.,()]$/.test(text)) return pixels() * 0.32 || null;
       if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
@@ -441,17 +455,13 @@ export function createMeasuredFontWidth(
       if (em !== null) return pixels() * em || null;
     }
     if (paragraph.tableCell) {
-      // In a regular 10 pt 바탕 cell the Viewer prints the same face
+      // In regular 10 and 12 pt 바탕 cells the Viewer prints the same face
       // for Hangul and the number at the start of the line.
       if (
         source?.name === '바탕' &&
         !paragraph.drawingText &&
-        shape.height === 1000 &&
-        shape.bold === false &&
-        shape.italic === false &&
         /^[가-힣0-9.,()]$/.test(text) &&
-        haansoft(shape.id, '가', '바탕') &&
-        haansoft(shape.id, '0', '바탕')
+        printedBatangCell(content.format, sourceAt, shape)
       )
         return pixels() * hcrBatangWidth(text) || null;
       // The period in "1.개인정보" can inherit either script. Require

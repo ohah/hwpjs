@@ -35,7 +35,9 @@ export function createCharacterFontLookup(content) {
       if (source.language === 'hangul')
         return (
           myeongjo.has(source.name) ||
-          ((source.name === 'Haansoft Batang' || source.name === '한컴바탕') &&
+          ((source.name === 'Haansoft Batang' ||
+            source.name === '한컴바탕' ||
+            source.name === '바탕') &&
             externalGothicTtf(content.format, source, 0)) ||
           (source.name === '신명 중명조' && externalHft(content.format, source))
         );
