@@ -174,7 +174,7 @@ const edits = [
   ['prod _{i=1} ^{n} x _{i}', '∏ i = 1 n x i'],
   ['A subseteq B', 'A ⊆ B'],
   ['dyad a + tilde b', 'a + b', 0, 0, 0, 6],
-  ['한글 + α', '한글 + α'],
+  ['한글 + α {}^{1)}', '한글 + α 1 )'],
 ];
 async function editEquations(format, input) {
   const h5 = format === 'hwp5';
@@ -240,6 +240,17 @@ for (const format of ['hwp5', 'hwpx'])
       }
       assert.deepEqual(paints[13].plan.inline_print_ink.glyph_order, [2, 3, 1, 0]);
       assert.ok(paints[2].layout.glyphs[1].baseline > paints[2].layout.glyphs[2].baseline);
+      const annotation = paints[19];
+      assert.deepEqual(
+        annotation.plan.requests
+          .slice(-2)
+          .map(({ source_start, source_end }) => [source_start, source_end]),
+        [
+          [16, 17],
+          [17, 18],
+        ],
+      );
+      assert.ok(annotation.layout.glyphs.slice(-2).every((g) => g.baseline < 0));
       for (const mutate of [
         (p) => p[3].layout.glyphs.reverse(),
         (p) => p[13].plan.inline_print_ink.glyph_order.pop(),

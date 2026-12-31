@@ -146,6 +146,13 @@ pub fn analyze(a: std.mem.Allocator, tree: *const ast.Tree, options: Options) !R
                 target = children[ordinal + 1];
             }
             if (target == null) {
+                // A final {} can carry a standalone annotation such as {}^{1)}.
+                // Keep the empty base in the normal layout path. A following
+                // operand still takes precedence for a left script.
+                if (carrier.kind == .blank and carrier.count == 0 and ordinal + 1 == children.len) {
+                    const group = tree.nodes[child.data.scripts.base].data.group;
+                    if (group.closed and group.delimiter == .braces) continue;
+                }
                 pending_candidates += 1;
                 continue;
             }

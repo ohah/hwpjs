@@ -53,6 +53,29 @@ fn check(a: std.mem.Allocator, source: []const u8) !void {
 test "equation AST layout connects measured rows fractions scripts and context carriers" {
     for ([_][]const u8{ "x+y", "x over y", "{x over y}^2", "x_2^3", "bold {it _7 rm P it _4}", "{} _7 rm P _4", "x atop y", "x~y", "sqrt{x over y}", "sqrt{sqrt{x}}^2", "root3", "root {4} of {x over y}", "a + root {root 2 of i} of {root 3 of {x over y}} + b", "matrix{x&y#a&b}", "LADDER{2&12&18#3&6&9#2&3&}", "sqrt{matrix{x&y#a&b}}" }) |source| try check(t.allocator, source);
 }
+test "equation standalone scripts keep their explicit empty base without adding a glyph" {
+    for ([_][]const u8{ "{}^{1)}", "{}_{1)}" }, 0..) |input, i| {
+        var tree = try parser.parse(t.allocator, input, .{});
+        defer tree.deinit();
+        var plan = try planner.build(t.allocator, &tree, .{ .size = 20, .script_scale = 0.5, .fraction_scale = 1 });
+        defer plan.deinit();
+        try t.expect(plan.ready());
+        try t.expectEqual(@as(usize, 2), plan.requests.len);
+        const values = [_]measured.Measurement{
+            .{ .request = 0, .box = .{ .width = 5, .ascent = 6, .descent = 2 } },
+            .{ .request = 1, .box = .{ .width = 3, .ascent = 6, .descent = 2 } },
+        };
+        var result = try layout.build(t.allocator, &tree, &plan, &values, options);
+        defer result.deinit();
+        try t.expectEqual(@as(usize, 2), result.glyphs.len);
+        for (result.glyphs, 0..) |glyph, j| {
+            const request = plan.requests[glyph.request];
+            try t.expectEqualStrings(input[4 + j ..][0..1], request.text);
+            try t.expectEqual(@as(f64, 10), request.size);
+            try t.expectEqual(@as(f64, if (i == 0) -10 else 6), glyph.baseline);
+        }
+    }
+}
 test "equation AST layout frees every partial output under allocation failure" {
     try @import("../testing/allocation_failures.zig").check(check, .{"root{4}of{matrix{x over y&a#x&y}}^2 + it _7 rm P it _4"});
 }
