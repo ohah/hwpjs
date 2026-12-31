@@ -959,3 +959,58 @@ test('한 쪽보다 긴 단일 행의 자동 분할만 겹친 줄을 칸별로 �
   );
   assert.equal(plan({ fragmentCapacity: ({ available }) => available }), undefined);
 });
+
+test('떠 있는 표가 앞 표와 겹쳐 내려갈 때 위 간격은 한 번만 빼고 앞 표 아래에서 멈춘다', () => {
+  const place = (before, pageHeight = 150, offset = 20) => {
+    const content = tableBody();
+    content.pageSettings[0].height = pageHeight * 75;
+    const first = content.tables[0];
+    first.pagination.page_break = 'cell';
+    first.sourceGeometry.geometry.vertical_offset = 10 * 75;
+    const second = structuredClone(first);
+    second.tableNode = 10;
+    second.hostParagraph = 2;
+    second.sourceGeometry.geometry.vertical_offset = offset * 75;
+    Object.assign(second.cells[0], { listNode: 6, paragraphs: [3] });
+    content.tables.push(second);
+    const [host, cell] = content.paragraphs;
+    content.paragraphs[2] = {
+      ...host,
+      paragraph: 2,
+      paragraphShape: { ...host.paragraphShape, before: before * 150 },
+    };
+    content.paragraphs[3] = { ...cell, paragraph: 3, tableCell: { tableNode: 10, listNode: 6 } };
+    content.paragraphFlows[3] = { ...content.paragraphFlows[1], paragraph: 3 };
+    const original = structuredClone(content);
+    const layout = layoutFloatingTableBody(content, (text) => ({
+      width: text.length * 10,
+      height: 20,
+    }));
+    assert.equal(layout.state, 'paginated', layout.error);
+    assert.deepEqual(content, original);
+    return layout.boxes.map(({ pageOrdinal, y }) => [
+      pageOrdinal,
+      y - layout.pages[pageOrdinal].page.y,
+    ]);
+  };
+  assert.deepEqual(place(0), [
+    [0, 10],
+    [0, 80],
+  ]);
+  assert.deepEqual(place(10), [
+    [0, 10],
+    [0, 70],
+  ]);
+  assert.deepEqual(place(30), [
+    [0, 10],
+    [0, 60],
+  ]);
+  assert.deepEqual(place(10, 100), [
+    [0, 10],
+    [1, 20],
+  ]);
+  assert.deepEqual(place(10, 150, 80), [
+    [0, 10],
+    [0, 80],
+  ]);
+});

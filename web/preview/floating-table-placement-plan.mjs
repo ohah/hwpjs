@@ -3,6 +3,7 @@ import { placeWholeFloatingTablePage } from './whole-floating-table-page.mjs';
 import { layoutFloatingCellPages } from './floating-cell-page-layout.mjs';
 import { inspectFloatingTablePlacement } from './floating-table-placement-conflicts.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { paragraphSpacePixels } from './paragraph-geometry.mjs';
 import { tableHostProfile } from './table-host-profile.mjs';
 import { heldTableAnchorAdvance } from './inline-table-host-leading.mjs';
 
@@ -30,6 +31,7 @@ export function planFloatingTablePlacement(
     source.vertical_relative === 2 &&
     source.vertical_alignment === 0 &&
     source.allow_overlap === false;
+  let absorbed = 0;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (!Number.isSafeInteger(pageOrdinal) || pageOrdinal < 0 || pageOrdinal >= 2000)
       return fail('PageFlowLimit');
@@ -42,13 +44,16 @@ export function planFloatingTablePlacement(
       { ...reference.boxes, column: page },
       host,
       {
-        anchorY,
+        // The paragraph starts above the space used by the previous table.
+        // Its bottom still bounds the next table and the caret.
+        anchorY: absorbed ? Math.max(page.y, anchorY - absorbed) : anchorY,
         occupiedBottom: anchorY,
         anchorAdvance: heldTableAnchorAdvance(table, host, measure),
         pageOrdinal,
         maxRows,
       },
     );
+    absorbed = 0;
     if (placement.state === 'next-page') {
       pageOrdinal++;
       const next = pageSequenceReference(setting, pageOrdinal);
@@ -118,6 +123,19 @@ export function planFloatingTablePlacement(
       (nextOrdinal === pageOrdinal && bottom <= anchorY)
     )
       return fail('InvalidFloatingTablePlacementAdvance');
+    if (
+      nextOrdinal === pageOrdinal &&
+      bottom < next.boxes.page.y + next.boxes.page.height &&
+      source.text_wrap === 1 &&
+      tableHostProfile(host, table)?.tableOnly &&
+      placements.some(
+        (prior) =>
+          prior.pageOrdinal === pageOrdinal &&
+          prior.table.tableNode === inspected.conflictingTableNode &&
+          prior.table.sourceGeometry.text_wrap === 1,
+      )
+    )
+      absorbed = paragraphSpacePixels(host.paragraphShape?.before);
     pageOrdinal = nextOrdinal;
     anchorY = bottom;
     if (anchorY >= next.boxes.page.y + next.boxes.page.height) {
