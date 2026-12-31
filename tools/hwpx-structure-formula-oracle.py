@@ -30,6 +30,37 @@ def difference(expected, actual, path='section'):
     return None
 
 
+def reflow_paragraphs(root, changed):
+    """Derive invalidated lines from the source owners, never from the saved tree."""
+    parents = {child: parent for parent in root.iter() for child in parent}
+    affected = set()
+    for item in changed:
+        owner = parents.get(item)
+        while owner is not None:
+            parent = parents.get(owner)
+            if owner.tag == P + 'p':
+                affected.add(owner)
+                # Within a cell, later paragraphs move too. Other cells and
+                # subsequent paragraphs of the section retain their own lines.
+                if parent is not None and parent is not root:
+                    siblings = parent.findall(P + 'p')
+                    affected.update(siblings[siblings.index(owner) + 1:])
+            owner = parent
+    for paragraph in affected:
+        cache = paragraph.find(P + 'linesegarray')
+        if cache is None:
+            continue
+        # The source splice leaves surrounding whitespace in place.
+        index = list(paragraph).index(cache)
+        if cache.tail:
+            if index:
+                previous = paragraph[index - 1]
+                previous.tail = (previous.tail or '') + cache.tail
+            else:
+                paragraph.text = (paragraph.text or '') + cache.tail
+        paragraph.remove(cache)
+
+
 def verify(data):
     before = zipfile.ZipFile(io.BytesIO(base64.b64decode(data['before'])))
     after = zipfile.ZipFile(io.BytesIO(base64.b64decode(data['after'])))
@@ -91,16 +122,7 @@ def verify(data):
         texts[0].text = result
         for text in texts[1:]:
             text.text = None
-        # The input cell and its calculated result reflow their containing table.
-        # Derive the exact owners from the source, including the table's host.
-        parents = {child: parent for parent in expected.iter() for child in parent}
-        for changed in [numeric[0], field]:
-            node = parents.get(changed)
-            while node is not None:
-                if node.tag == P + 'p':
-                    for cache in node.findall(P + 'linesegarray'):
-                        node.remove(cache)
-                node = parents.get(node)
+        reflow_paragraphs(expected, [numeric[0], field])
         if signature(expected) != signature(actual):
             raise ValueError('complete XML mismatch: ' + difference(expected, actual))
 

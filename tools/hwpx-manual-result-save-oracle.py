@@ -48,6 +48,7 @@ def verify(data):
             return E.fromstring(raw, parser=E.XMLParser(target=E.TreeBuilder(insert_comments=True, insert_pis=True)))
         expected, actual = parse(before.read(part)), parse(after.read(part))
         field, text = selected(expected, data['ordinal'])
+        changed = []
         mode = data.get('mode')
         require(mode in (None, 'recalculate'), 'Unknown edit mode')
         if mode == 'recalculate':
@@ -73,6 +74,7 @@ def verify(data):
             require(inputs[0].text == '11.2', 'Source numeric identity')
             require(sum(Decimal(node.text) for node in inputs) == Decimal('67.5'), 'Independent source SUM')
             inputs[0].text = '12'
+            changed.extend([inputs[0], field, text])
             total = sum(Decimal(node.text) for node in inputs)
             require(total == Decimal('68.3'), 'Independent edited SUM')
             params = {node.get('name'): node for node in field.find(P + 'parameters')}
@@ -84,9 +86,12 @@ def verify(data):
             field.set('dirty', '1')
         else:
             require(isinstance(data['display'], str), 'Manual display type')
+            if (text.text or '') != data['display']:
+                changed.append(text)
             text.text = data['display']
-        difference = runpy.run_path(str(Path(__file__).with_name('hwpx-structure-formula-oracle.py')))['difference']
-        found = difference(expected, actual)
+        oracle = runpy.run_path(str(Path(__file__).with_name('hwpx-structure-formula-oracle.py')))
+        oracle['reflow_paragraphs'](expected, changed)
+        found = oracle['difference'](expected, actual)
         require(found is None, 'Complete XML differs: ' + str(found))
 
 if __name__ == '__main__':
