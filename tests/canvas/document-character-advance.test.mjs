@@ -753,6 +753,32 @@ test('저장 높이에 표를 맞출 때 실측한 KoPub돋움체 영문의 폭�
   assert.equal(body.advance, cell.advance);
 });
 
+test('HYSinMyeongJo-Medium 외부 TTF는 함초롬돋움으로 인쇄된 본문 폭을 쓴다', () => {
+  const name = 'HYSinMyeongJo-Medium';
+  const font = { face: name, type: 'TTF', isEmbedded: '0' };
+  const typeInfo = { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' };
+  const xml = { format: 'hwpx', font, typeInfo };
+  const binary = { attributes: 0x41, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] };
+  const measure = (metadata, text) => {
+    const face = { language: text === '로' || text === ' ' ? 'hangul' : 'latin', id: 0, name };
+    return cellMeasure(face, metadata, { text, ratio: 100, spacing: 0 }).body.width;
+  };
+  for (const metadata of [xml, binary]) {
+    assert.equal(measure(metadata, '로'), 16 * 0.97);
+    assert.equal(measure(metadata, 'd'), 16 * 0.578);
+    assert.equal(measure(metadata, ' '), 8);
+  }
+  for (const meta of [
+    { ...xml, font: { ...font, isEmbedded: '1' } },
+    { ...xml, font: { ...font, binaryItemIDRef: 'f1' } },
+    { ...xml, font: { ...font, type: 'HFT' } },
+    { ...xml, typeInfo: { ...typeInfo, proportion: '4' } },
+    { ...binary, attributes: 0x61, defaultName: 'Other' },
+    { ...binary, substitute: { name: 'Other' } },
+  ])
+    assert.notEqual(measure(meta, '로'), 16 * 0.97);
+});
+
 test('굴림체의 외부 고정폭 TTF는 한컴 인쇄의 영문 폭을 저장 높이 보정에서도 유지한다', () => {
   const face = { language: 'latin', id: 0, name: '굴림체' };
   const hwpx = {

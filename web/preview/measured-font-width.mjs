@@ -400,6 +400,9 @@ export function createMeasuredFontWidth(
       return pixels() * hcrDotumWidth(text) || null;
     if (
       (source?.name === '한컴 고딕' && externalGothicTtf(content.format, source, 0, 5)) ||
+      (source?.name === 'HYSinMyeongJo-Medium' &&
+        !paragraph.drawingText &&
+        externalGothicTtf(content.format, source, 0)) ||
       usesGulimCheFallback(content.format, source) ||
       (paragraph.tableCell && yoonGothicCell(content.format, source)) ||
       (paragraph.tableCell &&
