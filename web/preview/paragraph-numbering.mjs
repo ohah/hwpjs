@@ -7,6 +7,29 @@ const keyOf = (p) => `${p.section}:${p.paragraph}`;
 const kinds = ['none', 'outline', 'number', 'bullet'];
 const maxParagraphs = 20000;
 
+// A section can explicitly select the built-in outline. Only its first
+// level is confirmed in both body text and cells. Never add it to DocInfo.
+const defaultOutline = {
+  start: 1,
+  levels: [
+    {
+      start: 1,
+      format: 'DIGIT',
+      template: '^1.',
+      markerPlacement: Object.freeze({
+        alignment: 'LEFT',
+        autoIndent: true,
+        useInstanceWidth: false,
+        oneEmSlot: true,
+        widthAdjust: 0,
+        offsetType: 'PERCENT',
+        textOffset: 50,
+        charShapeId: null,
+      }),
+    },
+  ],
+};
+
 function headingOf(format, paragraph) {
   const shape = paragraph.paragraphShape;
   if (format === 'hwpx') return shape?.heading;
@@ -200,9 +223,10 @@ export function paragraphNumberingLabels(content, source) {
     if (blocked || !['number', 'outline'].includes(heading?.kind)) continue;
     const outline = heading.kind === 'outline';
     const id = outline && heading.id === 0 ? sectionSource.outline : heading.id;
-    const definition = definitions.get(id);
+    const builtIn = outline && id === 0;
+    const definition = builtIn ? defaultOutline : definitions.get(id);
     const depth = heading.level;
-    if (!uint(id) || (outline && id === 0) || !definition || !uint(depth) || depth > 9) continue;
+    if (!uint(id) || !definition || !uint(depth) || depth > 9 || (builtIn && depth !== 0)) continue;
     const streamKey = `${owners.get(key)}|${heading.kind}|${id}`;
     let counters = streams.get(streamKey);
     if (!counters) streams.set(streamKey, (counters = []));

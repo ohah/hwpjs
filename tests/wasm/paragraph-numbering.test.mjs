@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { paragraphNumberingLabels } from '../../web/preview/paragraph-numbering.mjs';
 import { observedParagraphHeading } from '../../web/preview/paragraph-heading.mjs';
+import { paragraphMarkerPlan } from '../../web/preview/paragraph-marker.mjs';
 
 const level = (level, start, format, template) => ({ level, start, format, template });
 const section = (section, outline = 2, controls_complete = true) => ({
@@ -40,6 +41,35 @@ function read(rows, sections = [section(0)], resources = definitions, fields = {
     ),
   );
 }
+
+test('개요와 구역의 번호 참조가 모두 0일 때 첫 수준에 기본 번호 자리만 둔다', () => {
+  const paragraphs = [
+    row(0, 0, 'outline'),
+    row(0, 1, 'outline', 1),
+    row(0, 2, 'number'),
+    row(0, 3, 'outline', 0, 0, 'table_cell'),
+    row(0, 4, 'outline', 0, 9),
+  ];
+  const sections = [section(0, 0)];
+  const expected = { '0:0': '1.', '0:3': '2.' };
+  assert.deepEqual(read(paragraphs, sections, []), expected);
+  assert.deepEqual(read(paragraphs, sections), expected);
+  assert.deepEqual(read(paragraphs, [section(0, 9)]), {});
+  assert.deepEqual(read(paragraphs, [section(0, 0, false)]), {});
+  const labels = paragraphNumberingLabels(
+    { format: 'hwpx', totalParagraphs: 5, paragraphs, paragraphFlows: paragraphs },
+    { definitions: [], sections },
+  );
+  const paragraph = { ...paragraphs[3], numberingLabel: labels.get('0:3') };
+  const { prefix, first, following } = paragraphMarkerPlan(paragraph, 200, () => ({
+    em: 9.7,
+    width: 7.5,
+    height: 10,
+  }));
+  assert.equal(prefix.text, '2.');
+  assert.equal(prefix.width, 15);
+  assert.equal(following.x - first.x, 15);
+});
 
 test('honors matching definition and level starts, resets descendants and preserves the exact template', () => {
   assert.deepEqual(
@@ -244,5 +274,10 @@ test('HWP5 outline counters carry across explicit equal section references with 
       { kind: 'outline', text: '제1장' },
       { kind: 'outline', text: '제1장' },
     ],
+  );
+  for (const section of content.sectionSources) section.numbering_id = 0;
+  assert.deepEqual(
+    [...paragraphNumberingLabels(content, [resource]).values()].map((v) => v.text),
+    ['1.', '2.'],
   );
 });

@@ -129,13 +129,16 @@ export function paragraphMarkerPlan(paragraph, width, measure) {
   const unit = whole.length ? lastFontUnit(whole) : 0;
   if (unit === null || unit < 0) return null;
   const measured = (value) => measure(value, paragraph, unit, markerKind);
-  const { width: letter, height, em } = measured(text);
+  const { width: letter, height, em: scaledEm } = measured(text);
+  // The built-in outline reserves the nominal point size even with narrow digits.
+  const em = placement.oneEmSlot ? height : scaledEm;
   const ink = marker.picture === undefined ? letter : em;
   if (![ink, height, em].every((value) => Number.isFinite(value) && value > 0)) return null;
   const widthText = placement.useInstanceWidth ? text : marker.widthText;
   if (widthText !== null && (typeof widthText !== 'string' || widthText.length > 128)) return null;
-  const reference =
-    widthText === null
+  const reference = placement.oneEmSlot
+    ? em
+    : widthText === null
       ? isHalfWidth(text)
         ? ink
         : em
