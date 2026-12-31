@@ -373,6 +373,13 @@ function latinHumanSubstitute(format, { name, metadata }) {
 export function batangCellWidth(format, sourceAt, source, shape, ch) {
   if (shape.bold !== false || shape.italic !== false || !source) return null;
   const { language } = source;
+  // A ratio and a unit in the same cell use the body face for both marks.
+  if (
+    (ch === ':' || ch === '/') &&
+    (language === 'latin' || language === 'hangul') &&
+    bodySinmyeongjo(format, sourceAt, source, shape)
+  )
+    return hcrBatangWidth(ch);
   // The regular HFT fallback uses half an em for a corner bracket
   // and half a Hangul advance for its halfwidth form.
   if (

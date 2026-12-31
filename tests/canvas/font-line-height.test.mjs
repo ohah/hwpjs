@@ -443,6 +443,44 @@ test('바탕 본문의 글자 폭과 자간을 각각 4단위로 반올림한다
   }
 });
 
+test('표 안의 외부 바탕은 한글과 영문 글꼴을 모두 확인한 뒤 인쇄 폭을 쓴다', () => {
+  for (const format of ['hwpx', 'hwp5']) {
+    const faces = ['hangul', 'latin'].map((language) => ({ language, id: 0, name: '바탕' }));
+    const metadata = faces.map((face) => ({
+      ...face,
+      substitute: null,
+      ...(format === 'hwpx'
+        ? {
+            format,
+            font: { type: 'TTF', face: face.name, isEmbedded: '0' },
+            typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+          }
+        : { attributes: 65, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] }),
+    }));
+    function units(overrides = {}, fontFaceMetadata = metadata) {
+      const font = style('', {
+        format,
+        fontFaces: faces,
+        fontFaceMetadata,
+        characterShapes: [{ id: 0, height: 1000, bold: false, italic: false, ...overrides }],
+      });
+      const read = createPreviewTextMeasure(context, font);
+      const row = { ...paragraph('1.소요', {}), tableCell: true };
+      return Array.from(row.text, (ch, i) => 75 * read(ch, row, i, 'text').width);
+    }
+    units().forEach((v, i) => near(v, [550, 320, 970, 970][i]));
+    for (const altered of [
+      units({ italic: true }),
+      units({ bold: true }),
+      units({}, metadata.slice(0, 1)),
+    ])
+      assert.ok(Math.abs(altered[2] - 970) > 1);
+    if (format === 'hwpx') metadata[0].font.isEmbedded = '1';
+    else metadata[0].attributes = 1;
+    assert.ok(Math.abs(units()[2] - 970) > 1);
+  }
+});
+
 test('외부 고딕 TTF Batang은 웹 글꼴 대신 인쇄된 영문 폭으로 줄을 나눈다', () => {
   for (const format of ['hwpx', 'hwp5']) {
     const face = { language: 'latin', id: 0, name: 'Batang' };
@@ -549,6 +587,13 @@ test('한글과 영문에 함께 지정한 한양신명조 HFT의 본문과 표 
     assert.ok(units(line + ' 중') > 44008);
     for (const [i, actual] of widths('가1.)A').entries())
       near(actual, [1164, 660, 384, 384, 848][i]);
+    near(widths('cd/m')[2], 660);
+    near(units('7:1'), 1704);
+    near(units('85.65cd/m'), 6152);
+    assert.notEqual(
+      measure(meta, { latin: { ...meta, substitute: { name: '대체' } } })('cd/m')[2],
+      660,
+    );
     const numbers = measure(meta, { height: 1100, ratio: 90, spacing: -10 });
     assert.equal(numbers('2,223', 2267), 4);
     assert.equal(numbers('2,223', 2292), 5);

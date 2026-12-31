@@ -441,6 +441,19 @@ export function createMeasuredFontWidth(
       if (em !== null) return pixels() * em || null;
     }
     if (paragraph.tableCell) {
+      // In a regular 10 pt 바탕 cell the Viewer prints the same face
+      // for Hangul and the number at the start of the line.
+      if (
+        source?.name === '바탕' &&
+        !paragraph.drawingText &&
+        shape.height === 1000 &&
+        shape.bold === false &&
+        shape.italic === false &&
+        /^[가-힣0-9.,()]$/.test(text) &&
+        haansoft(shape.id, '가', '바탕') &&
+        haansoft(shape.id, '0', '바탕')
+      )
+        return pixels() * hcrBatangWidth(text) || null;
       // The period in "1.개인정보" can inherit either script. Require
       // the same external face on both sides of the language boundary.
       if (
