@@ -181,16 +181,27 @@ export function planCellPageCuts(
         settled = containingBand(before)?.start ?? before,
         edge = wholeRowStart(seams, start, settled);
       end = Math.max(start, containingBand(edge) ? settled : edge);
+      // Staggered first lines can make the whole row look indivisible.
+      // Keep the row edge until placing the cells independently succeeds.
+      const firstLines =
+        splitCells &&
+        seams.fixedRowsApart &&
+        !told &&
+        crossing?.overlap &&
+        settled === crossing.start &&
+        end === edge &&
+        edge < settled &&
+        seams.paragraphEdges?.has(edge);
       if (
         end > start &&
-        end >= settled &&
+        (end >= settled || firstLines) &&
         before !== cuts[nextCut] &&
         fragmentCapacity === undefined
       ) {
         open = before;
         // Keep the common safe boundary while each cell tries to use the space
         // inside the margins. Overlapping lines can span much of the page.
-        if (splitCells && !told && crossing?.overlap && end === crossing.start) {
+        if (firstLines || (splitCells && !told && crossing?.overlap && end === crossing.start)) {
           open = Math.max(before, seamEnd(seams, start + available));
           if (open > end + TOUCH && containingBand(open)) overlapCut ??= open;
         }

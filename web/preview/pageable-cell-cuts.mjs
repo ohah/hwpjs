@@ -9,7 +9,7 @@ import {
 } from './table-cell-band.mjs';
 import { seamEnd, splitRowMargins, tableCutSeams } from './table-cut-seams.mjs';
 import { withMergedText, withoutMergedText } from './merged-cells-over-pages.mjs';
-import { withRowsKept } from './rows-kept-on-page.mjs';
+import { completesMergedRow, withoutRepeatedInsets, withRowsKept } from './rows-kept-on-page.mjs';
 import { anchored, settleSplitRow } from './split-row-settlement.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
 import { divideNestedTables } from './nested-table-division.mjs';
@@ -19,6 +19,17 @@ import { tableSourceCellMinimumHeight } from './table-source-cell-size.mjs';
 const MAX_PUSHES = 400;
 // Keeps a pushed line on the far side of the cut when the sums round differently.
 const EPSILON = 1e-6;
+
+function fixedMergedRows(table, measured, options) {
+  return (
+    measured.rowsApart &&
+    table.pagination?.page_break === 'cell' &&
+    table.pagination.no_adjust === true &&
+    !options.pageCapacities &&
+    !options.fragmentCapacity &&
+    !table.cells.some((cell) => measured.flows.get(cell.listNode)?.cellPageBreaks?.length)
+  );
+}
 
 /**
  * Cuts a table that ordinary cuts refuse. The lines of neighbouring cells rarely line up, so a
@@ -30,16 +41,29 @@ export function planPageableCellCuts(table, source, capacity, options = {}) {
   const padding = options.repeatedMargins && resolveTablePadding(table, options.padding),
     apart = padding && withoutMergedText(table, source);
   if (apart) {
-    const plan = planKeptRows(table, apart, capacity, options, padding),
-      merged =
-        plan.state === 'planned' &&
-        withMergedText(
-          table,
-          source,
-          { ...plan, measured: plan.measured ?? apart },
-          padding,
-          options.origin.y,
-        );
+    const plan = planKeptRows(table, apart, capacity, options, padding);
+    const restore = (candidate, base) =>
+      candidate.state === 'planned' &&
+      withMergedText(
+        table,
+        source,
+        { ...candidate, measured: candidate.measured ?? base },
+        padding,
+        options.origin.y,
+      );
+    let merged;
+    if (plan.state === 'planned' && fixedMergedRows(table, apart, options)) {
+      const adjusted = withoutRepeatedInsets(
+        table,
+        plan.measured ?? apart,
+        plan,
+        padding,
+        options.origin.y,
+      );
+      if (adjusted)
+        merged = restore(planKeptRows(table, adjusted, capacity, options, padding), adjusted);
+    }
+    merged ||= restore(plan, apart);
     if (merged) {
       const { measured, fragments } = merged,
         trimmed = trimSpaceAtCuts(table, measured, padding, options.origin.y, fragments);
@@ -159,7 +183,7 @@ const withDividedTables = (table, measured, capacity, options) =>
  * Text in the middle or at the foot of a cell that the first page ends in begins at the top of the
  * cell, as text that goes on over pages does. The part on the page is aligned again when it is placed.
  */
-function raiseText(table, measured, end, options) {
+function raiseText(table, measured, end, options, rowStart) {
   const padding = resolveTablePadding(table, options.padding);
   if (!padding) return measured;
   let flows = null;
@@ -168,6 +192,15 @@ function raiseText(table, measured, end, options) {
       flow = measured.flows.get(cell.listNode),
       insets = tableCellInsets(padding, cell),
       top = box.y - options.origin.y;
+    if (
+      rowStart !== undefined &&
+      (Math.abs(top - rowStart) > EPSILON ||
+        cell.rowSpan !== 1 ||
+        cell.sourceVerticalAlignment !== 1 ||
+        flow.rows.length !== 1 ||
+        flow.rows[0].kind !== 'text')
+    )
+      continue;
     // A stated row boundary and the sum of the measured rows can differ by one ULP.
     if (
       !(top + EPSILON < end && end + EPSILON < top + box.height) ||
@@ -201,7 +234,13 @@ function toldFirstEnd(table, measured, capacity, options, ruled) {
   const top = Math.min(...measured.grid.cells.map((box) => box.y)) - options.origin.y,
     end = top + part,
     first = ruled.firstPageSkipped || ruled.pageOffsets?.[0] > 0 ? 0 : ruled.fragments[0].end;
-  return end + repeatedMargins.bottom <= firstCapacity + 1 && first - end <= NEARBY ? end : null;
+  if (end + repeatedMargins.bottom > firstCapacity + 1 || first - end > NEARBY) return null;
+  if (
+    fixedMergedRows(table, measured, options) &&
+    completesMergedRow(table, measured, part, first - top)
+  )
+    return null;
+  return end;
 }
 
 /** The space below the last line of a page stays behind with that page, as far as there is room. */
@@ -333,11 +372,17 @@ function settleSplitRows(table, measured, plan, capacity, options) {
           return { ...next, measured: fit };
       }
     }
-    const { open } = cuts.fragments[index];
+    const { open, end } = cuts.fragments[index];
+    // A centred label shares the first piece with the first line of the
+    // taller cell. Keep its old position if the row cannot be split.
+    const trial =
+      open > end && fixedMergedRows(table, current, options)
+        ? raiseText(table, current, open, options, end)
+        : current;
     const settled =
       open === undefined
         ? null
-        : settleSplitRow(table, current, padding, options.origin.y, open, capacity, {
+        : settleSplitRow(table, trial, padding, options.origin.y, open, capacity, {
             least,
             ...(options.protectAtomicRows &&
               !(index === 0 && options.firstEnd !== undefined) && {

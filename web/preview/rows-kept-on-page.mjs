@@ -1,4 +1,5 @@
 import { tableCellInsets } from './table-insets.mjs';
+import { tableSourceCellMinimumHeight } from './table-source-cell-size.mjs';
 import { tableCellRowInk, isZeroAdvanceCellAnchor } from './table-cell-band.mjs';
 
 const EPSILON = 1e-6;
@@ -61,6 +62,71 @@ function lowered(table, measured, row, less) {
       }),
     },
   };
+}
+
+// A stored first part can stop at the edge just before a merged label ends.
+// Only replace that boundary when the ordinary cut holds the entire group.
+export function completesMergedRow(table, measured, part, available) {
+  if (available <= part) return false;
+  let start = 0;
+  for (const [row, height] of measured.grid.rows.entries()) {
+    if (Math.abs(start - part) < 1 && Math.abs(start + height - available) < EPSILON) {
+      let ends = false;
+      for (const cell of table.cells) {
+        if (cell.row > row || cell.rowSpan === 1) continue;
+        const last = cell.row + cell.rowSpan - 1;
+        if (last > row) return false;
+        if (last === row) ends = true;
+      }
+      return ends;
+    }
+    start += height;
+  }
+  return false;
+}
+
+// The last row takes the residual height of a merged cell. At a page
+// boundary between rows, both pieces already contribute their own insets.
+// Keep the minimum of every other cell and recheck the text after reflow.
+export function withoutRepeatedInsets(table, measured, plan, padding, originY) {
+  if (plan.fragments.length < 2) return null;
+  const { grid } = measured;
+  const edges = [Math.min(...grid.cells.map((box) => box.y)) - originY];
+  for (const height of grid.rows) edges.push(edges.at(-1) + height);
+  const breaks = [0];
+  let cut = 0;
+  for (let row = 1; row < grid.rows.length; row++) {
+    while (plan.fragments[cut]?.end < edges[row] - EPSILON) cut++;
+    const between = Math.abs(plan.fragments[cut]?.end - edges[row]) < EPSILON;
+    breaks.push(breaks[row - 1] + Number(between));
+  }
+  const minima = Array(table.rows).fill(0);
+  const candidates = new Set();
+  const spans = Array(table.rows).fill(0);
+  for (const cell of table.cells) {
+    const last = cell.row + cell.rowSpan - 1;
+    spans[cell.row]++;
+    spans[last]--;
+    const count = breaks[last] - breaks[cell.row];
+    const size = cell.height > 0 ? tableSourceCellMinimumHeight(table, cell) : 0;
+    if (count && Math.abs(size - (edges[last + 1] - edges[cell.row])) < EPSILON)
+      candidates.add(last);
+    const { top, bottom } = tableCellInsets(padding, cell);
+    minima[last] = Math.max(
+      minima[last],
+      size - (edges[last] - edges[cell.row]) - count * (top + bottom),
+    );
+  }
+  let continuing = 0;
+  for (let row = 0; row < table.rows; row++) {
+    continuing += spans[row];
+    if (continuing || !candidates.has(row) || minima[row] >= grid.rows[row] - EPSILON) continue;
+    const needs = rowNeeds(table, measured, padding, row);
+    if (!needs) continue;
+    const less = grid.rows[row] - Math.max(minima[row], needs.needed);
+    if (less > EPSILON) return lowered(table, measured, row, less);
+  }
+  return null;
 }
 
 /**

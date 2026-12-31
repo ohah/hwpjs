@@ -1142,6 +1142,134 @@ test('병합 셀의 글을 뺀 고정 높이 표는 옆 칸의 줄이 겹쳐도 
   assert.deepEqual(source, before);
 });
 
+// Two columns. The label in the second column spans rows 0 and 1.
+function fixedLabel({ last = 20, label = 60, count = 1 } = {}) {
+  const source = oneRow([1, count, 1, 1, 1]);
+  const { table, measured } = source;
+  table.pagination = { page_break: 'cell', no_adjust: true };
+  table.rows = 3;
+  table.columns = 2;
+  const heights = [30, Math.max(last, label - 30), 35];
+  measured.grid.rows = heights;
+  measured.grid.height = heights.reduce((a, b) => a + b, 4);
+  for (const [i, cell] of table.cells.entries()) {
+    const row = [0, 0, 1, 2, 2][i];
+    const column = [0, 1, 0, 0, 1][i];
+    const declared = [30, label, last, 35, 35][i];
+    Object.assign(cell, { row, column, rowSpan: i === 1 ? 2 : 1, height: 75 * declared });
+    Object.assign(measured.grid.cells[i], {
+      x: column * 50,
+      y: heights.slice(0, row).reduce((a, b) => a + b, 2),
+      height: i === 1 ? heights[0] + heights[1] : heights[row],
+    });
+  }
+  return source;
+}
+
+test('행 사이에서 나눈 고정 병합 셀은 반복 여백을 마지막 행에 다시 더하지 않는다', () => {
+  const source = fixedLabel();
+  const before = structuredClone(source);
+  const plan = cuts(source, 40);
+  assert.equal(plan.state, 'planned');
+  near(plan.fragments[0].end, 32);
+  assert.deepEqual(plan.measured.grid.rows, [30, 24, 35]);
+  near(plan.measured.grid.cells[1].height, 54);
+  near(plan.measured.grid.cells[3].y, 56);
+  near(plan.measured.grid.height, 93);
+  assert.deepEqual(plan.measured.flows.get(2).rows, before.measured.flows.get(2).rows);
+  assert.deepEqual(source, before);
+  near(cuts(fixedLabel({ last: 27 }), 40).measured.grid.rows[1], 27);
+  near(cuts(fixedLabel({ last: 30 }), 40).measured.grid.rows[1], 30);
+  near(cuts(fixedLabel(), 66).measured.grid.rows[1], 30);
+  source.table.pagination.no_adjust = false;
+  near(cuts(source, 40).measured.grid.rows[1], 30);
+});
+
+test('첫 조각이 병합 셀 끝 한 행만 남기면 실제로 들어갈 때 그 행까지 놓는다', () => {
+  const plan = (height, page, fixed = true) => {
+    const source = fixedLabel({ last: 30 });
+    source.table.stated = { height, number: () => 1 };
+    source.table.pagination.no_adjust = fixed;
+    return cuts(source, page);
+  };
+  near(plan(29.9, 68).fragments[0].end, 62);
+  near(plan(30, 68).fragments[0].end, 62);
+  near(plan(30, 46).fragments[0].end, 32);
+  near(plan(30, 68, false).fragments[0].end, 32);
+  assert.ok(plan(35, 68).fragments[0].end < 40);
+});
+
+test('두 문단의 첫 줄과 옆 칸의 가운데 정렬 글이 겹치면 첫 문단을 놓되 자동 줄바꿈은 유지한다', () => {
+  const source = fixedLabel({ last: 30 });
+  const { table, measured } = source;
+  table.columns++;
+  table.cells[0].columnSpan = table.cells[3].columnSpan = 2;
+  table.cells[1].column = table.cells[4].column = 2;
+  measured.grid.cells[0].width = measured.grid.cells[3].width = 100;
+  measured.grid.cells[1].x = measured.grid.cells[4].x = 100;
+  const label = measured.flows.get(3);
+  label.rows[0].y = 7;
+  label.rows[0].text = '안정도';
+  table.cells[2].sourceVerticalAlignment = 1;
+  table.cells.push({ ...table.cells[2], column: 1, listNode: 6, paragraphs: [6, 7] });
+  measured.grid.cells.push({ ...measured.grid.cells[2], listNode: 6, x: 50 });
+  measured.flows.set(6, {
+    height: 24,
+    rows: ['시험 1', '시험 2'].map((text, i) => ({
+      ...label.rows[0],
+      text,
+      y: 14 * i,
+      paragraph: 6 + i,
+    })),
+  });
+  const before = structuredClone(source);
+  const plan = cuts(source, 51.5);
+  assert.equal(plan.state, 'planned');
+  const first = plan.fragments[0];
+  near(first.end, 51.5 - 5 - 2 / 75);
+  const lines = plan.measured.flows.get(6).rows;
+  near(plan.measured.flows.get(3).rows[0].y, 0);
+  near(lines[0].y, 0);
+  near(35 + lines[1].y, first.end);
+  assert.deepEqual(
+    lines.map((line) => line.text),
+    ['시험 1', '시험 2'],
+  );
+  assert.deepEqual(source, before);
+  near(cuts(source, 49).fragments[0].end, 32);
+  table.pagination.no_adjust = false;
+  near(cuts(source, 51.5).fragments[0].end, 32);
+  table.pagination.no_adjust = true;
+  table.cells.at(-1).paragraphs.pop();
+  measured.flows.get(6).rows[1].paragraph = 6;
+  near(cuts(source, 51.5).fragments[0].end, 32);
+});
+
+test('고정 병합 셀의 행 경계 아래 남은 공간에는 여백만 들어간다', async () => {
+  const { withoutMergedText, withMergedText } =
+    await import('../../web/preview/merged-cells-over-pages.mjs');
+  const run = (limit, y = 29, edge = 50, fixed = true) => {
+    const table = {
+      pagination: { no_adjust: fixed, page_break: 'cell' },
+      cells: [{ listNode: 1, rowSpan: 2 }],
+    };
+    const grid = { cells: [{ y: 0, height: 100 }], rows: [edge, 100 - edge] };
+    const rows = [
+      { y: 0, height: 15 },
+      { y, height: 15 },
+    ];
+    const source = { grid, flows: new Map([[1, { height: y + 15, rows }]]) };
+    const measured = withoutMergedText(table, source);
+    const plan = { measured, fragments: [{ end: 50, limit }, { end: 100 }] };
+    return withMergedText(table, source, plan, 4, 0).measured.flows.get(1).rows[1].y;
+  };
+  near(run(52), 29);
+  near(run(51), 50);
+  near(run(60, 32), 50);
+  assert.ok(run(60, 29, 60) >= 46);
+  near(run(60, 29, 50, false), 50);
+});
+
 test('한 쪽보다 긴 단일 행의 자동 분할은 가변 용량과 강제 경계를 존중한다', () => {
   const seams = {
     edges: [2, 214],

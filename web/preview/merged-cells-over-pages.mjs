@@ -55,6 +55,19 @@ export function withMergedText(table, source, plan, padding, originY) {
     cuts = plan.fragments.slice(0, -1),
     edges = [measured.grid.cells.reduce((y, box) => Math.min(y, box.y), Infinity) - originY];
   for (const height of measured.grid.rows) edges.push(edges.at(-1) + height);
+  // A fixed row may finish above the available bottom of the page.
+  // The unused space can cover padding, never ink or an in-row cut.
+  if (
+    table.pagination?.page_break === 'cell' &&
+    table.pagination.no_adjust &&
+    !plan.pageOffsets &&
+    !plan.mandatoryCuts
+  ) {
+    for (const [index, cut] of cuts.entries()) {
+      if (cut.limit > cut.end && edges.some((y) => Math.abs(y - cut.end) < EPSILON))
+        cuts[index] = { ...cut, below: Math.max(cut.below ?? 0, cut.limit - cut.end) };
+    }
+  }
   for (const [index, cell] of table.cells.entries()) {
     if (cell.rowSpan === 1) continue;
     const flow = source.flows.get(cell.listNode),

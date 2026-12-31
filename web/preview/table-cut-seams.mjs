@@ -30,13 +30,30 @@ export function tableCutSeams(table, measured, originY, padding, outer) {
   const edges = [Math.min(...measured.grid.cells.map((box) => box.y)) - originY];
   for (const height of measured.grid.rows) edges.push(edges.at(-1) + height);
   const fixed = table.pagination?.no_adjust === true;
+  // An independently entered first paragraph can stay above the cut.
+  // A soft wrap of the same paragraph is not such a boundary.
+  const paragraphEdges = new Set();
+  if (fixed && measured.rowsApart === true) {
+    for (const cell of table.cells) {
+      if (cell.rowSpan !== 1) continue;
+      const [first, second] = measured.flows.get(cell.listNode)?.rows ?? [];
+      if (
+        first?.kind === 'text' &&
+        second?.kind === 'text' &&
+        Number.isInteger(first.paragraph) &&
+        Number.isInteger(second.paragraph) &&
+        first.paragraph !== second.paragraph
+      )
+        paragraphEdges.add(edges[cell.row]);
+    }
+  }
   return {
     edges,
     inner,
     outer,
     room: fixed ? FIXED_ROOM : ROW_ROOM,
     // The merged text will be placed and checked again against these cuts.
-    ...(fixed && measured.rowsApart === true && { fixedRowsApart: true }),
+    ...(fixed && measured.rowsApart === true && { fixedRowsApart: true, paragraphEdges }),
   };
 }
 
