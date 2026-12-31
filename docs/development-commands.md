@@ -1952,17 +1952,17 @@ Native 집중 검사는 `zig build test-hwpx-generated-atomic-formatting -Doptim
 
 ## 원본 셀 높이 균등화
 
-명시적인 `HWPJS_TEST_WASM`을 지정하고 `bun test --no-install tests/hwpx/source-table-cell-height.test.mjs tests/hwpx/source-table-cell-width.test.mjs tests/hwpx/source-table-cell-split.test.mjs tests/hwpx/source-table-cell-band.test.mjs`를 실행합니다. 실제 셸 label은 Node24.20 이상에서 `node --test apps/demo/tests/table-cell-height-menu-label.test.mjs`로 검사합니다. 해당 시험의 Node registerHooks 의존성을 Bun으로 실행하지 않습니다. 독립 `tools/hwpx-cell-height-oracle.py`는 원본/저장본 base64·part·rectangle·기대 heights를 JSON stdin으로 받아 전체 XML과 다른 ZIP payload를 비교하며 Python 일반/-O와 잘못된 기대 높이 반례를 함께 검사합니다. [지원 계약](cell-height-equalization.md)을 따릅니다.
+Bun에서 파일 이름을 필터로 해석해 검증 사본까지 실행하는 일을 피하려면 저장소 루트에서 각 경로를 `./`로 시작합니다. 명시적인 `HWPJS_TEST_WASM`을 지정하고 `bun test --no-install ./tests/hwpx/source-table-cell-height.test.mjs ./tests/hwpx/source-table-cell-width.test.mjs ./tests/hwpx/source-table-cell-split.test.mjs ./tests/hwpx/source-table-cell-band.test.mjs`를 실행합니다. 실제 셸 label은 Node24.20 이상에서 `node --test apps/demo/tests/table-cell-height-menu-label.test.mjs`로 검사합니다. 해당 시험의 Node registerHooks 의존성을 Bun으로 실행하지 않습니다. 독립 `tools/hwpx-cell-height-oracle.py`는 원본/저장본 base64·part·rectangle·기대 heights를 JSON stdin으로 받아 전체 XML과 다른 ZIP payload를 비교하며 Python 일반/-O와 잘못된 기대 높이 반례를 함께 검사합니다. [지원 계약](cell-height-equalization.md)을 따릅니다.
 
-HWP5 어댑터 회귀는 동일한 명시 `HWPJS_TEST_WASM`에서 `bun test --no-install tests/hwp5/source-table-cell-width.test.mjs tests/hwp5/source-table-cell-height.test.mjs`를 추가 실행합니다. 두 독립 `tools/hwp5-cell-*-oracle.py`는 JSON stdin의 원본/저장 base64·원시 주소·기대 크기를 비교하고 Python 일반/-O의 정상·오류 기대값을 검사합니다. [HWP5 계약](hwp5-cell-size-equalization.md)을 따릅니다.
+HWP5 어댑터 회귀는 동일한 명시 `HWPJS_TEST_WASM`에서 `bun test --no-install ./tests/hwp5/source-table-cell-width.test.mjs ./tests/hwp5/source-table-cell-height.test.mjs`를 추가 실행합니다. 두 독립 `tools/hwp5-cell-*-oracle.py`는 JSON stdin의 원본/저장 base64·원시 주소·기대 크기를 비교하고 Python 일반/-O의 정상·오류 기대값을 검사합니다. [HWP5 계약](hwp5-cell-size-equalization.md)을 따릅니다.
 
 ## 문단 글머리표 전체 정의
 
-`zig test src/hwpx_bullet_definitions_probe.zig -O ReleaseSafe -fllvm --test-filter 'bullet definitions'`로 Native 선언·할당 실패·예산을 검사합니다. `python3 tests/helpers/unused-bullet-definitions-fixture.py --input apps/docs/docs/public/editor/fixtures/lists-bullet.hwpx --output /absolute/path/unused.hwpx`로 참조0·선언24 입력을 만듭니다. 명시적인 `HWPJS_TEST_WASM`, `HWPJS_TEST_OLD_WASM`, `HWPJS_TEST_UNUSED_BULLETS`에서 `bun test --no-install tests/wasm/paragraph-bullet-definitions.test.mjs packages/core/tests/editor/paragraph-bullet-definitions.test.ts apps/demo/tests/paragraph-bullet-inventory.test.ts`를 실행합니다. 신/구 엔진·원본 SHA와 GUI·저장 검증은 [지원 계약](paragraph-bullet-inventory.md)에서 구분합니다.
+`zig test src/hwpx_bullet_definitions_probe.zig -O ReleaseSafe -fllvm --test-filter 'bullet definitions'`로 Native 선언·할당 실패·예산을 검사합니다. `python3 tests/helpers/unused-bullet-definitions-fixture.py --input apps/docs/docs/public/editor/fixtures/lists-bullet.hwpx --output /absolute/path/unused.hwpx`로 참조0·선언24 입력을 만듭니다. 명시적인 `HWPJS_TEST_WASM`, `HWPJS_TEST_OLD_WASM`, `HWPJS_TEST_UNUSED_BULLETS`에서 `bun test --no-install ./tests/wasm/paragraph-bullet-definitions.test.mjs ./packages/core/tests/editor/paragraph-bullet-definitions.test.ts ./apps/demo/tests/paragraph-bullet-inventory.test.ts`를 실행합니다. 신/구 엔진·원본 SHA와 GUI·저장 검증은 [지원 계약](paragraph-bullet-inventory.md)에서 구분합니다.
 
 ## 글머리표 정의 생성·수정
 
-`zig test src/hwpx_bullet_definition_write_probe.zig -O ReleaseSafe -fllvm --test-filter 'bullet definition'`로 Native 원문/이력·할당 실패를 검사합니다. 명시 `HWPJS_TEST_WASM`, 이전 inventory 엔진인 `HWPJS_TEST_OLD_WASM`, 새 출력 경로 `HWPJS_TEST_EVIDENCE`에서 `bun test --no-install tests/wasm/paragraph-bullet-definition-write.test.mjs packages/core/tests/editor/paragraph-bullet-definition-write.test.ts`를 실행합니다. SDK 검사는 독립 `tests/hwpx/paragraph-bullet-definition-oracle.py`를 Python 일반/-O로 실행하고 잘못된 기대값 반려도 확인합니다. [지원/비용 계약](paragraph-bullet-definition-editing.md)을 따릅니다.
+`zig test src/hwpx_bullet_definition_write_probe.zig -O ReleaseSafe -fllvm --test-filter 'bullet definition'`로 Native 원문/이력·할당 실패를 검사합니다. 명시 `HWPJS_TEST_WASM`, 이전 inventory 엔진인 `HWPJS_TEST_OLD_WASM`, 새 출력 경로 `HWPJS_TEST_EVIDENCE`에서 `bun test --no-install ./tests/wasm/paragraph-bullet-definition-write.test.mjs ./packages/core/tests/editor/paragraph-bullet-definition-write.test.ts`를 실행합니다. SDK 검사는 독립 `tests/hwpx/paragraph-bullet-definition-oracle.py`를 Python 일반/-O로 실행하고 잘못된 기대값 반려도 확인합니다. [지원/비용 계약](paragraph-bullet-definition-editing.md)을 따릅니다.
 
 ## HWP5 원본 셀 나누기와 글머리표 도구
 
@@ -1972,7 +1972,7 @@ HWP5 어댑터 회귀는 동일한 명시 `HWPJS_TEST_WASM`에서 `bun test --no
 HWPJS_TEST_WASM=/absolute/current.wasm \
 HWPJS_TEST_OLD_WASM=/absolute/before-h5-split.wasm \
 HWPJS_TEST_EVIDENCE=/absolute/new-evidence-directory \
-bun test --no-install tests/hwp5/source-table-cell-split.test.mjs
+bun test --no-install ./tests/hwp5/source-table-cell-split.test.mjs
 ```
 
 글머리표 API·CLI·MCP의 실제 Native 연결은 아래 두 진입점입니다. `HWPJS_TEST_WASM`과 그 정확 해시 `HWPJS_TEST_WASM_EXPECTED_SHA256`, `HWPJS_TEST_OLD_WASM`(정의 writer 전의 `a3be6777229dbe1ec895f4850168809f70d9cf52b14b85996a670a5577e865f1`), `HWPJS_TEST_HWPX`(허용된 `page.hwpx`), `HWPJS_TEST_HWP5`(허용된 `lists.hwp`), 새 `HWPJS_TEST_EVIDENCE` 절대경로가 필수입니다. 두 코호트의 과거 엔진은 서로 다릅니다.
@@ -2152,7 +2152,7 @@ python3 -B -m unittest discover -s tools/tests -p 'test_document_text_selected_r
 
 ```sh
 node --test --test-concurrency=1 tests/hwpx/note-create-transport.test.mjs
-bun test --no-install tests/hwpx/note-create-core.test.ts
+bun test --no-install ./tests/hwpx/note-create-core.test.ts
 bun --tsconfig-override=tools/tests/tsconfig.note-create.json test --no-install apps/demo/tests/note-insert-tool.test.ts
 node node_modules/typescript/bin/tsc -p tools/tests/tsconfig.note-create.json
 ```
@@ -2184,7 +2184,7 @@ Native 검사는 가로 방향과 값, 저장·재열기, 실행 취소·다시 
 
 ```sh
 node --test --test-concurrency=1 tests/hwpx/note-delete-transport.test.mjs
-bun test --no-install tests/hwpx/note-delete-core.test.ts
+bun test --no-install ./tests/hwpx/note-delete-core.test.ts
 bun --tsconfig-override=tools/tests/tsconfig.note-delete.json test --no-install apps/demo/tests/note-delete-tool.test.ts
 node node_modules/typescript/bin/tsc -p tools/tests/tsconfig.note-delete.json
 ```
