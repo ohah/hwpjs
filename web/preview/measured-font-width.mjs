@@ -449,8 +449,22 @@ export function createMeasuredFontWidth(
       printsInDotum(content.format, source, paragraph) ||
       gothicAscii(content.format, source, text)
     ) {
-      const em =
-        hcrDotumWidth(text) ?? (source.name === '굴림체' ? (gulimMarks[text] ?? null) : null);
+      const gulim = source.name === '굴림체';
+      const em = hcrDotumWidth(text) ?? (gulim ? (gulimMarks[text] ?? null) : null);
+      if (
+        gulim &&
+        (em !== null || text === ' ') &&
+        !shape.bold &&
+        !shape.italic &&
+        metrics.horizontalScale(shape.id, paragraph.text, unit) === 1 &&
+        metrics.spacingPercent(shape.id, paragraph.text, unit) === 0
+      ) {
+        // Viewer first truncates the height to four-unit steps. Half spaces
+        // discard the odd step, while printed glyphs round to the nearest step.
+        const height = Math.floor((pixels() * 75) / 4 + 1e-8);
+        const steps = text === ' ' ? Math.floor(height / 2) : Math.round(height * em + 1e-8);
+        if (steps > 0) return (steps * 4) / 75;
+      }
       if (em !== null) return pixels() * em || null;
     }
     if (source?.name === '휴먼명조' && (paragraph.tableCell || !paragraph.drawingText)) {

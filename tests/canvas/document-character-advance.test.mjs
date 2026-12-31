@@ -1096,6 +1096,71 @@ test('unclassified Hanyang TTF fallback widths distinguish body Gothic from tabl
     }
 });
 
+test('대체 글꼴이 HCR Batang인 굴림체 보통 본문의 줄 너비는 한글·영문과 빈칸을 따로 계산한다', () => {
+  const font = { face: '굴림체', type: 'TTF', isEmbedded: '0' };
+  const fontFaces = ['hangul', 'latin', 'symbol', 'other'].map((language) => ({
+    language,
+    id: 0,
+    name: font.face,
+  }));
+  for (const metadata of [
+    { format: 'hwpx', font, substitute: { ...font, face: 'HCR Batang' }, typeInfo: null },
+    {
+      format: 'hwp5',
+      attributes: 0x81,
+      substitute: { kind: 1, name: 'HCR Batang' },
+      typeInfo: null,
+    },
+  ]) {
+    const width = (
+      text,
+      height,
+      { ratio = 100, spacing = 0, bold = false, italic = false } = {},
+    ) => {
+      const values = { ratio: Array(7).fill(ratio), spacing: Array(7).fill(spacing) };
+      const measure = createMeasuredFontWidth({
+        format: metadata.format,
+        fontFaces,
+        characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+        characterFontMetrics: [{ id: 1, values }],
+        fontFaceMetadata: fontFaces.map((face) => ({ ...face, ...metadata })),
+      });
+      return measure(
+        { id: 1, height, bold, italic },
+        { text },
+        0,
+        'text',
+        text,
+        `${height / 75}px serif`,
+      );
+    };
+    for (const [height, units] of [
+      [800, 776],
+      [900, 872],
+      [950, 920],
+      [1000, 972],
+      [1050, 1016],
+      [1100, 1068],
+      [1200, 1164],
+      [1250, 1212],
+      [1300, 1260],
+      [1400, 1360],
+    ])
+      assert.equal(width('한', height), units / 75);
+    for (const [text, units] of [
+      ['A', 588],
+      ['i', 244],
+      ['a', 508],
+      ['0', 496],
+      ['.', 244],
+      [' ', 448],
+    ])
+      assert.equal(width(text, 900), units / 75);
+    for (const override of [{ ratio: 95 }, { spacing: -3 }, { bold: true }, { italic: true }])
+      assert.equal(width('한', 900, override), 12 * 0.97);
+  }
+});
+
 test('외부 굴림체의 HCR Batang 대체와 KoPubWorld바탕체 Light는 확인한 인쇄 폭을 쓴다', () => {
   const name = 'KoPubWorld바탕체 Light';
   const font = { face: name, type: 'TTF', isEmbedded: '0' };
