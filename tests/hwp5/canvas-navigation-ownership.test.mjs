@@ -10,7 +10,7 @@ import { execFileSync } from '../../tools/oracle-process.mjs';
 test('HWPX Canvas owner-gap navigation preserves exact edit coordinates and complete saved XML', async (t) => {
   const input = readFileSync('legacy/rust/crates/hwp-core/tests/fixtures/table-bug.hwpx'),
     original = Buffer.from(input);
-  const h = await workerCanvasHarness(t);
+  const h = await workerCanvasHarness(t, { paintFrames: true });
   assert.equal((await h.send({ kind: 'load', format: 'hwpx', bytes: input })).error, undefined);
   assert.equal((await h.send({ kind: 'enable' })).error, undefined);
   const end = h.renderer.paragraph({ section: 0, paragraph: 3 }).text.length;
@@ -75,6 +75,7 @@ test('HWPX Canvas owner-gap navigation preserves exact edit coordinates and comp
   }
   assert.equal(h.controller.history('undo'), true);
   assert.equal((await h.flush()).error, undefined);
+  h.paint();
   assert.deepEqual(Buffer.from((await h.send({ kind: 'save' })).bytes), original);
   assert.equal(h.controller.history('redo'), true);
   assert.equal((await h.flush()).error, undefined);

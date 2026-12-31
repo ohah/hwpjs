@@ -21,10 +21,15 @@ test('display projection reports clipping and does not split a surrogate', () =>
 test('grapheme wrapping preserves emoji combining marks and empty paragraphs', () => {
   const text = '가😀e\u0301나',
     content = displayContent(result(text));
-  const layout = layoutContent(content, 1, () => 1);
+  // One grapheme fills a line even with the 1,440 HWPUNIT minimum.
+  const layout = layoutContent(content, 20, () => 20);
   assert.deepEqual(
     layout.rows.filter((r) => r.kind === 'text').map((r) => r.text),
     ['가', '😀', 'e\u0301', '나'],
+  );
+  assert.deepEqual(
+    layout.rows.filter((r) => r.kind === 'text').map((r) => r.startUnit),
+    [0, 1, 3, 5],
   );
   assert.equal(
     layoutContent(displayContent(result('')), 10, () => 1).rows.find((r) => r.kind === 'text').text,
