@@ -1,6 +1,52 @@
 import { shownRowHeight } from './page-row-extents.mjs';
 
-// Bounded rhwp-compatible overflow profile, not a complete Hancom layout rule.
+// A continued table has already advanced into the last column. An empty
+// paragraph between that fragment and a forced page break belongs below
+// the fragment. Keep its caret without opening a page just for the break.
+export function endsContinuedTableColumn(row, flow, previous, page, column, cursor) {
+  return (
+    flow.column_break === true &&
+    flow.page_break === false &&
+    flow.empty_line_eligible === true &&
+    row.kind === 'text' &&
+    row.text === '' &&
+    row.startUnit === 0 &&
+    row.endUnit === 0 &&
+    !row.numberPrefix &&
+    !row.sourceObjectAnchor &&
+    !row.paragraphSource?.text &&
+    !row.positionedFragments &&
+    !row.keepNextHeight &&
+    !row.tableVerticalSource &&
+    column > 0 &&
+    column === page.columns.length - 1 &&
+    previous?.kind === 'gap' &&
+    previous.continuingColumnCell === true &&
+    previous.bandOrdinal > 0 &&
+    previous.tableIndex !== undefined &&
+    previous.section === row.section &&
+    previous.pageOrdinal === page.ordinal &&
+    previous.columnOrdinal === column &&
+    Math.abs(previous.y + previous.height - cursor) < 1e-6 &&
+    cursor + row.height <= page.columns[column].y + page.columns[column].height
+  );
+}
+
+// Empty paragraphs can share the end of a column with a fitting inline
+// table. Hide neither a table that actually overflows nor the next column.
+function afterColumnTable(context) {
+  const row = context.previousRow;
+  return (
+    (row?.hiddenEmptyLine === true ||
+      (row?.kind === 'gap' &&
+        row.inlineTableFit &&
+        row.tableIndex !== undefined &&
+        row.pageFitHeight > 0 &&
+        row.pageFitHeight <= row.height)) &&
+    followsFittingRow(context)
+  );
+}
+
 function followsPaperContainedInlineTable(context) {
   const row = context.previousRow,
     paper = context.paper;
@@ -51,7 +97,7 @@ export function canHideOverflowEmptyLine(row, flow, setting, context) {
     flow.empty_line_eligible === true &&
     flow.page_break !== true &&
     flow.column_break !== true &&
-    context.singleColumn &&
+    (context.singleColumn || afterColumnTable(context)) &&
     context.hasContent &&
     context.hiddenCount < 2 &&
     context.fits &&

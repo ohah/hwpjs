@@ -14,7 +14,7 @@ import {
   runsPastPage,
   shownRowHeight,
 } from './page-row-extents.mjs';
-import { canHideOverflowEmptyLine } from './empty-line-page-policy.mjs';
+import { canHideOverflowEmptyLine, endsContinuedTableColumn } from './empty-line-page-policy.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 
 const tableFields = [
@@ -297,6 +297,7 @@ export function paginateBodyRows(
     if (columnOrdinal + 1 >= current.columns.length) return next();
     columnOrdinal++;
     cursor = current.columns[columnOrdinal].y;
+    hiddenEmptyLines = 0;
     return true;
   };
   const input = rows[Symbol.iterator]();
@@ -395,6 +396,7 @@ export function paginateBodyRows(
         if (columns.state !== 'placed') return unavailable(columns.error);
         current.columns = columns.boxes;
         columnOrdinal = 0;
+        hiddenEmptyLines = 0;
         cursor = zoneTop;
       }
     } else if (
@@ -403,7 +405,18 @@ export function paginateBodyRows(
         source.tableIndex !== undefined &&
         source.bandOrdinal > 0)
     ) {
-      if (!nextColumn()) return unavailable('PageFlowLimit');
+      let endOfTable = false;
+      if (
+        setting.hide_first_empty_line === true &&
+        endsContinuedTableColumn(row, flow, result.at(-1), current, columnOrdinal, cursor)
+      ) {
+        ahead ??= { value: input.next().value };
+        const following = ahead.value;
+        endOfTable =
+          following?.section === row.section &&
+          flows.get(`${following.section}:${following.paragraph}`)?.page_break === true;
+      }
+      if (!endOfTable && !nextColumn()) return unavailable('PageFlowLimit');
     }
     if (measureRow && !logicalAnchor)
       row = measureRow(source, current.columns[columnOrdinal].width);
@@ -564,6 +577,7 @@ export function paginateBodyRows(
         flowAnchorY === cursor &&
         canHideOverflowEmptyLine(candidate, flow, setting, {
           singleColumn: current.columns.length === 1,
+          columnOrdinal,
           hasContent: pageHasContent,
           hiddenCount: hiddenEmptyLines,
           fits,

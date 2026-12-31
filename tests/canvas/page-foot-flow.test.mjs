@@ -47,6 +47,124 @@ const line = (paragraph, height = 16, y) => ({
   ...(y === undefined ? {} : { y }),
 });
 const flows = [0, 1, 2, 3, 4, 5].map(flow);
+
+test('단을 넘긴 표 뒤에서 단 나눔 빈 줄과 다음 문단의 쪽 나눔이 빈 쪽을 만들지 않는다', () => {
+  const columns = {
+    count: 2,
+    same_size: true,
+    gap: 750,
+    direction: 'left',
+    kind: 'newspaper',
+    ambiguous: false,
+    sizes: [],
+  };
+  const place = (pageBreak, empty = true, continued = true) => {
+    const band = {
+      section: 0,
+      paragraph: 0,
+      kind: 'gap',
+      tableIndex: 2,
+      bandOrdinal: 0,
+      height: 85,
+    };
+    const second = continued
+      ? { ...band, bandOrdinal: 1, continuingColumnCell: true, height: 70 }
+      : { ...band, paragraph: 3, height: 70 };
+    const result = paginateBodyRows(
+      [
+        band,
+        second,
+        empty ? { ...line(1), text: '', endUnit: 0, boundaries: [{ unit: 0, x: 0 }] } : line(1),
+        line(2),
+      ],
+      { ...setting, hide_first_empty_line: true },
+      [
+        flow(0),
+        { ...flow(1), column_break: true, empty_line_eligible: true },
+        { ...flow(2), page_break: pageBreak },
+        flow(3),
+      ].map((v) => ({ ...v, single_column: false, column_declaration: columns })),
+      { columnDeclaration: columns },
+    );
+    assert.equal(result.state, 'paginated', result.error);
+    return result.rows.map((r) => [r.pageOrdinal, r.columnOrdinal, r.paragraph]);
+  };
+  assert.deepEqual(place(true), [
+    [0, 0, 0],
+    [0, 1, 0],
+    [0, 1, 1],
+    [1, 0, 2],
+  ]);
+  assert.deepEqual(place(false).slice(-2), [
+    [1, 0, 1],
+    [1, 0, 2],
+  ]);
+  assert.deepEqual(place(true, false).slice(-2), [
+    [1, 0, 1],
+    [2, 0, 2],
+  ]);
+  assert.deepEqual(place(true, true, false).slice(-2), [
+    [1, 0, 1],
+    [2, 0, 2],
+  ]);
+});
+
+test('다단의 단독 인라인 표 아래 숨긴 두 빈 줄은 커서를 보존하고 다음 표는 다음 단에 둔다', () => {
+  const columns = {
+    count: 2,
+    same_size: true,
+    gap: 750,
+    direction: 'left',
+    kind: 'newspaper',
+    ambiguous: false,
+    sizes: [],
+  };
+  const band = {
+    section: 0,
+    paragraph: 0,
+    kind: 'gap',
+    tableIndex: 1,
+    bandOrdinal: 0,
+    height: 103,
+    pageFitHeight: 99,
+    inlineTableFit: { width: 200 },
+  };
+  const rows = [
+    band,
+    ...[1, 2].map((i) => ({ ...line(i), text: '', endUnit: 0, boundaries: [{ unit: 0, x: 0 }] })),
+    { ...band, paragraph: 3, tableIndex: 2 },
+  ];
+  const place = (hide) =>
+    paginateBodyRows(
+      rows,
+      { ...setting, hide_first_empty_line: hide },
+      flows
+        .slice(0, 4)
+        .map((v) => ({
+          ...v,
+          single_column: false,
+          column_declaration: columns,
+          empty_line_eligible: [1, 2].includes(v.paragraph),
+        })),
+      { columnDeclaration: columns },
+    );
+  const result = place(true);
+  assert.equal(result.state, 'paginated', result.error);
+  assert.deepEqual(
+    result.rows.map((r) => [r.pageOrdinal, r.columnOrdinal, r.height]),
+    [
+      [0, 0, 103],
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 1, 103],
+    ],
+  );
+  for (const row of result.rows.slice(1, 3)) {
+    assert.equal(row.hiddenEmptyLine, true);
+    assert.deepEqual(row.boundaries, [{ unit: 0, x: 0 }]);
+  }
+  assert.equal(place(false).pages.length, 2);
+});
 const places = (rows, options) => {
   const page = paginateBodyRows(rows, setting, flows, options);
   assert.equal(page.state, 'paginated', JSON.stringify(page));
