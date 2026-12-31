@@ -41,6 +41,16 @@ export function recordPageText(ctx) {
     line() {
       run = null;
     },
+    // The printed dots all belong to one source tab. Do not let an oversized
+    // tab consume the page's letter budget before the following text.
+    tab(dots, x, y, width, height, place) {
+      if (!dots || dots.count > MAX_LETTERS - letters) {
+        layer.letter('\t', x, y, width, height, place);
+        return;
+      }
+      for (let i = 0; i < dots.count; i++)
+        layer.letter('·', dots.left + i * dots.step, y, dots.step, height, place);
+    },
     // One source marker can draw several letters. Give each a share of
     // the painted width, as for the separate prefix of an HWPX note.
     inline(text, x, y, width, height, place, numberSource) {

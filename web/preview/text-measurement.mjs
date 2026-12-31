@@ -1,7 +1,7 @@
 import { DEFAULT_TEXT_HEIGHT } from './row-geometry.mjs';
 import { automaticNumberText } from './automatic-number-text.mjs';
 import { isFieldMark } from './field-marks.mjs';
-import { isStructuralAnchor } from './structural-anchor-units.mjs';
+import { isPageControlAnchor, isStructuralAnchor } from './structural-anchor-units.mjs';
 import { measureSourceTab } from './source-tab-measurement.mjs';
 import { canPaintTabLeader } from './tab-leader-paint.mjs';
 
@@ -27,12 +27,7 @@ export const displayRunText = (
       paragraph?.indexMarks?.some((mark) => mark.unit === unit) ||
       isStructuralAnchor(paragraph, unit) ||
       paragraph?.floatingPolygonUnits?.includes(unit) ||
-      paragraph?.pageControls?.some(
-        (control) =>
-          control.unit === unit &&
-          control.paragraph === paragraph.paragraph &&
-          control.section === paragraph.section,
-      )
+      isPageControlAnchor(paragraph, unit)
     )
       return '';
     const number = automaticNumberText(paragraph, unit, pageNumber);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { recordPageText } from '../web/preview/page-text-layer.mjs';
+import { paintTabLeader } from '../web/preview/tab-leader-paint.mjs';
 import { createPrintPdf } from '../web/preview/print-pdf.mjs';
 
 const jpeg = new Blob(
@@ -21,6 +22,64 @@ const context = (transform = {}) => ({
   textBaseline: 'top',
 });
 const spoken = (runs) => runs.map(({ letters }) => letters.map(({ text }) => text).join(''));
+test('탭 점선의 각 점은 그린 자리를 차지하고 원문의 같은 탭 한 칸을 가리킨다', () => {
+  const strokes = [];
+  const ctx = {
+    ...context({ a: 2, d: 2 }),
+    save() {},
+    restore() {},
+    beginPath() {},
+    setLineDash(dash) {
+      this.dash = dash;
+    },
+    moveTo(x, y) {
+      this.start = [x, y];
+    },
+    lineTo(x, y) {
+      this.end = [x, y];
+    },
+    stroke() {
+      strokes.push([this.start, this.end, this.dash]);
+    },
+  };
+  const layer = recordPageText(ctx);
+  const tab = (style, width, x = 16) => {
+    const dots = paintTabLeader(ctx, style, x, width, 8, 16, '#111');
+    layer.tab(dots, x, 8, width, 16, { section: 2, paragraph: 3, unit: 1 });
+  };
+  layer.letter('목', 0, 8, 16, 16, { section: 2, paragraph: 3, unit: 0 });
+  tab('DASH', 25);
+  layer.letter('2', 41, 8, 8, 16, { section: 2, paragraph: 3, unit: 2 });
+  const [run] = layer.runs();
+  assert.deepEqual(spoken([run]), ['목····2']);
+  assert.equal(run.width, 49);
+  const [[start, end, dash]] = strokes;
+  const step = dash[0] + dash[1];
+  assert.equal(step, 4.25);
+  assert.equal(start[1], end[1]);
+  for (const [i, letter] of run.letters.slice(1, -1).entries()) {
+    assert.equal(letter.unit, 1);
+    assert.equal(letter.width, step);
+    assert.equal(letter.x + step / 2, start[0] + dash[0] / 2 + step * i);
+    assert.ok(letter.x >= 16 && letter.x + step <= 41);
+  }
+  assert.equal(Math.ceil((end[0] - start[0]) / step), 4);
+  for (const style of ['NONE', 'SOLID', 'CIRCLE', 'UNKNOWN', null]) {
+    layer.begin();
+    tab(style, 30);
+    assert.deepEqual(spoken(layer.runs()), [' ']);
+  }
+  layer.begin();
+  tab('DASH', 11.99);
+  assert.deepEqual(spoken(layer.runs()), [' ']);
+  layer.begin();
+  tab('DASH', 12);
+  assert.deepEqual(spoken(layer.runs()), ['·']);
+  layer.begin();
+  tab('DASH', 1e9);
+  layer.letter('끝', 0, 32, 16, 16);
+  assert.deepEqual(spoken(layer.runs()), [' ', '끝']);
+});
 test('여러 글자인 자동 번호도 원문 한 칸에 연결되어 표시 폭 전체를 차지한다', () => {
   const ctx = context();
   ctx.measureText = (text) => ({ width: text === '1' ? 5 : 10 });

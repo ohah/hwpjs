@@ -3,7 +3,7 @@ export function canPaintTabLeader(leader) {
   return leader === null || ['NONE', 'SOLID', 'DASH', 'CIRCLE'].includes(leader);
 }
 
-/** Paint only the measured gap, never the stop position or cached source width. */
+/** Return the cells of the dots actually painted in the measured tab gap. */
 export function paintTabLeader(ctx, leader, x, width, y, height, color) {
   if (
     !canPaintTabLeader(leader) ||
@@ -15,27 +15,33 @@ export function paintTabLeader(ctx, leader, x, width, y, height, color) {
     !Number.isFinite(x + width) ||
     typeof color !== 'string'
   )
-    return false;
-  // 한글의 미리보기 그림에서 10pt 글자의 점선은 0.25em마다 약 1px 점이다.
+    return null;
   const thickness =
     leader === 'CIRCLE'
       ? Math.max(1.2, height / 9)
       : leader === 'DASH'
         ? Math.max(1, height / 13)
         : Math.max(0.5, height / 24);
-  // Insets keep round caps inside the tab interval, including very short gaps.
-  const inset = Math.min(thickness / 2, width / 2),
+  const pitch = Math.max(thickness * 2, height / 4);
+  // Leave one pitch at each end, then share the remaining width equally.
+  // A short stroke with round caps puts its centre halfway through a cell.
+  const count = Math.floor(width / pitch) - 2;
+  if (leader === 'DASH' && (!Number.isSafeInteger(count) || count < 1)) return null;
+  const dots =
+    leader === 'DASH' ? { left: x + pitch, count, step: (width - 2 * pitch) / count } : null;
+  const mark = 0.1;
+  const inset = dots ? pitch + (dots.step - mark) / 2 : Math.min(thickness / 2, width / 2),
     left = x + inset,
     right = x + width - inset;
-  const at = y + height * 0.65;
-  if (right <= left || !Number.isFinite(at)) return false;
+  const at = y + height * (dots ? 0.47 : 0.65);
+  if (right <= left || !Number.isFinite(at)) return null;
   ctx.save();
   try {
     ctx.strokeStyle = color;
     ctx.lineWidth = thickness;
     ctx.lineCap = leader === 'SOLID' ? 'butt' : 'round';
     ctx.lineDashOffset = 0;
-    ctx.setLineDash(leader === 'SOLID' ? [] : [0.1, Math.max(thickness * 2, height / 4) - 0.1]);
+    ctx.setLineDash(leader === 'SOLID' ? [] : [mark, (dots?.step ?? pitch) - mark]);
     ctx.beginPath();
     ctx.moveTo(left, at);
     ctx.lineTo(right, at);
@@ -43,5 +49,5 @@ export function paintTabLeader(ctx, leader, x, width, y, height, color) {
   } finally {
     ctx.restore();
   }
-  return true;
+  return dots;
 }

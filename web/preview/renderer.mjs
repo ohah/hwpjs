@@ -2067,12 +2067,15 @@ export function createRenderer(
                 throw Error('PrintCellPictureTextEffectsUnverified');
               if (boundedCell && (relief || outlineStyle))
                 throw Error(`PrintHeaderCellTextEffectsUnverified:${boundedCell.key}`);
-              if (row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\t') {
+              const isTab =
+                row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\t';
+              let dots = null;
+              if (isTab) {
                 const tab = row.tabPlacements?.find(
                   (tab) => tab.unit === start.unit && tab.state === 'placed',
                 );
                 if (tab)
-                  paintTabLeader(
+                  dots = paintTabLeader(
                     ctx,
                     tab.leader,
                     x,
@@ -2129,16 +2132,26 @@ export function createRenderer(
                   if (pictureCell) paintedCellUnits += end.unit - start.unit;
                 }
               };
-              textLayer?.inline(
-                row.text[start.unit - row.startUnit] === '\t' ? '\t' : (geometry.paintText ?? text),
-                x,
-                glyphY,
-                end.x - start.x,
-                fontAt.fontHeight(paragraph, start.unit),
-                { section: row.section, paragraph: row.paragraph, unit: start.unit },
-                // Reflowed note rows need not carry the initial line's numberMarks.
-                text.length > 1 && automaticNumberSource(paragraph, start.unit),
-              );
+              if (isTab)
+                textLayer?.tab(
+                  dots,
+                  x,
+                  glyphY,
+                  end.x - start.x,
+                  fontAt.fontHeight(paragraph, start.unit),
+                  { section: row.section, paragraph: row.paragraph, unit: start.unit },
+                );
+              else
+                textLayer?.inline(
+                  geometry.paintText ?? text,
+                  x,
+                  glyphY,
+                  end.x - start.x,
+                  fontAt.fontHeight(paragraph, start.unit),
+                  { section: row.section, paragraph: row.paragraph, unit: start.unit },
+                  // Reflowed note rows need not carry the initial line's numberMarks.
+                  text.length > 1 && automaticNumberSource(paragraph, start.unit),
+                );
               paintVerticalGlyph(
                 ctx,
                 row.vertical,

@@ -5,6 +5,7 @@ import { isRecordedTab } from './recorded-tab.mjs';
 import { wholeParagraph } from './paragraph-slice.mjs';
 import { resolveTabDefinition } from './tab-definition-geometry.mjs';
 import { createTextLineWidth } from './text-line-width.mjs';
+import { isPageControlAnchor } from './structural-anchor-units.mjs';
 
 /** Current source binding + caller-owned line frame; never reads cached inline width. */
 export function measureSourceTab(paragraph, unit, context, measureUnit) {
@@ -49,14 +50,16 @@ export function measureSourceTab(paragraph, unit, context, measureUnit) {
   const following = createTextLineWidth([{ unit: unit + 1, x: 0 }]);
   for (const part of createNativeGraphemeSegmenter().segment(paragraph.text.slice(unit + 1, end))) {
     if (part.segment === '\t' || isHardLineBreak(part.segment)) break;
+    const position = unit + 1 + part.index;
+    if (part.segment === '\ufffc' && isPageControlAnchor(paragraph, position)) continue;
     if (part.segment.includes('\ufffc')) return fail('UnsupportedTabFollowingObject');
-    const measured = measureUnit(part.segment, unit + 1 + part.index);
+    const measured = measureUnit(part.segment, position);
     if (part.segment === decimalCharacter && !seenDecimal) {
       seenDecimal = true;
       decimalWidth = following.nextX();
     }
     try {
-      following.add(measured, unit + 1 + part.index + part.segment.length);
+      following.add(measured, position + part.segment.length);
     } catch {
       return fail('InvalidTabFollowingMeasurement');
     }

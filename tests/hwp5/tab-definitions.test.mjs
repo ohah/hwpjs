@@ -17,6 +17,46 @@ const wasmModule = await WebAssembly.compile(
 );
 const measure = (text) => ({ width: [...text].length * 9, height: 40 / 3 });
 
+test('소수점 탭 뒤의 두 숫자 사이에 쪽 감추기가 있어도 같은 자리에 맞춘다', () => {
+  const hide = { section: 2, paragraph: 7, unit: 3, kind: 'hide', attributes: 32 };
+  const p = {
+    section: 2,
+    paragraph: 7,
+    text: '가\t2\ufffc9',
+    paragraphShape: { spacingFormat: 'hwp5' },
+    tabDefinitionId: 7,
+    tabDefinition: {
+      id: 7,
+      auto_left: '0',
+      auto_right: '0',
+      items: [{ pos: '15000', kind: 'DECIMAL', leader: 'DASH', unit: null }],
+    },
+  };
+  const row = (fields) => nextTextRow({ ...p, ...fields }, 0, 180, measure);
+  const shown = row({ pageControls: [hide] });
+  const plain = row({ text: '가\t29' });
+  assert.equal(shown.tabUnavailable, undefined);
+  assert.equal(shown.tabPlacements[0].leader, 'DASH');
+  assert.deepEqual(shown.tabPlacements, plain.tabPlacements);
+  assert.deepEqual(
+    shown.boundaries.map((b) => b.x),
+    [0, 9, 82, 91, 91, 100],
+  );
+  assert.equal(shown.text, p.text);
+  for (const control of [
+    null,
+    { section: 1 },
+    { paragraph: 1 },
+    { unit: 2 },
+    { kind: 'unknown' },
+  ]) {
+    assert.equal(
+      row({ pageControls: control ? [{ ...hide, ...control }] : [] }).tabUnavailable,
+      'UnsupportedTabFollowingObject',
+    );
+  }
+});
+
 async function open(name, run) {
   const reader = createReaderRuntime({ wasmModule });
   try {

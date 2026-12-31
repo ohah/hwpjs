@@ -35,3 +35,16 @@ export function isStructuralAnchor(paragraph, unit) {
     ) === true
   );
 }
+
+/** Page settings occupy an editing unit without adding a glyph to the line. */
+export function isPageControlAnchor(paragraph, unit) {
+  return (
+    paragraph?.pageControls?.some(
+      (control) =>
+        control.unit === unit &&
+        control.paragraph === paragraph.paragraph &&
+        control.section === paragraph.section &&
+        ['hide', 'position', 'parity', 'restart'].includes(control.kind),
+    ) === true
+  );
+}
