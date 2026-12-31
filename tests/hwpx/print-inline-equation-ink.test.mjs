@@ -34,7 +34,7 @@ const expected = [
   [18, 0, 2, 1, 2],
 ];
 const kinds = ['glyphs', 'rules', 'rectangles', 'paths', 'curves'];
-async function read(t, format, edit = false) {
+async function read(t, format, scripts = null) {
   class Canvas {
     getContext() {
       return {
@@ -61,7 +61,7 @@ async function read(t, format, edit = false) {
     const input = await readFile(
       new URL('fixtures/latex.' + (format === 'hwp5' ? 'hwp' : 'hwpx'), root),
     );
-    const bytes = edit ? await editEquations(format, input) : input;
+    const bytes = scripts ? await editEquations(format, input, scripts) : input;
     const { content, error } = await reader.request({ kind: 'load', format, bytes });
     assert.ok(content, error);
     assert.deepEqual(content.equationPaintErrors, []);
@@ -156,14 +156,14 @@ for (const format of ['hwp5', 'hwpx'])
 // saved archive. The labels below are in paint order, including root indices.
 const edits = [
   ['cos theta + tan beta = ln x', 'cos θ + tan β = ln x'],
-  ['alpha + beta neq gamma', 'α + β ≠ γ'],
+  ["alpha + beta neq gamma + f'(x) + A \ue04d B \u{f0040} C", 'α + β ≠ γ + f ′ ( x ) + A ∣ B ∾ C'],
   ['x^2_1 + y_2^3', 'x 1 2 + y 2 3'],
   ['root 3 of x', 'x 3', 0, 0, 1],
   ['dint x dx + oint y dy', 'x dx + y dy', 0, 0, 0, 5],
   ['LEFT ( a over b RIGHT ) + LEFT [ x RIGHT ]', 'a b + x', 1, 6, 0, 2],
   ['bmatrix{1&2#3&4} + dmatrix{2&1#1&2}', '1 2 3 4 + 2 1 1 2', 0, 8],
   ['dot x + ddot y + hat z', 'x + y + z', 0, 0, 0, 8],
-  ['bold x + rm y', 'x + y'],
+  ['bold x + rm y + BOX{㈎} + BOX{1 over 2}', 'x + y + ㈎ + 1 2', 1, 0, 0, 8],
   ['x atop y', 'x y'],
   ['"넓이" = pi r^2 + piover7', '넓이 = π r 2 + π 7', 1],
   ['lim _{x -> 0} sin x over x', 'lim x → 0 sin x x', 1],
@@ -171,12 +171,12 @@ const edits = [
   ['root {4} of {root 3 of {x over y}}', 'x y 3 4', 1, 0, 2],
   ['matrix{1&2#3&4}', '1 2 3 4'],
   ['log a + exp t + LEFT ( m, sigmaRIGHT )', 'log a + exp t + m , σ', 0, 0, 0, 2],
-  ['prod _{i=1} ^{n} x _{i}', '∏ i = 1 n x i'],
+  ['prod _{i=1} ^{n} x _{i} + it _{5} rm SMALLPROD it _{it 2}', '∏ i = 1 n x i + ∏ 5 2'],
   ['A subseteq B cap C CUP D SMALLINTER E + 4 cdot3', 'A ⊆ B ∩ C ∪ D ∩ E + 4 ⋅ 3'],
   ['dyad a + tilde b', 'a + b', 0, 0, 0, 6],
   ['한글 + α {}^{1)}', '한글 + α 1 )'],
 ];
-async function editEquations(format, input) {
+async function editEquations(format, input, scripts) {
   const h5 = format === 'hwp5';
   const open = async (bytes) => {
     if (h5) return createExperimentalHwp5Editor(wasmModule, bytes);
@@ -189,9 +189,9 @@ async function editEquations(format, input) {
   try {
     editor.enableHistoryV2({ maxEntries: 32 });
     const sites = editor.equationSites(0);
-    assert.equal(sites.length, edits.length);
+    assert.equal(sites.length, scripts.length);
     for (const [i, site] of sites.entries()) {
-      const [script] = edits[i];
+      const script = scripts[i];
       if (h5) {
         const capture = editor.captureHwp5EquationScript(0, site.equationNode, 'version-only');
         editor.editHwp5EquationScript(capture, script);
@@ -203,15 +203,12 @@ async function editEquations(format, input) {
   }
   const check = await open(saved);
   try {
-    const scripts = h5
+    const reopened = h5
       ? check
           .equationSnapshot(0, 'version-only')
           .map((row) => String.fromCharCode(...row.scriptUtf16LE))
       : check.equationScripts(0).rows.map((row) => row.value);
-    assert.deepEqual(
-      scripts,
-      edits.map(([script]) => script),
-    );
+    assert.deepEqual(reopened, scripts);
     return saved;
   } finally {
     check.close();
@@ -222,7 +219,11 @@ for (const format of ['hwp5', 'hwpx'])
   test(
     format + ' saved math binds script spans and every glyph in native paint order',
     async (t) => {
-      const c = await read(t, format, true);
+      const c = await read(
+        t,
+        format,
+        edits.map(([script]) => script),
+      );
       const paints = Array.from(printEquationSources(c).values(), (s) => s.paint);
       assert.equal(paints.length, edits.length);
       for (const [i, { plan, layout }] of paints.entries()) {
@@ -239,6 +240,10 @@ for (const format of ['hwp5', 'hwpx'])
         );
       }
       assert.deepEqual(paints[13].plan.inline_print_ink.glyph_order, [2, 3, 1, 0]);
+      const [product, left, right] = paints[16].layout.glyphs.slice(-3);
+      assert.ok(left.x < product.x && product.x < right.x);
+      assert.ok(left.baseline > product.baseline && right.baseline > product.baseline);
+      assert.equal(paints[16].plan.inline_print_ink.resolved_font_scopes, 2);
       assert.ok(paints[2].layout.glyphs[1].baseline > paints[2].layout.glyphs[2].baseline);
       const annotation = paints[19];
       assert.deepEqual(
@@ -255,6 +260,9 @@ for (const format of ['hwp5', 'hwpx'])
         (p) => p[3].layout.glyphs.reverse(),
         (p) => p[13].plan.inline_print_ink.glyph_order.pop(),
         (p) => p[13].plan.inline_print_ink.glyph_order.fill(0),
+        (p) => (p[16].layout.recovery_diagnostics[0].offset += 1),
+        (p) => (p[16].plan.recovery_diagnostics[0].kind = 'missing_closing_brace'),
+        (p) => p[8].layout.curves.pop(),
         (p) => (p[2].plan.requests[2].source_start = p[2].plan.requests[1].source_start),
         (p) => (p[0].plan.requests[0].text = 'foo'),
         (p) => (p[0].plan.requests[0].text = 'sin'),
@@ -278,3 +286,41 @@ for (const format of ['hwp5', 'hwpx'])
       }
     },
   );
+
+for (const format of ['hwp5', 'hwpx'])
+  test(format + ' delimiter preview warns and preserves every saved script', async (t) => {
+    const corrections = [
+      ['{4!}over3!}=4', 'factorial_group', '4!3!=4'],
+      ['(e^beta} +5)=0', 'exponent_closer', '(eβ+5)=0'],
+      ['=sqrt { rm {bar { AF prime}}^2 -{bar { AF}}}^2 }', 'radical_closer', '=AF′2-AF2'],
+      ['=2 ^{2} +1 ^{2} - left(`{BOX{````-2 ````}`right)}', 'crossed_box', '=22+12--2'],
+      ['g(t) = cases { {x} # { y', 'cases_at_end', 'g(t)=xy'],
+    ];
+    const c = await read(
+      t,
+      format,
+      edits.map(([src], i) => corrections[i]?.[0] ?? src),
+    );
+    const paints = c.paragraphs.flatMap((p) => p.equationPaint ?? []);
+    assert.equal(c.equationPaintWarnings.length, corrections.length);
+    for (const [i, [, kind, labels]] of corrections.entries()) {
+      const { plan, layout, node } = paints[i];
+      const warning = c.equationPaintWarnings.find((item) => item.node === node);
+      assert.equal(warning.warning, 'EquationDelimiterPreview');
+      assert.equal(warning.correction.kind, kind);
+      assert.deepEqual(plan.recovered_delimiter, layout.recovered_delimiter);
+      assert.deepEqual(warning.diagnostics, plan.recovery_diagnostics);
+      assert.equal(plan.inline_print_ink, null);
+      assert.equal(layout.glyphs.map((g) => plan.requests[g.request].text).join(''), labels);
+    }
+    const [frac, , sqrt, box, cases] = paints.map((p) => p.layout);
+    assert.equal(frac.rules.length, 1);
+    assert.ok(frac.glyphs[1].baseline < frac.glyphs[3].baseline);
+    assert.ok(frac.glyphs[3].baseline > frac.glyphs[4].baseline);
+    assert.equal(sqrt.paths.length, 1);
+    assert.equal(box.curves.length, 6);
+    assert.ok(cases.glyphs.at(-1).baseline > cases.glyphs.at(-2).baseline);
+    assert.throws(() => printEquationSources(c), /PrintObjectCoverageUnverified:equations/);
+    c.equationPaintWarnings = [];
+    assert.throws(() => printEquationSources(c), /PrintObjectCoverageUnverified:equations/);
+  });

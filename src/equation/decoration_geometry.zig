@@ -2,7 +2,7 @@
 const std = @import("std");
 const m = @import("layout_metrics.zig");
 const Curve = @import("delimiter_geometry.zig").Curve;
-pub const Kind = enum { acute, grave, dot, ddot, hat, check, bar, vec, dyad, under, arch, tilde, overline, underline, widehat, widetilde };
+pub const Kind = enum { acute, grave, dot, ddot, hat, check, bar, vec, dyad, under, arch, tilde, overline, underline, widehat, widetilde, box };
 pub const Parameters = struct { gap: f64, height: f64, thickness: f64 };
 pub const Result = struct {
     box: m.Box,
@@ -52,7 +52,8 @@ pub fn place(body: m.Box, kind: Kind, p: Parameters, limits: m.Limits) !Result {
     for ([_]f64{ p.gap, p.height, p.thickness }) |value| try m.dimension(value, limits);
     if (p.thickness == 0) return error.InvalidEquationLayoutMetric;
     const half = p.thickness / 2;
-    const width = @max(body.width + 2 * p.thickness, p.thickness * (if (kind == .ddot) @as(f64, 6) else 4));
+    const inset = if (kind == .box) p.gap + p.thickness else p.thickness;
+    const width = @max(body.width + 2 * inset, p.thickness * (if (kind == .ddot) @as(f64, 6) else 4));
     const placement: m.Placement = .{ .box = body, .x = (width - body.width) / 2, .baseline = 0 };
     var result: Result = .{ .box = try m.envelope(width, &.{placement}, limits), .body = placement };
     const left = half;
@@ -62,6 +63,14 @@ pub fn place(body: m.Box, kind: Kind, p: Parameters, limits: m.Limits) !Result {
     const top = bottom - @max(p.height, p.thickness);
     const mid_y = top + (bottom - top) / 2;
     switch (kind) {
+        .box => {
+            const lower = body.descent + p.gap + half;
+            const corners = [_]m.Point{
+                .{ .x = left, .y = bottom }, .{ .x = right, .y = bottom },
+                .{ .x = right, .y = lower }, .{ .x = left, .y = lower },
+            };
+            for (corners, 0..) |point, i| try line(&result, point, corners[(i + 1) % corners.len], p.thickness, limits);
+        },
         .bar, .overline, .under, .underline => {
             const y = if (kind == .under or kind == .underline) body.descent + p.gap + half else bottom;
             try line(&result, .{ .x = left, .y = y }, .{ .x = right, .y = y }, p.thickness, limits);

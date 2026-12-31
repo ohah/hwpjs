@@ -34,6 +34,51 @@ test "equation protocol refuses missing phase inputs and malformed JSON" {
     ));
 }
 
+test "equation delimiter preview keeps the source positions and never qualifies as strict ink" {
+    for ([_]struct { src: []const u8, expected: ?[]const u8 }{
+        .{ .src = "(e^{beta } -4) (e^beta} +5)=0", .expected = "exponent_closer" },
+        .{ .src = "=sqrt { rm {bar { AF prime}}^2 -{bar { AF}}}^2 }", .expected = "radical_closer" },
+        .{ .src = "{4!}over3!}=4", .expected = "factorial_group" },
+        .{ .src = "g(t) = cases { {x} # { y", .expected = "cases_at_end" },
+        .{ .src = "g(t) = cases { {x} # { y}", .expected = "cases_at_end" },
+        .{ .src = "=2 ^{2} +1 ^{2} - left(`{BOX{````-2 ````}`right)}", .expected = "crossed_box" },
+        .{ .src = "left(`{x`right)}", .expected = null },
+        .{ .src = "matrix{x", .expected = null },
+        .{ .src = "}x", .expected = null },
+        .{ .src = "x}}", .expected = null },
+        .{ .src = "a over b!}", .expected = null },
+        .{ .src = "cases{x#}", .expected = null },
+    }) |c| {
+        for ([_]bool{ false, true }) |enabled| {
+            const input = try std.json.Stringify.valueAlloc(t.allocator, .{ .operation = "measure", .source = c.src, .size = 16, .script_scale = 0.7, .fraction_scale = 0.9, .allow_delimiter_preview = enabled }, .{});
+            defer t.allocator.free(input);
+            const out = try protocol.run(t.allocator, input);
+            defer t.allocator.free(out);
+            var data = try std.json.parseFromSlice(std.json.Value, t.allocator, out, .{});
+            defer data.deinit();
+            const obj = data.value.object;
+            const info = obj.get("recovered_delimiter").?;
+            if (enabled and c.expected != null) {
+                try t.expect(info == .object);
+                try t.expectEqualStrings(c.expected.?, info.object.get("kind").?.string);
+                try t.expect(obj.get("ready").?.bool);
+                try t.expect(obj.get("inline_print_ink").? == .null);
+                if (std.mem.eql(u8, c.expected.?, "factorial_group")) {
+                    for (obj.get("requests").?.array.items) |request| {
+                        const r = request.object;
+                        const start: usize = @intCast(r.get("source_start").?.integer);
+                        const end: usize = @intCast(r.get("source_end").?.integer);
+                        try t.expectEqualStrings(r.get("text").?.string, c.src[start..end]);
+                    }
+                }
+            } else {
+                try t.expect(info == .null);
+                if (c.expected != null) try t.expect(!obj.get("ready").?.bool);
+            }
+        }
+    }
+}
+
 test "equation print inventory counts ink before accepting any host geometry" {
     for ([_]struct { src: []const u8, expected: ?[4]usize }{
         .{ .src = "{x over y} + sqrt {z over q}", .expected = .{ 2, 0, 1, 0 } },
@@ -41,6 +86,11 @@ test "equation print inventory counts ink before accepting any host geometry" {
         .{ .src = "LEFT | x RIGHT | = cases{a&b#c&d}", .expected = .{ 0, 2, 0, 2 } },
         .{ .src = "pmatrix{p#q#r}", .expected = .{ 0, 0, 0, 2 } },
         .{ .src = "a over {b", .expected = null },
+        .{ .src = "BOX{a over b}", .expected = .{ 1, 0, 0, 4 } },
+        .{ .src = "it _{5} rm SMALLPROD it _{it 2}", .expected = .{ 0, 0, 0, 0 } },
+        .{ .src = "rm P it LEFT ( x RIGHT )", .expected = .{ 0, 0, 0, 2 } },
+        .{ .src = "it _{5}", .expected = null },
+        .{ .src = "rm", .expected = null },
         .{ .src = "sqrt {missingcommand}", .expected = null },
         .{ .src = "dint x + tint x + oint x + odint x + otint x", .expected = .{ 0, 0, 0, 17 } },
         .{ .src = "bold x + rm y + cos theta + Lim _{x -> 0} tan x", .expected = .{ 0, 0, 0, 0 } },

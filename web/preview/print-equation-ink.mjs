@@ -16,7 +16,7 @@ const symbols = new Set(
   'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρςστυφχψωϑϖϒ' +
     '+−=(),>△×⋅≥<≒⋯…⋮⋱′∼∞∠≤≠±∓÷∈∉∩∪⊂⊃⊆⊇∋≡≪≫⋘⋙!*/.:;?%|[]-' +
     'ℵıȷ℧ℏℓ℘ℑÅ∅∂≓ℒ▽⊾⊥⊤※#⌂⊓⊔⊕⊖⊗⊙⊘∨∧⊎∘•∗★○∔∃∀¬∕∖⊏⊐⊑⊒≺≻∴∵≐≈≃≅∷≍≎⋄⊻†‡∡∢⊢⊣⊨∝℃℉‰‱°' +
-    '←→⇐⇒↑⇑↓⇓↕⇕↔⇔∣∥↦↖↗↙↘↩↪∑∏∐⋂⋃⨅⨆⨁⨂⨀⋁⋀',
+    '←→⇐⇒↑⇑↓⇓↕⇕↔⇔∣∥↦↖↗↙↘↩↪∑∏∐⋂⋃⨅⨆⨁⨂⨀⋁⋀∾◦□․',
 );
 function supportedRequest({ role, text, source_start, source_end, size, style }) {
   if (
@@ -44,12 +44,14 @@ function supportedRequest({ role, text, source_start, source_end, size, style })
         text.length > 0 &&
         utf8.encode(text).length === bytes &&
         Array.from(text).every(
-          (ch) => /^[가-힣Α-ΡΣ-Ωα-ω]$/u.test(ch) || (ch.codePointAt(0) > 127 && symbols.has(ch)),
+          (ch) =>
+            /^[가-힣Α-ΡΣ-Ωα-ω㈎-㈜㉠-㉭①-⑳]$/u.test(ch) ||
+            (ch.codePointAt(0) > 127 && symbols.has(ch)),
         )
       );
     case 'quoted':
       return (
-        /^[가-힣Α-ΡΣ-Ωα-ωA-Za-z0-9 .,+()=-]+$/u.test(text) &&
+        /^[가-힣Α-ΡΣ-Ωα-ωA-Za-z0-9 .,+(){}=-]+$/u.test(text) &&
         text.trim().length > 0 &&
         utf8.encode(text).length + 2 === bytes
       );
@@ -67,8 +69,30 @@ function inkStroke(stroke, length) {
     points.some((p) => p.x !== points[0].x || p.y !== points[0].y)
   );
 }
+function resolvedFontScopes(ink, plan, layout) {
+  const expected = ink.resolved_font_scopes ?? 0;
+  const before = plan.recovery_diagnostics;
+  const after = layout?.recovery_diagnostics;
+  if (
+    !uint(expected) ||
+    !Array.isArray(before) ||
+    !Array.isArray(after) ||
+    before.length !== expected ||
+    after.length !== expected
+  )
+    return false;
+  return before.every(
+    (item, i) =>
+      item?.kind === 'unresolved_font_script_scope' &&
+      uint(item.offset) &&
+      item.offset < ink.source_bytes &&
+      item.kind === after[i]?.kind &&
+      item.offset === after[i]?.offset,
+  );
+}
 export function printableInlineEquation(paint) {
   const { plan, layout } = paint;
+  if (plan?.recovered_delimiter || layout?.recovered_delimiter) return false;
   if (!plan || !Object.hasOwn(plan, 'inline_print_ink')) return simpleEquationPaint(paint);
   const ink = plan.inline_print_ink;
   if (
@@ -78,9 +102,8 @@ export function printableInlineEquation(paint) {
     plan.ready !== true ||
     plan.blockers?.length !== 0 ||
     plan.recovered_open_groups !== 0 ||
-    plan.recovery_diagnostics?.length !== 0 ||
+    !resolvedFontScopes(ink, plan, layout) ||
     layout?.recovered_open_groups !== 0 ||
-    layout.recovery_diagnostics?.length !== 0 ||
     !positive(layout.box?.width) ||
     !positive(layout.box?.ascent + layout.box?.descent) ||
     !Array.isArray(plan.requests) ||

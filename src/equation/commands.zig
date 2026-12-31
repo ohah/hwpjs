@@ -62,6 +62,7 @@ pub const groups = [_]Group{
     .{ .family = .left_delimiter, .names = &.{"left"} },
     .{ .family = .right_delimiter, .names = &.{"right"} },
     .{ .family = .decoration, .names = &.{ "acute", "grave", "ddot", "dot", "hat", "check", "bar", "vec", "dyad", "under", "arch", "tilde", "overline", "underline", "widehat", "widetilde" } },
+    .{ .family = .decoration, .names = &.{"box"} },
     .{ .family = .relation, .names = &.{ "rel", "buildrel" } },
     .{ .family = .long_division, .names = &.{"longdiv"} },
     .{ .family = .ladder, .names = &.{ "ladder", "sladder" } },

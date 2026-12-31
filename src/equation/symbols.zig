@@ -161,6 +161,11 @@ pub const entries = greek ++ [_]Entry{
     symbol("thou", "‱", .postfix),
     symbol("inf", "∞", .operand),
     symbol("prime", "′", .postfix),
+    .{ .name = "'", .glyph = "′", .role = .postfix, .basis = .observed_alias },
+    // 중복순열의 양 옆 첨자를 받는 본문 크기 기호입니다.
+    .{ .name = "smallprod", .glyph = "∏", .role = .operand, .basis = .observed_alias },
+    .{ .name = "\u{e04d}", .glyph = "∣", .role = .delimiter, .basis = .observed_alias },
+    .{ .name = "\u{f0040}", .glyph = "∾", .role = .relation, .basis = .observed_alias },
     glued("cdots", "⋯", .punctuation),
     glued("ldots", "…", .punctuation),
     glued("vdots", "⋮", .punctuation),

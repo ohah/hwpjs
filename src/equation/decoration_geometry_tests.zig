@@ -33,6 +33,17 @@ test "equation decoration geometry encloses all strokes and body for every kind 
         }
     }
 }
+test "equation box encloses the full operand on four connected sides with a clear gap" {
+    const a = try g.place(.{ .width = 20, .ascent = 12, .descent = 3 }, g.resolve("BOX").?, .{ .gap = 2, .height = 4, .thickness = 1 }, .{});
+    try t.expectEqual(@as(usize, 4), a.curve_count);
+    try t.expectEqual(@as(f64, 3), a.body.x);
+    try t.expectEqual(m.Box{ .width = 26, .ascent = 15, .descent = 6 }, a.box);
+    for (0..4) |i| {
+        const segment = a.curves[i];
+        try t.expectEqual(segment.points[6], a.curves[(i + 1) % 4].points[0]);
+        try t.expect((segment.points[0].x == segment.points[6].x) != (segment.points[0].y == segment.points[6].y));
+    }
+}
 test "equation decoration geometry separates underline and upper rules and draws two complete dots" {
     const body: m.Box = .{ .width = 20, .ascent = 12, .descent = 3 };
     const p: g.Parameters = .{ .gap = 2, .height = 4, .thickness = 2 };

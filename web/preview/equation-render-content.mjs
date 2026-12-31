@@ -153,19 +153,36 @@ export function attachEquationRendering(
             settings,
           };
           layouts.set(key, cached);
-          if (
-            !cached.plan.ready &&
+          const { blockers } = cached.plan;
+          const open =
             cached.plan.open_group_recovery === true &&
-            cached.plan.blockers?.length &&
-            cached.plan.blockers.every((b) => b.kind === 'unclosed_group')
-          ) {
+            blockers?.length &&
+            blockers.every((b) => b.kind === 'unclosed_group');
+          const delimiters =
+            cached.plan.delimiter_preview === true &&
+            blockers?.length &&
+            blockers.every(
+              (b) =>
+                b.kind === 'unclosed_group' ||
+                b.kind === 'unmatched_delimiter' ||
+                (b.kind === 'unsupported_command' &&
+                  ['left_delimiter', 'right_delimiter'].includes(b.command_family)),
+            );
+          if (!cached.plan.ready && (open || delimiters)) {
             if (++count > EQUATION_PREVIEW_MAX_PLANS) {
               cached.error = 'EquationPreviewLimitExceeded';
               throw new Error(cached.error);
             }
-            cached.settings = { ...settings, allow_unclosed_groups: true };
+            cached.settings = {
+              ...settings,
+              ...(open ? { allow_unclosed_groups: true } : {}),
+              ...(delimiters ? { allow_delimiter_preview: true } : {}),
+            };
             try {
-              cached.plan = editor.measureEquation(row.value, cached.settings);
+              cached.plan = editor.measureEquation(row.value, {
+                ...cached.settings,
+                includeInlinePrintInk: true,
+              });
             } catch (error) {
               cached.error = error.message;
               throw error;
@@ -199,7 +216,15 @@ export function attachEquationRendering(
             : fitEquationFrame(cached.layout, storedEquationFrame(style)),
           ...(cached.measuredLabels ? { measuredLabels: cached.measuredLabels } : {}),
         });
-        if (plan.recovered_open_groups > 0)
+        if (plan.recovered_delimiter)
+          content.equationPaintWarnings.push({
+            section,
+            node,
+            warning: 'EquationDelimiterPreview',
+            correction: plan.recovered_delimiter,
+            diagnostics: plan.recovery_diagnostics,
+          });
+        else if (plan.recovered_open_groups > 0)
           content.equationPaintWarnings.push({
             section,
             node,

@@ -16,6 +16,23 @@ test "equation symbols allow CDOT in a fraction without matching longer identifi
     try t.expectEqualStrings("CDOT", source[dot.source_start..dot.source_end]);
     try t.expect(commands.prefix("cdotproduct") == null);
 }
+test "equation small product and prime preserve scripts, private separators and quoted text" {
+    const source = "it _{5} rm SMALLPROD it _{it 2} + f' + A \u{e04d} B \u{f0040} C \"'\"";
+    var tree = try parser.parse(t.allocator, source, .{});
+    defer tree.deinit();
+    var plan = try @import("measurement_plan.zig").build(t.allocator, &tree, .{ .size = 20, .script_scale = 0.65, .fraction_scale = 1 });
+    defer plan.deinit();
+    try t.expect(plan.ready());
+    const labels = [_][]const u8{ "∏", "2", "5", "+", "f", "′", "+", "A", "∣", "B", "∾", "C", "'" };
+    try t.expectEqualSlices(usize, &.{ 0, 2, 1 }, plan.glyph_order.?[0..3]);
+    try t.expectEqual(labels.len, plan.requests.len);
+    for (plan.requests, labels) |r, label| try t.expectEqualStrings(label, r.text);
+    try t.expectEqualStrings(source, plan.source);
+    try t.expectEqualStrings("SMALLPROD", source[plan.requests[0].source_start..plan.requests[0].source_end]);
+    try t.expectEqual(@as(f64, 13), plan.requests[1].size);
+    try t.expectEqual(@as(f64, 13), plan.requests[2].size);
+    try t.expect(commands.prefix("smallproduct") == null);
+}
 test "equation symbols distinguish Greek and arrow case without changing source spellings" {
     for (symbols.entries, 0..) |entry, index| {
         try t.expectEqualStrings(entry.glyph, symbols.lookup(entry.name).?.glyph);

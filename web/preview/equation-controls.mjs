@@ -77,11 +77,13 @@ export function createEquationControls({
     );
     const hint = paintError
       ? `Canvas 수식 미리보기 불가: ${paintError.error} · 대체 표식을 유지합니다.`
-      : paintWarning
-        ? '구문 복구 표시: EOF의 닫히지 않은 그룹을 표시했습니다. 원문·저장값은 수정하지 않았습니다.'
-        : paintSnapshot?.equationPaintAvailable
-          ? '지원 수식은 Canvas 미리보기를 갱신합니다. 원본 글꼴·도형 크기·기준선과의 동일성은 미검증입니다.'
-          : 'Canvas 수식 조판을 사용할 수 없습니다. 대체 표식을 유지합니다.';
+      : paintWarning?.warning === 'EquationDelimiterPreview'
+        ? '괄호가 맞지 않아 미리보기에서만 수식을 복구했습니다. 원문과 저장값은 유지했습니다.'
+        : paintWarning
+          ? '수식 끝에서 닫히지 않은 그룹을 미리보기에서만 복구했습니다. 원문과 저장값은 유지했습니다.'
+          : paintSnapshot?.equationPaintAvailable
+            ? '지원 수식은 Canvas 미리보기를 갱신합니다. 원본 글꼴·도형 크기·기준선과의 동일성은 미검증입니다.'
+            : 'Canvas 수식 조판을 사용할 수 없습니다. 대체 표식을 유지합니다.';
     if (!status && view.error === 'ProtectedEquationScriptOwner') {
       note.textContent = '수식이나 수식이 있는 영역이 보호되어 내용을 변경할 수 없습니다.';
       return;

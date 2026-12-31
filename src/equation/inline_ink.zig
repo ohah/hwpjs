@@ -5,6 +5,7 @@ const Plan = @import("measurement_types.zig").Plan;
 const delimiters = @import("delimiter_tokens.zig");
 pub const Ink = struct {
     source_bytes: usize,
+    resolved_font_scopes: usize,
     glyphs: usize,
     glyph_order: ?[]const usize,
     rules: usize = 0,
@@ -25,11 +26,16 @@ pub const Ink = struct {
 };
 
 pub fn inventory(tree: *const Tree, plan: *const Plan) ?Ink {
-    if (!plan.ready() or plan.requests.len == 0 or plan.recovered_open_groups != 0 or tree.diagnostics.len != 0 or tree.nodes.len > 65536) return null;
-    var ink: Ink = .{ .source_bytes = tree.source.len, .glyphs = plan.requests.len, .glyph_order = plan.glyph_order };
+    if (!plan.ready() or plan.requests.len == 0 or plan.recovered_open_groups != 0 or tree.nodes.len > 65536) return null;
+    // A ready plan has already linked each font carrier to an operand.
+    // Structural recovery still prevents an independent ink inventory.
+    for (tree.diagnostics) |d| if (d.kind != .unresolved_font_script_scope) return null;
+    var ink: Ink = .{ .source_bytes = tree.source.len, .glyphs = plan.requests.len, .glyph_order = plan.glyph_order, .resolved_font_scopes = tree.diagnostics.len };
     for (tree.nodes) |n| switch (n.data) {
         .literal, .symbol, .row, .function, .atop, .scripts => {},
-        .styled => |style| if (style.body == null) return null,
+        // A style boundary produces no mark of its own. The operand or a
+        // linked script is a separate node, visited once by the planner.
+        .styled => {},
         .group => |group| if (!group.closed) return null,
         .fraction => ink.rules += 1,
         .radical, .indexed_radical => ink.paths += 1,
@@ -48,7 +54,7 @@ pub fn inventory(tree: *const Tree, plan: *const Plan) ?Ink {
             .bar, .overline, .under, .underline, .acute, .grave, .arch, .tilde, .widetilde => 1,
             .hat, .widehat, .check, .dot => 2,
             .vec => 3,
-            .ddot => 4,
+            .ddot, .box => 4,
             .dyad => 5,
         },
         .grid => |grid| {

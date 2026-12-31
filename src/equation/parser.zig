@@ -322,7 +322,7 @@ const Parser = struct {
                     return self.add(token.start, self.nodes.items[body].end, .{ .radical = body });
                 }
                 try self.advance();
-                if (token.kind == .identifier or token.kind == .symbol) {
+                if (token.kind == .identifier or token.kind == .symbol or token.kind == .text) {
                     if (@import("symbols.zig").lookup(token.value)) |entry| return self.add(token.start, token.end, .{ .symbol = .{ .token = token, .glyph = entry.glyph, .role = entry.role, .basis = entry.basis } });
                 }
                 if (token.kind == .identifier) {
