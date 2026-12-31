@@ -1,3 +1,4 @@
+import { automaticNumberSource } from './automatic-number-text.mjs';
 import { groupedBareDrawingSolidFill } from './drawing-solid-fill.mjs';
 import { paintedEquationObject } from './equation-object-selection.mjs';
 import { groupAtPaintedChild, paintedGroupFrames } from './group-selection.mjs';
@@ -2128,13 +2129,15 @@ export function createRenderer(
                   if (pictureCell) paintedCellUnits += end.unit - start.unit;
                 }
               };
-              textLayer?.letter(
+              textLayer?.inline(
                 row.text[start.unit - row.startUnit] === '\t' ? '\t' : (geometry.paintText ?? text),
                 x,
                 glyphY,
                 end.x - start.x,
                 fontAt.fontHeight(paragraph, start.unit),
                 { section: row.section, paragraph: row.paragraph, unit: start.unit },
+                // Reflowed note rows need not carry the initial line's numberMarks.
+                text.length > 1 && automaticNumberSource(paragraph, start.unit),
               );
               paintVerticalGlyph(
                 ctx,

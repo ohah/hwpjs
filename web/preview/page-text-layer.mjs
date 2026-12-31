@@ -41,6 +41,12 @@ export function recordPageText(ctx) {
     line() {
       run = null;
     },
+    // One source marker can draw several letters. Give each a share of
+    // the painted width, as for the separate prefix of an HWPX note.
+    inline(text, x, y, width, height, place, numberSource) {
+      if (text.length > 1 && numberSource) layer.word(text, x, y, width, height, place);
+      else layer.letter(text, x, y, width, height, place);
+    },
     letter(text, x, y, width, height, place = null) {
       const shown =
         text === '\t'

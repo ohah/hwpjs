@@ -21,6 +21,26 @@ const context = (transform = {}) => ({
   textBaseline: 'top',
 });
 const spoken = (runs) => runs.map(({ letters }) => letters.map(({ text }) => text).join(''));
+test('여러 글자인 자동 번호도 원문 한 칸에 연결되어 표시 폭 전체를 차지한다', () => {
+  const ctx = context();
+  ctx.measureText = (text) => ({ width: text === '1' ? 5 : 10 });
+  const layer = recordPageText(ctx);
+  const place = { section: 0, paragraph: 11, unit: 3 };
+  layer.inline('문11）', 20, 30, 24, 9, place, { values: { num: 11 } });
+  layer.inline('가', 44, 30, 9, 9, { ...place, unit: 4 }, null);
+  const [run] = layer.runs();
+  assert.deepEqual(
+    run.letters.map((l) => [l.unit, l.x, l.width]),
+    [
+      [3, 0, 8],
+      [3, 8, 4],
+      [3, 12, 4],
+      [3, 16, 8],
+      [4, 24, 9],
+    ],
+  );
+  assert.equal(run.width, 33);
+});
 /** Each stream of a PDF as text, but for its pictures. */
 async function streams(pdf) {
   const text = Buffer.from(await pdf.arrayBuffer()).toString('latin1');
