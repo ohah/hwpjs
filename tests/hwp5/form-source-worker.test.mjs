@@ -7,7 +7,7 @@ import { formSourceFixtures } from './form-source-fixtures.mjs';
 
 test('observed HWP5 forms reach every Canvas paragraph with independent record preservation', async (t) => {
   assert(process.env.HWPJS_TEST_WASM, 'explicit form-retention candidate required');
-  const h = await workerCanvasHarness(t);
+  const h = await workerCanvasHarness(t, { paintFrames: true });
   let verified = 0;
   for (const { name, paragraphs } of formSourceFixtures) {
     const input = readFileSync(`reference/rhwp/samples/${name}`),
@@ -34,6 +34,7 @@ test('observed HWP5 forms reach every Canvas paragraph with independent record p
       h.input.value = text + original.text;
       h.input.setSelectionRange(text.length, text.length);
       dispatchCanvasEvent(h.input, 'input');
+      assert.equal(original.currentReference?.kind, 'original');
       assert.deepEqual(h.requests.at(-1), {
         kind: 'splice',
         origin: 'canvas',
@@ -42,6 +43,8 @@ test('observed HWP5 forms reach every Canvas paragraph with independent record p
         startUnit: 0,
         endUnit: 0,
         text,
+        reference: original.currentReference,
+        typing: true,
       });
       const changed = await h.flush();
       assert.equal(changed.error, undefined);
@@ -59,9 +62,11 @@ test('observed HWP5 forms reach every Canvas paragraph with independent record p
       );
       assert.equal(h.controller.history('undo'), true);
       assert.equal((await h.flush()).error, undefined);
+      h.paint();
       assert.deepEqual(Buffer.from((await h.send({ kind: 'save' })).bytes), input);
       assert.equal(h.controller.history('redo'), true);
       assert.equal((await h.flush()).error, undefined);
+      h.paint();
       assert.deepEqual((await h.send({ kind: 'save', allowStaleLayout: true })).bytes, saved.bytes);
       const reopened = await h.send({ kind: 'load', format: 'hwp5', bytes: saved.bytes });
       assert.equal(reopened.error, undefined);

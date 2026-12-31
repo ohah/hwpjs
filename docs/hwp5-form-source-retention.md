@@ -8,6 +8,12 @@
 
 `source_policy`와 `control_source.validateWithSource`가 이 보고서를 공유합니다. 원본을 받지 않는 기존 strict validate는 계속 deferred 양식을 거부하고, `plain_text_source`의 원문 보존 경로만 원본/버전 포함 호출을 사용합니다. 공식 제어코드 대응표를 수정하거나 미지 컨트롤을 허용하지 않습니다. 관측 code11은 기존 [토큰 연결](hwp5-form-links.md), 속성/예산은 기존 [양식 조립](hwp5-form-controls.md)이 소유합니다.
 
+## 2027-01-01 입력 요청과 화면 갱신
+
+선택한 문단의 현재 참조와 연속 입력 표시를 포함해 Worker에 보낸 삽입 요청 전체를 검사합니다. 실행 취소와 다시 실행 직후에는 예약된 화면 갱신을 처리한 뒤 다음 입력을 보냅니다. 요청에서 참조를 빼거나 실행 취소 중에 다시 실행을 허용하지 않습니다.
+
+`65921a24`의 WASM으로 아래 일곱 문서의 문단 1,446개를 각각 편집했습니다. 전체 구역 대조, 저장, 실행 취소, 다시 실행과 재열기까지 API와 Worker에서 통과했습니다. 양식 214개의 보호 영역에서 편집 1,712건이 거부됐고 이력과 저장 결과가 유지됐습니다. Worker 검사는 DOM과 Canvas 대역을 사용했습니다. 검증 경로에 없던 `basic/Textmail.hwp`는 [기존 검사에 쓰는 원본 파일](https://github.com/edwardkim/rhwp/blob/main/samples/basic/Textmail.hwp)만 별도 검사 폴더에 두었습니다. Git blob `5b96b157f4abc89321351e193bdbd28f12556d21`, SHA-256 `3ea41d01844dfe689c58c3aebc4193466df449b954b047c65e6289ded3e6f05c`입니다.
+
 ## 분리 검증 (2026-10-16)
 
 main8df85255 기준 후보에 위4개 runtime 파일만 분리했습니다. 로컬 source_policy의 별도 unselected named-field 정책과 text-record-oracle의 preserveEmptyRanges 변경은 포함하지 않았습니다. 기존 JS/API/Worker·독립 CFB/레코드 oracle을 그대로 사용했습니다. 후보 SHA-256은 `49faa55a7437d2915ca0818e0ed7046854b35bc907fcfe520e6ae14096e6194f`, ReleaseSafe 제품5/5·exit0입니다. 기본 데모 WASM은 변경하지 않았습니다.
