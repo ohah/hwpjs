@@ -28,3 +28,16 @@ def drop_stale_lines(root, changed):
             node = holder
             while node is not None and node.tag != P + 'p':
                 node = parents.get(node)
+
+
+def drop_stale_lines_at(root, nodes):
+    """Find the paragraph of each edited leaf in the independent expected tree."""
+    parents = {child: node for node in root.iter() for child in node}
+    changed = set()
+    for node in nodes:
+        while node.tag != P + 'p':
+            if node not in parents:
+                raise ValueError("Missing edited paragraph")
+            node = parents[node]
+        changed.add(node)
+    drop_stale_lines(root, changed)

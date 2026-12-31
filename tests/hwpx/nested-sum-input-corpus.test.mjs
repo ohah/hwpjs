@@ -57,7 +57,7 @@ test('all actual nested-table SUM and ABOVE inputs preserve other tables and his
         assert.equal(result.formulas, 3);
         assert.deepEqual(result.affected, [target.ordinal]);
         if (selfTest) {
-          assert.equal(result.rejectedMutants, 9);
+          assert.equal(result.rejectedMutants, 11);
           const other = targets.find((row) => row.ordinal !== target.ordinal);
           for (const [patch, message] of [
             [{ paragraph: other.paragraph }, /Complete nested SUM XML mismatch/],

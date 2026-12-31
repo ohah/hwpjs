@@ -10,6 +10,7 @@ import re
 import sys
 import xml.etree.ElementTree as E
 import zipfile
+from hwpx_stale_lines import drop_stale_lines_at
 
 def module(name):
     spec=importlib.util.spec_from_file_location(name,Path(__file__).with_name(name+'.py'))
@@ -63,6 +64,7 @@ def verify(data):
         texts=paragraph.findall(P+'run/'+P+'t');require(len(texts)==1 and not len(texts[0]),'Observed numeric input leaf')
         require(Decimal((texts[0].text or '').replace(',',''))!=1,'Non-noop numeric replacement')
         texts[0].text='1'
+        edited = [texts[0]]
         cells={address(c):c for row in table.findall(P+'tr') for c in row.findall(P+'tc')}
         changed=0
         for ordinal,field in enumerate(n for n in expected.iter(P+'fieldBegin') if n.get('type')=='FORMULA'):
@@ -83,8 +85,13 @@ def verify(data):
             value=formatted(total,params['ResultFormat'].text)
             require(params['Command'].text==expression+'??'+params['ResultFormat'].text+';;'+params['LastResult'].text,'Observed command cache')
             params['LastResult'].text=value;params['Command'].text=expression+'??'+params['ResultFormat'].text+';;'+value
-            field.set('dirty','1');manual.selected(expected,ordinal)[1].text=value;changed+=1
+            field.set('dirty','1')
+            display = manual.selected(expected, ordinal)[1]
+            display.text = value
+            edited.extend((field, display))
+            changed += 1
         require(changed==1,'One observed dependent result')
+        drop_stale_lines_at(expected, edited)
         require(prefix.signature(expected)==prefix.signature(actual),'Complete numeric input XML mismatch')
         require(len(arithmetic.inspect(io.BytesIO(after)))==expected_count,'Updated arithmetic inventory')
 

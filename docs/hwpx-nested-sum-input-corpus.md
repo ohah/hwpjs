@@ -12,7 +12,7 @@ ABOVE 결과 셀은 `(6,11)`이며 위의 숫자 행1~10만 더합니다. 행0�
 
 `tools/hwpx-nested-sum-input-oracle.py`는 고정 원본의 표 소속·셀 주소·단일 숫자 leaf를 독립 XML에서 선택하고 Decimal로 계산합니다. 정수/소수 출력 포맷·필드 결과 leaf 선택·전체 XML signature는 기존 독립 oracle을 재사용합니다. 제품 parser/evaluator나 저장본에서 기대 피연산자를 가져오지 않습니다.
 
-기대 변경은 선택 입력과 해당 표의 결과 LastResult/Command/dirty/표시뿐입니다. 다른 두 수식·전체 section XML·다른 ZIP payload·항목 순서/CRC/comment·일곱 metadata 필드를 대조합니다. 각 표의 첫 입력에서 정상 재직렬화 대조 후 입력/결과/다른 표/캐시/명령/dirty/결과 아래 값/다른 payload/metadata의9종 변조를 거부합니다.
+기대 변경은 선택 입력, 해당 표의 결과 LastResult/Command/dirty/표시, [영향을 받는 문단의 줄 정보](hwpx-numeric-oracle-envelope.md)입니다. 다른 두 수식·전체 section XML·다른 ZIP payload·항목 순서/CRC/comment·일곱 metadata 필드를 대조합니다. 각 표의 첫 입력에서 정상 재직렬화 대조 후 입력/결과/다른 표/캐시/명령/dirty/결과 아래 값/다른 payload/metadata의 9종 변조와 입력 문단에 줄 정보가 남는 경우, 관계없는 문단의 줄 정보가 사라지는 경우까지 11종을 거부합니다.
 
 `tests/hwpx/nested-sum-input-corpus.test.mjs`는 원본부터22입력을 각각1로 치환하고 normal/-O oracle·독립 입력과 native snapshot 일치·undo/redo·잘못된 숫자 거부 시 revision/원본/redo 보존·저장 재열기·원본/후보 불변과 `[6,10,6]` 분모를 확인합니다. 세 표 각각에서 다른 표의 유효 문단/Boolean 문단/결과 아래 비대상 문단/범위 밖 치환/다른 원본 요청도 정확한 오류·status1/signal=null로 거부해야 합니다. timeout이나 임의 crash를 올바른 거부로 세지 않습니다.
 

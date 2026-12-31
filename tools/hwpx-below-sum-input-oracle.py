@@ -10,6 +10,7 @@ import runpy
 import sys
 import xml.etree.ElementTree as E
 import zipfile
+from hwpx_stale_lines import drop_stale_lines_at
 
 numeric = runpy.run_path(str(Path(__file__).with_name("hwpx-chart-numeric-input-oracle.py")))
 package_checks = runpy.run_path(str(Path(__file__).with_name("hwpx_numeric_package.py")))
@@ -116,11 +117,13 @@ def verify(data):
         suffix = list(expected.iter(P + "p"))[82].findall(P + "run/" + P + "t")
         require(len(suffix) == 2 and suffix[1].text == ".0", "Observed outside-field suffix")
         affected = set()
+        edited = []
         for edit in edits:
             require(edit["paragraph"] in targets, "Observed BELOW input identity")
             ordinal, text, _ = targets[edit["paragraph"]]
             require(Decimal(text.text.replace(",", "")) != 1, "Non-noop BELOW input")
             text.text = edit["text"]
+            edited.append(text)
             affected.add(ordinal)
         for ordinal in sorted(affected):
             field, params, operands = results[ordinal]
@@ -128,7 +131,10 @@ def verify(data):
             params["LastResult"].text = value
             params["Command"].text = "=SUM(BELOW)??%g,;;" + value
             field.set("dirty", "1")
-            numeric["manual"].selected(expected, ordinal)[1].text = value
+            display = numeric["manual"].selected(expected, ordinal)[1]
+            display.text = value
+            edited.extend((field, display))
+        drop_stale_lines_at(expected, edited)
         require(numeric["prefix"].signature(expected) == numeric["prefix"].signature(actual), "Complete BELOW SUM XML mismatch")
     return {"inputs": 50, "formulas": 5, "affected": sorted(affected)}
 

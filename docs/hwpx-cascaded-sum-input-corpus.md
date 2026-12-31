@@ -12,7 +12,7 @@
 
 `tools/hwpx-cascaded-sum-input-oracle.py`는 정확한 원본 바이트·14개 정의/결과 주소·28개 단일 입력 셀을 확인합니다. 원래 cache/Command/표시값을 먼저 Decimal 계산과 대조한 뒤 의존 그래프를 재평가합니다. 원본에 없는 입력이나 순환/누락 의존값은 추측하지 않습니다. 새 제품 수식 파서를 만들지 않고 기존 독립 reference parser·정수 출력 포맷·필드 결과 선택·XML signature를 재사용합니다.
 
-기대 출력은 선택한 입력 hp:t와 실제로 바뀐 직접/후속 SUM의 LastResult/Command/dirty/표시만 수정합니다. 전체 section XML signature·ZIP 목록/CRC/comment·메타데이터·비대상 payload를 대조합니다. 같은 숫자처럼 보인다는 이유로 다른 문단/스타일/병합 구조 변경을 정규화하지 않습니다.
+기대 출력은 선택한 입력 hp:t와 실제로 바뀐 직접/후속 SUM의 LastResult/Command/dirty/표시를 수정하고 [영향을 받는 문단의 줄 정보](hwpx-numeric-oracle-envelope.md)를 지웁니다. 전체 section XML signature·ZIP 목록/CRC/comment·메타데이터·비대상 payload를 대조합니다. 같은 숫자처럼 보인다는 이유로 다른 문단/스타일/병합 구조 변경을 정규화하지 않습니다.
 
 `tests/hwpx/cascaded-sum-input-corpus.test.mjs`는 독립 inventory를 native paragraph snapshot과 대조하고 원본부터 각 입력을 편집합니다. normal/-O 양쪽 oracle·undo·잘못된 문자 입력의 거부/revision/redo 보존·redo·저장 재열기·원본 파일/후보 버퍼/후보 파일 불변을 검사합니다. 결과 변화의 분모21/7도 강제합니다.
 

@@ -10,6 +10,7 @@ import runpy
 import sys
 import xml.etree.ElementTree as E
 import zipfile
+from hwpx_stale_lines import drop_stale_lines_at
 
 numeric = runpy.run_path(str(Path(__file__).with_name("hwpx-chart-numeric-input-oracle.py")))
 package_checks = runpy.run_path(str(Path(__file__).with_name("hwpx_numeric_package.py")))
@@ -98,12 +99,16 @@ def verify(data):
         ordinal, text = targets[data["paragraph"]]
         require(Decimal(text.text.replace(",", "")) != 1, "Non-noop numeric input")
         text.text = "1"
+        edited = [text]
         field, params, operands = results[ordinal]
         rendered = numeric["formatted"](sum((Decimal(text.text.replace(",", "")) for text in operands), Decimal(0)), "%g,")
         params["LastResult"].text = rendered
         params["Command"].text = params["Formula"].text + "??%g,;;" + rendered
         field.set("dirty", "1")
-        numeric["manual"].selected(expected, ordinal)[1].text = rendered
+        display = numeric["manual"].selected(expected, ordinal)[1]
+        display.text = rendered
+        edited.extend((field, display))
+        drop_stale_lines_at(expected, edited)
         require(numeric["prefix"].signature(expected) == numeric["prefix"].signature(actual), "Complete nested SUM XML mismatch")
     return {"inputs": 22, "formulas": 3, "affected": [ordinal]}
 
@@ -128,6 +133,12 @@ def self_test(data):
                     elif kind == "cache": params["LastResult"].text = "wrong"
                     elif kind == "command": params["Command"].text = "wrong"
                     elif kind == "dirty": field.set("dirty", "0")
+                    elif kind == "stale-lines":
+                        paragraph = list(root.iter(P + "p"))[data["paragraph"] - 1]
+                        E.SubElement(paragraph, P + "linesegarray")
+                    elif kind == "unrelated-lines":
+                        paragraph = next(p for p in root.iter(P + "p") if p.find(P + "linesegarray") is not None)
+                        paragraph.remove(paragraph.find(P + "linesegarray"))
                     elif kind == "below": list(root.iter(P + "p"))[978].find(P + "run/" + P + "t").text = "wrong"
                     payload = E.tostring(root)
                 elif entry.filename == "Contents/header.xml":
@@ -137,7 +148,7 @@ def self_test(data):
         return {**data, "after": base64.b64encode(output.getvalue()).decode()}
 
     verify(mutant(None))
-    kinds = ("input", "result", "other-table", "cache", "command", "dirty", "below", "payload", "metadata")
+    kinds = ("input", "result", "other-table", "cache", "command", "dirty", "stale-lines", "unrelated-lines", "below", "payload", "metadata")
     for kind in kinds:
         try:
             verify(mutant(kind))

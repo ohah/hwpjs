@@ -11,6 +11,7 @@ import runpy
 import sys
 import xml.etree.ElementTree as E
 import zipfile
+from hwpx_stale_lines import drop_stale_lines_at
 
 shared = runpy.run_path(str(Path(__file__).with_name("hwpx-chart-numeric-input-oracle.py")))
 package_checks = runpy.run_path(str(Path(__file__).with_name("hwpx_numeric_package.py")))
@@ -117,6 +118,7 @@ def verify(data):
         _, text = targets[data["paragraph"]]
         require(Decimal(text.text.replace(",", "")) != Decimal(data["text"]), "Non-noop numeric input")
         text.text = data["text"]
+        edited = [text]
         changed = calculate(targets, results)
         affected = []
         for key, (ordinal, field, params, _) in results.items():
@@ -126,9 +128,12 @@ def verify(data):
             params["LastResult"].text = rendered
             params["Command"].text = params["Formula"].text + "??%g,;;" + rendered
             field.set("dirty", "1")
-            shared["manual"].selected(expected, ordinal)[1].text = rendered
+            display = shared["manual"].selected(expected, ordinal)[1]
+            display.text = rendered
+            edited.extend((field, display))
             affected.append(ordinal)
         require(len(affected) in (1, 2), "Observed direct and downstream result count")
+        drop_stale_lines_at(expected, edited)
         require(shared["prefix"].signature(expected) == shared["prefix"].signature(actual), "Complete cascaded SUM XML mismatch")
     return {"inputs": 28, "formulas": 14, "affected": affected}
 

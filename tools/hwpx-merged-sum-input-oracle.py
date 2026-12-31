@@ -7,6 +7,7 @@ import io
 import json
 import sys
 import zipfile
+from hwpx_stale_lines import drop_stale_lines_at
 import xml.etree.ElementTree as E
 from pathlib import Path
 import runpy
@@ -94,6 +95,7 @@ def verify(data):
             require(params["LastResult"].text == value and params["Command"].text == params["Formula"].text + "??%g,;;" + value, "Original SUM cache")
             require(numeric["manual"].selected(expected, ordinal)[1].text == value, "Original SUM display")
         selected.text = "1"
+        edited = [selected]
         changed = 0
         for ordinal, field, params, operands in results:
             if selected not in operands:
@@ -102,9 +104,12 @@ def verify(data):
             params["LastResult"].text = value
             params["Command"].text = params["Formula"].text + "??%g,;;" + value
             field.set("dirty", "1")
-            numeric["manual"].selected(expected, ordinal)[1].text = value
+            display = numeric["manual"].selected(expected, ordinal)[1]
+            display.text = value
+            edited.extend((field, display))
             changed += 1
         require(changed == 1, "One dependent SUM result")
+        drop_stale_lines_at(expected, edited)
         require(numeric["prefix"].signature(expected) == numeric["prefix"].signature(actual), "Complete merged SUM XML mismatch")
 
 
