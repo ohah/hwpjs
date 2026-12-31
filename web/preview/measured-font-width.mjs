@@ -188,7 +188,7 @@ export function malgunListGlyph(format, sourceAt, shape, paragraph, unit, text) 
   );
 }
 
-// 바탕과 바탕체, 한컴돋움은 글꼴 이름과 외부 TTF의 분류·비율을 함께 확인한다.
+// 외부 TTF는 글꼴 이름과 분류·비율을 함께 확인한다.
 export function externalGothicTtf(format, { name, metadata }, proportion, weight = 6) {
   if (metadata?.substitute !== null) return false;
   const { font, typeInfo: info, attributes, defaultName } = metadata;
@@ -213,10 +213,14 @@ export function externalGothicTtf(format, { name, metadata }, proportion, weight
     info[3] === proportion &&
     ((attributes === 0x41 && !defaultName) ||
       (attributes === 0x61 &&
-        (((name === '바탕' || name === 'Batang') && defaultName === 'Batang') ||
-          (name === '한컴바탕' && defaultName === 'Haansoft Batang')) &&
-        proportion === 0 &&
-        info[1] === 3))
+        info[1] === 3 &&
+        ((proportion === 0 &&
+          (((name === '바탕' || name === 'Batang') && defaultName === 'Batang') ||
+            (name === '한컴바탕' && defaultName === 'Haansoft Batang'))) ||
+          (name === '함초롬돋움' &&
+            defaultName === 'HCR Dotum' &&
+            proportion === 4 &&
+            weight === 5))))
   );
 }
 
@@ -403,6 +407,10 @@ export function createMeasuredFontWidth(
       (source?.name === 'Batang' &&
         shape.italic === false &&
         externalGothicTtf(content.format, source, 0)) ||
+      (source?.name === '함초롬돋움' &&
+        !paragraph.tableCell &&
+        !paragraph.drawingText &&
+        externalGothicTtf(content.format, source, 4, 5)) ||
       printsInDotum(content.format, source, paragraph) ||
       gothicAscii(content.format, source, text)
     ) {

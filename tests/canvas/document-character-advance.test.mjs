@@ -1093,6 +1093,44 @@ test('외부 맑은 고딕의 본문 숫자와 숫자 사이 쉼표는 표 안�
   assert.equal(measure({ ...hwpx, font: { ...font, isEmbedded: '1' } })('5', 0), 16 * 0.54);
 });
 
+test('함초롬돋움 외부 TTF의 굵기 5, 비례 4인 본문은 인쇄된 한글과 영문 폭을 따른다', () => {
+  const name = '함초롬돋움';
+  const xml = {
+    format: 'hwpx',
+    font: { face: name, type: 'TTF', isEmbedded: '0' },
+    substitute: null,
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '5', proportion: '4' },
+  };
+  const binary = { attributes: 0x41, typeInfo: [2, 0, 5, 4, 0, 1, 1, 1, 1, 1], substitute: null };
+  const named = {
+    ...binary,
+    attributes: 0x61,
+    defaultName: 'HCR Dotum',
+    typeInfo: [2, 3, 5, 4, 0, 1, 1, 1, 1, 1],
+  };
+  const measure = (meta, text = '집', fields = {}) => {
+    const fontFaces = ['hangul', 'latin'].map((language) => ({ language, id: 0, name }));
+    const width = createMeasuredFontWidth({
+      format: meta.format ?? 'hwp5',
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      fontFaces,
+      fontFaceMetadata: fontFaces.map((face) => ({ ...face, ...meta })),
+    });
+    return width({ id: 1, height: 1200 }, { text, ...fields }, 0, 'text', text, '16px sans-serif');
+  };
+  for (const meta of [xml, binary, named]) {
+    assert.equal(measure(meta), 16 * 0.97);
+    assert.equal(measure(meta, 'C'), 16 * 0.633);
+    assert.equal(measure(meta, '집', { tableCell: true }), 16 * 0.93);
+    assert.equal(measure(meta, '집', { drawingText: true }), 16 * 0.93);
+    assert.equal(measure({ ...meta, substitute: { kind: 1, name: 'Other' } }), 16 * 0.93);
+  }
+  assert.equal(measure({ ...xml, font: { ...xml.font, isEmbedded: '1' } }), 16 * 0.93);
+  assert.equal(measure({ ...binary, typeInfo: [2, 0, 5, 3, 0, 1, 1, 1, 1, 1] }), 16 * 0.93);
+  assert.equal(measure({ ...named, defaultName: 'HCR Batang' }), 16 * 0.93);
+  assert.equal(measure({ ...named, typeInfo: binary.typeInfo }), 16 * 0.93);
+});
+
 test('한컴산뜻돋움 외부 TTF의 굵기와 비례가 모두 0인 셀에서만 함초롬돋움 인쇄 폭을 적용한다', () => {
   const name = '한컴산뜻돋움';
   const hwpx = {
