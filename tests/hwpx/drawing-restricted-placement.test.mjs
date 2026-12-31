@@ -95,3 +95,19 @@ test('restricted affine text moves atomically while physical page references rem
     'AmbiguousRestrictedDrawingRows',
   );
 });
+
+test('셀 안에서 맞닿는 두 글상자의 덧셈 오차와 실제 겹침을 구분한다', () => {
+  const box = { x: 10, y: 8117.506666666669, width: 20, height: 380.2133333333333 };
+  const target = { x: 0, y: box.y, width: 70, height: 916.9199522 };
+  const place = (y) =>
+    restrictDrawingPlacement(
+      box,
+      target,
+      [{ section: 1, pageOrdinal: 7, rectangle: { x: 10, y, width: 20, height: 270 } }],
+      { section: 1, pageOrdinal: 7, restrictToBody: true, allowOverlap: false },
+    );
+  const edge = 8497.720000000001;
+  assert.ok(box.y + box.height > edge);
+  assert.deepEqual(place(edge).rectangle, box);
+  assert.equal(place(edge - 1 / 75).error, 'DrawingNeedsNextPage');
+});

@@ -206,6 +206,44 @@ export function reserveCellFloatingDrawings(input, drawings) {
       end = Math.max(end, row.y + row.height);
     }
     if (!Number.isFinite(end) || end <= start) return fail('InvalidCellFloatingDrawingReservation');
+    // An unheld square textbox can start on a fresh page below the
+    // complete anchor paragraph. Bind to a blank line inside its reserved
+    // rectangle so the projection follows the same cell across a cut.
+    const flags = source.position.flags;
+    if (
+      table.cells?.length === 1 &&
+      table.pagination?.page_break === 'cell' &&
+      source.flow.text_wrap === 0 &&
+      flags?.[1] === true &&
+      flags[2] === false &&
+      [false, null].includes(flags[3]) &&
+      source.position.relations[1] === 3 &&
+      hostRows.some((r) => r.text?.replaceAll('\ufffc', '').trim()) &&
+      hostRows.every((r) => r.y + r.height <= rectangle.y)
+    ) {
+      const next = flow.rows.find((r) => r.kind === 'text' && r.y >= rectangle.y);
+      if (
+        next?.text === '' &&
+        !next.numberPrefix &&
+        next.y + next.height <= end &&
+        next.paragraph !== drawing.hostParagraph &&
+        cell.paragraphs.includes(next.paragraph)
+      ) {
+        const cellDrawingSpacer = {
+          drawingNode: drawing.drawingNode,
+          paragraph: next.paragraph,
+          relativeY: reference.rectangle.y - next.y,
+        };
+        flow = {
+          ...flow,
+          rows: flow.rows.map((row) =>
+            row.kind === 'text' && row.paragraph === drawing.hostParagraph
+              ? { ...row, cellDrawingSpacer }
+              : row,
+          ),
+        };
+      }
+    }
     height = Math.max(height, end);
     reservations.push({
       section: table.section,

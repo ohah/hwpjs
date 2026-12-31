@@ -1,3 +1,5 @@
+import { edgeBefore } from './cell-fragment-alignment.mjs';
+
 const validBox = (box) =>
   box &&
   [box.x, box.y, box.width, box.height, box.x + box.width, box.y + box.height].every(
@@ -6,7 +8,10 @@ const validBox = (box) =>
   box.width > 0 &&
   box.height > 0;
 const overlaps = (a, b) =>
-  a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+  a.x < b.x + b.width &&
+  a.x + a.width > b.x &&
+  edgeBefore(a.y, b.y + b.height) &&
+  edgeBefore(b.y, a.y + a.height);
 
 /** Explicit current-page policy; exhaustion requires pagination, not overlap. */
 export function restrictDrawingPlacement(

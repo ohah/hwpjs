@@ -1,4 +1,4 @@
-// Whole floating drawings and their complete anchor paragraphs travel together.
+// Keep the entire drawing and the entire host paragraph intact.
 export function cellFloatingDrawingBands(table, cell, flow) {
   const fail = () => ({ state: 'unavailable', error: 'InvalidCellFloatingDrawingReservation' });
   if (flow.floatingDrawings === undefined) return { state: 'prepared', bands: [] };
@@ -40,7 +40,18 @@ export function cellFloatingDrawingBands(table, cell, flow) {
     if (!rows.length || rows.some((r) => r.y < item.start || r.y + r.height > item.end + 1e-8))
       return fail();
     nodes.add(item.drawingNode);
-    bands.push({ start: item.start, end: item.end, drawingNode: item.drawingNode });
+    let start = item.start;
+    if (
+      rows.every(
+        (r) => r.cellDrawingSpacer?.drawingNode === item.drawingNode && r.y + r.height <= box.y,
+      )
+    ) {
+      // The host and drawing need not fit on the same page when the
+      // drawing has its own blank reference line below the host.
+      bands.push({ start, end: box.y, drawingNode: item.drawingNode });
+      start = box.y;
+    }
+    bands.push({ start, end: item.end, drawingNode: item.drawingNode });
   }
   return { state: 'prepared', bands };
 }

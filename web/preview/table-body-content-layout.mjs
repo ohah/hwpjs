@@ -36,6 +36,7 @@ import {
   inlineTablesAboveTable,
   belowHostFloatingTableFlow,
   pageFootTableFlow,
+  absorbInlineSpaceBelowTables,
   withoutSpaceBelowTables,
 } from './below-host-floating-table-flow.mjs';
 import { measureBlockTableHost } from './block-table-host-flow.mjs';
@@ -848,6 +849,7 @@ export function layoutTableBodyContent(
   if (ordered.sequence.length - sequence.length > remaining)
     return unavailable('TablePagePlanLimit');
   const flowing = withoutSpaceBelowTables(ordered.sequence, ordered.entries, flows);
+  if (!columnZones) absorbInlineSpaceBelowTables(flowing, ordered.entries, flows);
   let result = layoutMeasuredMultipleTables(ordered.entries, flowing, setting, flows, {
     // A part of a document parts its tables as the whole document does.
     cutCells: content.sectionWays?.cutCells.has(setting.section_ordinal) === true,

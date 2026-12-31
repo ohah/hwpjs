@@ -30,5 +30,23 @@ export function drawingPageAnchor(drawing, paragraphs, pageRows) {
     ![host.x, host.y, host.width, host.height].every(Number.isFinite)
   )
     return unavailable('InvalidDrawingPageAnchor');
+  const spacer = host.cellDrawingSpacer;
+  if (spacer && spacer.drawingNode === drawing.drawingNode) {
+    const line = rowsOfParagraph(pageRows, drawing.section, spacer.paragraph).find(
+      (r) => r.kind === 'text',
+    );
+    if (
+      !line ||
+      line.text !== '' ||
+      line.tableNode !== host.tableNode ||
+      line.listNode !== host.listNode ||
+      !Number.isSafeInteger(line.pageOrdinal) ||
+      line.pageOrdinal < host.pageOrdinal ||
+      !Number.isFinite(line.y + spacer.relativeY)
+    )
+      return unavailable('InvalidDrawingPageAnchor');
+    if (line.pageOrdinal > host.pageOrdinal)
+      return { state: 'selected', host: line, anchor: host, paragraphY: line.y + spacer.relativeY };
+  }
   return { state: 'selected', host };
 }

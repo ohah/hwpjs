@@ -206,3 +206,21 @@ test('actual reference drawing picture ownership excludes nested inline pictures
     assert.equal(JSON.stringify(content), before);
   }
 });
+
+test('본문 조판에 남는 글상자에만 내부 그림을 한 번 넘겨 다음 줄의 높이를 잰다', () => {
+  const content = fixture();
+  const outer = drawingPictureScope(content, content.paragraphs);
+  assert.equal(outer.state, 'scoped');
+  assert.deepEqual(outer.bodyPictures, content.pictures);
+  const inner = drawingPictureScope(
+    { ...content, pictures: outer.bodyPictures },
+    content.paragraphs.slice(0, 1),
+  );
+  assert.deepEqual(inner.bodyPictures, [content.pictures[1]]);
+  const measure = pictureTextMeasure(inner.inlineIndex, [], () => ({ width: 6, height: 10 }));
+  assert.deepEqual(measure('◇', content.paragraphs[1], 0, 'text'), {
+    width: 20,
+    height: 30,
+    spacingBasisHeight: 10,
+  });
+});

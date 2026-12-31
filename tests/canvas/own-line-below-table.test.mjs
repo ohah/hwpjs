@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { withoutSpaceBelowTables } from '../../web/preview/below-host-floating-table-flow.mjs';
+import {
+  absorbInlineSpaceBelowTables,
+  withoutSpaceBelowTables,
+} from '../../web/preview/below-host-floating-table-flow.mjs';
 import { ownLineBelowTable, ownLineBelowTables } from '../../web/preview/own-line-below-table.mjs';
 
 const measure = () => ({ width: 0, height: 16 });
@@ -51,4 +54,40 @@ test('a table lower than the empty line leaves the rest of it, and the line foll
   assert.equal(ownLineBelowTables({ ...three, text: '\ufffc 가' }, [high, high], measure), null);
   const inline = { table: table({ geometry: { treat_as_character: true, vertical_offset: 0 } }) };
   assert.equal(ownLineBelowTables(host, [inline], measure), null);
+});
+
+test('떠 있는 표 아래 한 줄짜리 표는 문단 위 간격만 흡수하고 표 바깥 여백은 둔다', () => {
+  const preceding = { table: { ...table(), section: 0, hostParagraph: 0 } };
+  const next = {
+    inline: true,
+    splitMode: 'whole',
+    table: {
+      section: 0,
+      hostParagraph: 3,
+      anchorUnit: 0,
+      sourceGeometry: { geometry: { treat_as_character: true } },
+    },
+    host: { ...host, paragraphShape: { before: 1000 } },
+    outerInsets: { top: 641 / 75, bottom: 141 / 75 },
+  };
+  const top = (patch = {}, flow = {}, separator = []) => {
+    const entry = { ...next, ...patch };
+    absorbInlineSpaceBelowTables(
+      [{ tableIndex: 0 }, ...separator, { tableIndex: 1 }],
+      [preceding, entry],
+      [{ paragraph: 3, ...flow }],
+    );
+    assert.equal(entry.outerInsets.bottom, 141 / 75);
+    return entry.outerInsets.top;
+  };
+  assert.ok(Math.abs(top() - 141 / 75) < 1e-10);
+  for (const flow of [{ page_break: true }, { column_break: true }])
+    assert.equal(top({}, flow), 641 / 75);
+  for (const patch of [
+    { inlineFlow: {} },
+    { captionReservation: {} },
+    { host: { ...next.host, text: '앞\ufffc' } },
+  ])
+    assert.equal(top(patch), 641 / 75);
+  assert.equal(top({}, {}, [{ kind: 'gap', ownLine: true }]), 641 / 75);
 });

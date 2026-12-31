@@ -15,6 +15,7 @@ export function drawingPageReference(drawing, paragraphs, pageRows) {
     const [owner] = rowsOfParagraph(paragraphs, section, hostParagraph);
     // Nothing but the lines of its paragraph is asked below.
     const ownRows = rowsOfParagraph(pageRows, section, hostParagraph);
+    const anchor = selected.anchor ?? host;
     let anchoredRows =
       [0, 1].includes(drawing.source?.flow?.text_wrap) && relations?.[2] === 0
         ? ownRows.map((row) =>
@@ -25,8 +26,8 @@ export function drawingPageReference(drawing, paragraphs, pageRows) {
       const members = anchoredRows.filter(
         (row) =>
           row.kind === 'text' &&
-          row.pageOrdinal === host.pageOrdinal &&
-          row.columnOrdinal === host.columnOrdinal,
+          row.pageOrdinal === anchor.pageOrdinal &&
+          row.columnOrdinal === anchor.columnOrdinal,
       );
       if (members.some((row) => row.flowParagraphBox !== undefined)) {
         const box = members[0].flowParagraphBox;
@@ -51,7 +52,7 @@ export function drawingPageReference(drawing, paragraphs, pageRows) {
       owner,
       { rows: anchoredRows },
       { x: 0, y: 0 },
-      { pageOrdinal: host.pageOrdinal, columnOrdinal: host.columnOrdinal },
+      { pageOrdinal: anchor.pageOrdinal, columnOrdinal: anchor.columnOrdinal },
     );
     if (reference.state !== 'referenced')
       return {
@@ -60,6 +61,7 @@ export function drawingPageReference(drawing, paragraphs, pageRows) {
         referenceError: reference.error,
       };
     let paragraph = reference.rectangle;
+    if (selected.anchor) paragraph = { ...paragraph, y: selected.paragraphY };
     // A floating mark alone on the first line of a cell uses the start
     // of the paragraph, including the measured space before its text.
     const gap = ownRows[0];

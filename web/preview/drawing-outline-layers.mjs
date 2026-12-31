@@ -1,3 +1,4 @@
+import { drawingPageAnchor } from './drawing-page-anchor.mjs';
 import { isFixedNoOverlapTextboxWrap } from './fixed-textbox-wrap-policy.mjs';
 import { placeFloatingDrawing, drawingPagePlacementOptions } from './drawing-placement.mjs';
 import { drawingOutlinePoints } from './drawing-outline-paint.mjs';
@@ -188,13 +189,16 @@ export function previewDrawingOutlineLayers(content, layout) {
       }
       continue;
     }
+    const pageOrdinal = hosts[0].cellDrawingSpacer
+      ? drawingPageAnchor(drawing, content.paragraphs, view.rows).host?.pageOrdinal
+      : hosts[0].pageOrdinal;
     const current = (layout.placedDrawings ?? []).filter(
       (item) =>
         item.section === drawing.section &&
         item.drawingNode === drawing.drawingNode &&
         item.hostParagraph === drawing.hostParagraph &&
         item.anchorUnit === drawing.anchorUnit &&
-        item.pageOrdinal === hosts[0].pageOrdinal,
+        item.pageOrdinal === pageOrdinal,
     );
     if (fixedWrap) {
       const reserved = (layout.drawingWrapReservations ?? []).filter(

@@ -1,3 +1,5 @@
+import { paragraphSpacePixels } from './paragraph-geometry.mjs';
+import { isSingleInlineTableHost } from './single-inline-table-host.mjs';
 import { structuralAnchorUnits } from './structural-anchor-units.mjs';
 import { numberMarks } from './automatic-number-text.mjs';
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
@@ -38,6 +40,36 @@ export function withoutSpaceBelowTables(sequence, entries, flows = []) {
     below = false;
     return true;
   });
+}
+
+// In a paragraph with just one inline table the space before the text is
+// stored in its top inset, so filtering gap rows alone cannot remove it.
+// Only adjust this layout's entries, keeping the table's own margin intact.
+export function absorbInlineSpaceBelowTables(sequence, entries, flows) {
+  let previous;
+  for (const row of sequence) {
+    const entry = entries[row.tableIndex];
+    if (
+      keepsTextBelow(previous) &&
+      entry?.inline &&
+      !entry.inlineFlow &&
+      !entry.captionReservation &&
+      entry.splitMode === 'whole' &&
+      entry.host?.paragraphShape?.before > 0 &&
+      entry.table.section === previous.table.section &&
+      entry.table.hostParagraph > previous.table.hostParagraph &&
+      isSingleInlineTableHost(entry.host, entry.table) &&
+      !entry.host.paragraphShape.breakSettings?.page_break_before &&
+      !flows.some(
+        (f) => f.paragraph === entry.table.hostParagraph && (f.page_break || f.column_break),
+      )
+    ) {
+      const insets = entry.outerInsets;
+      const above = paragraphSpacePixels(entry.host.paragraphShape.before);
+      if (insets?.top >= above) entry.outerInsets = { ...insets, top: insets.top - above };
+    }
+    previous = entry;
+  }
 }
 
 // A table at the foot of the page or the paper leaves the lines of its paragraph where they are. It

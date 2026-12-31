@@ -36,6 +36,9 @@ export function drawingPictureScope(content, bodyParagraphs, { retainedAnchors =
       if (localIds.has(key)) return fail('AmbiguousDrawingPictureOwner');
       localIds.add(key);
       localPictures.push(picture);
+      // A retained inline textbox goes through the body layout with its
+      // paragraphs. Its pictures must reach the same inner measurement.
+      if (body.has(paragraph)) bodyPictures.push(picture);
     } else if (
       body.has(paragraph) &&
       (picture.geometry?.treatAsCharacter === true ||
