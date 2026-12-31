@@ -27,6 +27,7 @@ export function planMeasuredCellCuts(
     firstCapacity = capacity,
     frameInsets,
     protectAtomicRows = false,
+    wholeLines = false,
     pageCapacities,
     fragmentCapacity,
     repeatedMargins,
@@ -210,8 +211,16 @@ export function planMeasuredCellCuts(
           const start = row.y - origin.y;
           bands.push({
             start,
+            ...(wholeLines &&
+              row.tableNode === table.tableNode &&
+              !row.inlineTables?.length && {
+                inkEnd: start + Math.min(row.height, tableCellRowInk(row)),
+              }),
             end:
-              start + (repeatedMargins ? Math.min(row.height, tableCellRowInk(row)) : row.height),
+              start +
+              (repeatedMargins && !wholeLines
+                ? Math.min(row.height, tableCellRowInk(row))
+                : row.height),
             ...(row.inlineTables?.length ? { divisible: true } : {}),
           });
         }
@@ -247,7 +256,7 @@ export function planMeasuredCellCuts(
         ...tableCellBand(
           box.y - origin.y + insets.top,
           row,
-          repeatedMargins ? tableCellRowInk : tableCellRowExtent,
+          repeatedMargins && !wholeLines ? tableCellRowInk : tableCellRowExtent,
         ),
         listNode: cell.listNode,
         paragraph: row.paragraph,

@@ -13,6 +13,9 @@ import { rowAtPoint } from '../../web/preview/row-geometry.mjs';
 import { alignCellFragmentFlow } from '../../web/preview/cell-fragment-alignment.mjs';
 import { tableCellRowInk } from '../../web/preview/table-cell-band.mjs';
 import { measureNestedTable } from '../../web/preview/nested-table-measurement.mjs';
+import { bodyTableUsesWholeLines } from '../../web/preview/table-cell-outer-frame.mjs';
+import { planCellPageCuts } from '../../web/preview/table-cell-page-cuts.mjs';
+import { tableCutSeams } from '../../web/preview/table-cut-seams.mjs';
 
 function fixture() {
   const table = (node, host, list, member, parent, parentList, width) => ({
@@ -538,6 +541,182 @@ test('a label behind a wrapped table follows the same paragraph onto the next sh
   sibling.hostParagraph = 0;
   source.allow_overlap = false;
   assert.equal(follow(), original);
+});
+
+test('본문을 감싼 자동 높이 단일 열 표와 높이가 지정된 표를 구별한다', () => {
+  const content = fixture();
+  const table = content.tables[0];
+  const g = table.sourceGeometry;
+  Object.assign(g, {
+    in_margin: [0, 0, 100, 200],
+    text_wrap: 1,
+    flow_with_text: true,
+    vertical_relative: 2,
+  });
+  Object.assign(table.pagination, { page_break: 'cell', no_adjust: false });
+  table.rows = 2;
+  table.cells[0].height = 300;
+  table.cells.push({ ...table.cells[0], row: 1, listNode: 13, paragraphs: [3] });
+  const entry = {
+    table,
+    host: content.paragraphs[0],
+    measured: { flows: new Map([[13, { boxes: [{}] }]]) },
+  };
+  assert.equal(bodyTableUsesWholeLines(entry), true);
+  for (const edit of [
+    (e) => e.table.cells[0].height++,
+    (e) => (e.table.cells[0].sourceMargin.header = true),
+    (e) => (e.table.pagination.no_adjust = true),
+    (e) => (e.table.sourceGeometry.geometry.vertical_offset = 100),
+    (e) => (e.host.text += '글'),
+    (e) => e.measured.flows.clear(),
+    (e) => (e.table.columns = 2),
+    (e) => (e.table.cells[1].sourceMargin.has_margin = true),
+  ]) {
+    const copy = structuredClone(entry);
+    edit(copy);
+    assert.equal(bodyTableUsesWholeLines(copy), false);
+  }
+});
+
+test('이어지는 셀의 마지막 글자는 바깥 여백을 넘지 않고 아래 줄 간격만 여백을 쓴다', () => {
+  // In the Viewer the empty paragraph after the heading moves up at 359 HWPUNIT.
+  const px = (value) => value / 75;
+  const table = { rows: 1, cells: [{ row: 0, rowSpan: 1, listNode: 1 }] };
+  const height = px(90000);
+  const measured = {
+    flows: new Map([[1, { height }]]),
+    grid: { rows: [height], cells: [{ y: 0 }] },
+  };
+  const seams = tableCutSeams(table, measured, 0, px(141), {
+    top: 0,
+    bottom: 0,
+    lineMargins: px(2 * 283),
+  });
+  for (const delta of [0, 350, 358, 359, 360, 370]) {
+    const start = px(141 + 73896 - delta);
+    const end = start + px(1390);
+    const plan = planCellPageCuts(
+      height,
+      [
+        { start, inkEnd: start + px(1200), end },
+        { start: end, inkEnd: end + px(1200), end: end + px(1920) },
+      ],
+      px(75686),
+      { seams },
+    );
+    assert.equal(plan.state, 'planned', plan.error);
+    assert.equal(plan.fragments[0].end, delta < 359 ? start : end);
+    assert.equal(plan.fragments[1].start, plan.fragments[0].end);
+  }
+});
+
+function checkWholeLineFragments({ spaced, bottom, cases }) {
+  const content = fixture();
+  const [table] = content.tables;
+  Object.assign(table.sourceGeometry, {
+    in_margin: [0, 0, 150, 150],
+    out_margin: [0, 0, 450, bottom],
+  });
+  Object.assign(table.pagination, { page_break: 'cell', no_adjust: false });
+  table.rows = 2;
+  const [body] = table.cells;
+  body.height = 300;
+  body.row = 1;
+  table.cells.unshift({ ...body, row: 0, listNode: 13, paragraphs: [3] });
+  for (let paragraph = 3; paragraph < 14; paragraph++) {
+    const title = paragraph === 3;
+    if (!title) body.paragraphs.push(paragraph);
+    content.paragraphs.push({
+      section: 0,
+      paragraph,
+      text: title ? '제목' : '글 ' + paragraph,
+      ...(spaced &&
+        paragraph <= 5 && {
+          paragraphShape: { spacingFormat: 'hwpx', legacySpacingKind: 0, legacySpacing: 160 },
+        }),
+      tableCell: { tableNode: 1, listNode: title ? 13 : 11 },
+    });
+    content.paragraphFlows.push({ ...content.paragraphFlows[1], paragraph });
+  }
+  for (const [height, firstCount, offset, pages = 2] of cases) {
+    content.pageSettings[0].height = height * 75;
+    const before = structuredClone(content);
+    const layout = layoutPageContent(content, (s) => ({ width: s.length * 4, height: 12 }), 20000);
+    assert.equal(layout.pageLayoutError, undefined);
+    assert.equal(layout.pages.length, pages, 'height=' + height);
+    const rows = layout.rows.filter((r) => r.paragraph >= 4);
+    assert.deepEqual(
+      rows.map((r) => r.paragraph),
+      Array.from({ length: 10 }, (_, i) => i + 4),
+    );
+    assert.equal(rows.filter((r) => r.pageOrdinal === 0).length, firstCount, 'height=' + height);
+    for (const box of layout.boxes) {
+      const col = box.referenceBoxes.column;
+      assert.ok(box.y >= col.y && box.y + box.height <= col.y + col.height + 1e-6);
+    }
+    const title = layout.boxes.find((box) => box.listNode === 13);
+    const top = title.y - title.referenceBoxes.column.y;
+    assert.ok(Math.abs(top - offset) < 1e-6);
+    assert.deepEqual(content, before);
+  }
+}
+
+test('본문을 감싼 표는 아랫부분 셀 여백까지 단 안에 두고 남은 만큼 위 여백을 보인다', () => {
+  checkWholeLineFragments({
+    spaced: true,
+    bottom: 0,
+    cases: [
+      [120, 1, 0.8],
+      [125, 1, 5.8],
+      [130, 1, 6],
+      [140, 2, 1.6],
+      [145, 2, 6],
+    ],
+  });
+});
+
+test('글줄 아래 공간이 없으면 위아래 여백을 뺀 높이에 맞춰 글줄 전체를 보낸다', () => {
+  checkWholeLineFragments({
+    spaced: false,
+    bottom: 450,
+    cases: [
+      [120, 0, 6, 3],
+      [125, 0, 6],
+      [130, 1, 6],
+      [140, 2, 6],
+    ],
+  });
+});
+
+test('셀 안의 글자처럼 놓인 표는 줄 간격에 영향을 주는 경우에만 다음 문단을 더 민다', () => {
+  for (const format of ['hwpx', 'hwp5']) {
+    for (const enabled of [false, true]) {
+      const content = fixture();
+      const [parent, child] = content.tables;
+      parent.pagination.page_break = 'cell';
+      child.sourceGeometry.affect_line_spacing = enabled;
+      const host = content.paragraphs[1];
+      host.paragraphShape = { spacingFormat: format, legacySpacingKind: 0, legacySpacing: 160 };
+      parent.cells[0].paragraphs.push(3);
+      content.paragraphs.push({ ...host, paragraph: 3, text: '다음 문단' });
+      content.paragraphFlows.push({ ...content.paragraphFlows[1], paragraph: 3 });
+      const before = structuredClone(content);
+      const result = measureNestedTable(content, parent, (s) => ({
+        width: s.length * 4,
+        height: 12,
+      }));
+      assert.equal(result.state, 'measured', result.error);
+      const flow = result.flows.get(11);
+      const first = flow.rows.find((r) => r.paragraph === 1);
+      const next = flow.rows.find((r) => r.paragraph === 3);
+      assert.equal(first.textHeight, 12);
+      assert.equal(flow.boxes[0].height, 80);
+      assert.equal(first.height, enabled ? 128 : 87.2);
+      assert.equal(next.y - first.y, first.height);
+      assert.deepEqual(content, before);
+    }
+  }
 });
 
 test('셀 안에서 나누지 않는 표의 높이와 바깥 여백은 줄 아래의 빈 공간이 아니다', () => {

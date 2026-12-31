@@ -122,7 +122,9 @@ function planCellCuts(table, source, capacity, options) {
   let measured = source,
     ruled = planUnsettledCellCuts(table, measured, capacity, options);
   if (ruled.state !== 'planned' || !options.repeatedMargins) return ruled;
-  const firstEnd = toldFirstEnd(table, measured, capacity, options, ruled),
+  const firstEnd = options.wholeLines
+      ? null
+      : toldFirstEnd(table, measured, capacity, options, ruled),
     divided =
       (firstEnd !== null &&
         withDividedTables(table, measured, capacity, { ...options, firstEnd })) ||

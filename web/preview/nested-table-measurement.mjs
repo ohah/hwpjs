@@ -256,6 +256,7 @@ export function measureNestedTable(
               unit: child.anchorUnit,
               width: object.width,
               height: object.height,
+              affectLineSpacing: child.sourceGeometry.affect_line_spacing === true,
               keepTogether:
                 source.sourceGeometry.geometry.treat_as_character &&
                 source.pagination?.page_break === 'none',

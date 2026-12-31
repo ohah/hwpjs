@@ -9,7 +9,11 @@ import { prepareTablePageBands, tablePageBandFragment } from './table-page-bands
 import { projectTablePageFragments } from './table-page-fragments.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
 import { tableInsets } from './table-insets.mjs';
-import { frameMeasuredCellTable } from './table-cell-outer-frame.mjs';
+import {
+  bodyTableTopOffset,
+  bodyTableUsesWholeLines,
+  frameMeasuredCellTable,
+} from './table-cell-outer-frame.mjs';
 import { repeatedCellTableBody } from './repeated-cell-table-body.mjs';
 import { projectCellTableHeaders } from './table-cell-header-projection.mjs';
 import { inlineTableGroupRows } from './inline-table-group-rows.mjs';
@@ -132,8 +136,16 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
       (flow) => flow.section === table.section && flow.paragraph === table.hostParagraph,
     );
     if (!host || host.top_level !== true) return fail('UnsupportedTablePageHost');
+    const wholeLines =
+      cellCuts &&
+      !header &&
+      !explicitCuts &&
+      entries.length === 1 &&
+      flows.length === 1 &&
+      bodyTableUsesWholeLines(entry);
+    const frameMargins = wholeLines ? { ...margins, top: 0, bottom: 0 } : margins;
     const frame = cellCuts
-      ? frameMeasuredCellTable(header ? repeated.measured : entry.measured, margins)
+      ? frameMeasuredCellTable(header ? repeated.measured : entry.measured, frameMargins)
       : { state: 'framed', measured: entry.measured };
     if (frame.state !== 'framed') return frame;
     prepared.push({
@@ -141,7 +153,10 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
       entry,
       host,
       bands,
-      margins,
+      margins: frameMargins,
+      wholeLines,
+      topOffset: wholeLines ? margins.top : 0,
+      lineMargins: wholeLines ? margins.top + margins.bottom : 0,
       header,
       cellTable: header ? repeated.table : table,
       measured: frame.measured,
@@ -274,8 +289,13 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
           origin: entry.origin,
           padding: entry.padding,
           protectAtomicRows: current.protectAtomicRows,
+          wholeLines: current.wholeLines,
           frameInsets: current.frameInsets,
-          repeatedMargins: { top: margins.top, bottom: margins.bottom },
+          repeatedMargins: {
+            top: margins.top,
+            bottom: margins.bottom,
+            lineMargins: current.lineMargins,
+          },
           prefixHeight: current.header?.height ?? 0,
           beforeRows: rows,
           bodyFlows: flows,
@@ -372,7 +392,18 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
   }
   for (const [
     index,
-    { entry, bands, cuts, margins, measured, frameInsets, header, cellTable, leadingGap = 0 },
+    {
+      entry,
+      bands,
+      cuts,
+      margins,
+      topOffset,
+      measured,
+      frameInsets,
+      header,
+      cellTable,
+      leadingGap = 0,
+    },
   ] of prepared.entries()) {
     if (entry.paperFlow) {
       const scene = layout.paperTableScenes?.find(
@@ -417,7 +448,12 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
             return {
               ...row,
               x: row.x + margins.left,
-              y: row.y + (header?.height ?? 0) + (above?.outer ?? 0) + (above?.inner ?? 0),
+              y:
+                row.y +
+                bodyTableTopOffset(row, topOffset, below) +
+                (header?.height ?? 0) +
+                (above?.outer ?? 0) +
+                (above?.inner ?? 0),
               cutInsets: { top: above?.inner ?? 0, bottom: below },
             };
           }),

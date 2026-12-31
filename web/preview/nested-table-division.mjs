@@ -6,6 +6,7 @@ import { tableCellRowInk, isZeroAdvanceCellAnchor } from './table-cell-band.mjs'
 import { tableSourceCellMinimumHeight } from './table-source-cell-size.mjs';
 import { seamEnd, seamInside, tableCutSeams } from './table-cut-seams.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { pictureAnchorRow, pictureAnchorRows } from './picture-anchor-row-index.mjs';
 
 const NEAR = 1e-6;
 const inkOf = (item) => (item.kind ? tableCellRowInk(item) : item.height);
@@ -177,6 +178,38 @@ function divideAt(flow, { table, measured }, at, repeat) {
 export const dividesAt = (flow, at) =>
   flow.dividedAt?.some((place) => Math.abs(place - at) < 1e-3) === true;
 
+// Dividing an inner table shifts later text, but never translates pictures.
+// Keep both the complete picture frame and its owning line before the cut.
+function pictureEnd(table, cell, flow) {
+  if (!flow.flowPictures?.length) return 0;
+  const anchors = pictureAnchorRows(flow.rows, {
+    tableNode: table.tableNode,
+    listNode: cell.listNode,
+  });
+  if (!anchors) return Infinity;
+  let end = 0;
+  for (const picture of flow.flowPictures) {
+    if (
+      ![0, 1].includes(picture?.flow?.textWrap) ||
+      !Number.isSafeInteger(picture.anchorUnit) ||
+      !picture.rectangle ||
+      (picture.captionRows !== undefined && !Array.isArray(picture.captionRows))
+    )
+      return Infinity;
+    const row = pictureAnchorRow(anchors, picture);
+    if (!row) return Infinity;
+    end = Math.max(end, row.y + row.height);
+    for (const rect of [picture.rectangle, picture.flowRectangle, picture.captionRectangle]) {
+      if (rect) end = Math.max(end, rect.y + rect.height);
+    }
+    for (const caption of picture.captionRows ?? []) {
+      if (!(caption?.height > 0)) return Infinity;
+      end = Math.max(end, caption.y + caption.height);
+    }
+  }
+  return Number.isFinite(end) ? end : Infinity;
+}
+
 /**
  * Lets the tables that stand apart in the cells of a table go on over the pages as Hancom Office
  * does: a page that ends in one divides it, and does not send it to the next page as a whole. All 11
@@ -188,9 +221,7 @@ export function divideNestedTables(table, measured, capacity, options, plan, gro
   const hosts = table.cells.filter((cell) => {
     const flow = measured.flows.get(cell.listNode);
     return (
-      flow?.floatingTables?.some((entry) => divisible(entry)) &&
-      !flow.flowPictures?.length &&
-      !flow.floatingDrawings?.length
+      flow?.floatingTables?.some((entry) => divisible(entry)) && !flow.floatingDrawings?.length
     );
   });
   const padding = hosts.length ? resolveTablePadding(table, options.padding) : null;
@@ -198,6 +229,12 @@ export function divideNestedTables(table, measured, capacity, options, plan, gro
   let current = measured,
     cuts = plan(current),
     divided = false;
+  const pictures = new Map(
+    hosts.map((cell) => [
+      cell.listNode,
+      pictureEnd(table, cell, measured.flows.get(cell.listNode)),
+    ]),
+  );
   const entries = new Map(
     hosts.map((cell) => [
       cell.listNode,
@@ -213,7 +250,7 @@ export function divideNestedTables(table, measured, capacity, options, plan, gro
     for (const cell of hosts) {
       const at = limit - inside(cell),
         flow = current.flows.get(cell.listNode);
-      if (at <= 0 || at >= flow.height || dividesAt(flow, at)) continue;
+      if (at <= pictures.get(cell.listNode) || at >= flow.height || dividesAt(flow, at)) continue;
       const settled = flow.floatingTables
         ? settleNestedFloats(
             table,

@@ -148,6 +148,56 @@ test('a page that ends in a table inside a cell divides that table between its l
   near(second.height, 2 + 3 + 50 + 3 + 2 + 3 + 2);
 });
 
+test('같은 셀 앞쪽 그림과 기준 줄이 모두 남을 때만 뒤의 표를 줄 사이에서 나눈다', () => {
+  for (const kind of ['above', 'crossing', 'caption', 'after', 'unowned', 'unknown', 'overlay']) {
+    const { table, measured } = holder();
+    const host = measured.flows.get(11);
+    table.cells[0].paragraphs.unshift(0);
+    host.rows[0].y += 20;
+    host.rows.unshift(line(0, 11, kind === 'after' ? 110 : 0));
+    host.height += 20;
+    measured.grid.height += 20;
+    measured.grid.rows[0] += 20;
+    measured.grid.cells[0].height += 20;
+    host.flowPictures = [
+      {
+        section: 0,
+        paragraph: 0,
+        cell: { tableNode: 10, listNode: 11 },
+        pictureNode: 1,
+        anchorUnit: kind === 'unowned' ? 1 : 0,
+        rectangle: { x: 0, y: 1, width: 6, height: 8 },
+        captionRectangle: { x: 0, y: 9, width: 6, height: 5 },
+        captionRows: [{ y: kind === 'caption' ? 98 : 9, height: 5 }],
+        flowRectangle: { x: 0, y: 1, width: 6, height: kind === 'crossing' ? 110 : 13 },
+        flow: { textWrap: kind === 'overlay' ? 2 : kind === 'unknown' ? undefined : 1 },
+      },
+    ];
+    const before = structuredClone({ table, measured });
+    const plan = planPageableCellCuts(table, measured, 200, {
+      origin: { x: 0, y: 0 },
+      padding: 'source',
+      firstCapacity: 100,
+      frameInsets: { top: 2, bottom: 2 },
+      repeatedMargins: { top: 2, bottom: 2 },
+      protectAtomicRows: true,
+    });
+    assert.equal(plan.state, 'planned', plan.error);
+    const divided = plan.measured?.flows.get(11);
+    assert.equal(Boolean(divided?.dividedAt), kind === 'above', kind);
+    if (kind === 'above') {
+      assert.equal(plan.fragments.length, 2);
+      assert.deepEqual(divided.flowPictures, host.flowPictures);
+      assert.equal(divided.rows.find((r) => r.paragraph === 0).y, 0);
+      const lines = divided.rows.filter((r) => r.listNode === 22);
+      assert.equal(lines.length, 6);
+      assert.ok(lines.some((r) => r.y < plan.fragments[0].end - 5));
+      assert.ok(lines.some((r) => r.y > plan.fragments[0].end - 5));
+    }
+    assert.deepEqual({ table, measured }, before);
+  }
+});
+
 test('no line begins with a space as wide as a letter', () => {
   const rules = { latinWord: true, hangulWord: false };
   assert.equal(mayBreakBetween('계', '\u3000', rules), false);

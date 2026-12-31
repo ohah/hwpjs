@@ -87,7 +87,7 @@ export function planCellPageCuts(
         cellBandEnd: band.end,
         cellCapacity: maximum,
       };
-    bands.push({ start: band.start, end });
+    bands.push({ start: band.start, end, inkEnd: band.inkEnd });
   }
   bands.sort((a, b) => a.start - b.start || a.end - b.end);
   // Overlapping lines in different cells form one indivisible interval.
@@ -142,6 +142,18 @@ export function planCellPageCuts(
     const band = intervals[low];
     return band && band.start < point - TOUCH && point < band.end - TOUCH ? band : null;
   };
+  // In an automatic body table the visible part of the line must clear the
+  // outer margins. Its trailing space can use the rest of the column, but
+  // must not shift the first line on the next page.
+  const bodyEnd = (limit) => {
+    const edge = seamEnd(seams, limit);
+    const margins = seams.outer.lineMargins;
+    if (!margins) return edge;
+    const line = containingBand(edge - margins);
+    if (!line || line.overlap || !Number.isFinite(line.inkEnd)) return edge;
+    if (line.inkEnd > edge - margins + TOUCH) return line.start;
+    return line.end > edge && line.end <= edge + seams.room + TOUCH ? line.end : edge;
+  };
   let start = 0,
     interval = 0,
     nextCut = 0,
@@ -173,9 +185,7 @@ export function planCellPageCuts(
       // Without text below, a row has no margins of its own where it goes on.
       if (told && !intervals.some((band) => band.end > firstEnd)) blank = firstEnd;
       const before = Math.min(
-          told
-            ? (blank ?? seamInside(seams, firstEnd))
-            : Math.min(end, seamEnd(seams, start + available)),
+          told ? (blank ?? seamInside(seams, firstEnd)) : Math.min(end, bodyEnd(start + available)),
           cuts[nextCut] ?? height,
         ),
         settled = containingBand(before)?.start ?? before,
