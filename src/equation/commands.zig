@@ -104,6 +104,15 @@ pub fn prefix(word: []const u8) ?Command {
 /// Internal semantic-stream fast path: caller already proved the whole word ASCII alphanumeric.
 pub fn prefixAsciiWord(word: []const u8) ?Command {
     if (lookup(word)) |command| return command;
+    // 그리스 문자 이름의 대소문자를 유지하고 숫자 분모가 있는 경우만 분리합니다.
+    for (symbols.greek) |letter| {
+        const n = letter.name.len;
+        if (word.len <= n + 4 or !std.mem.startsWith(u8, word, letter.name)) continue;
+        if (!std.ascii.eqlIgnoreCase(word[n..][0..4], "over")) continue;
+        for (word[n + 4 ..]) |byte| {
+            if (!std.ascii.isDigit(byte)) break;
+        } else return .{ .family = .symbol, .canonical = letter.name, .consumed = n };
+    }
     var found: ?Command = null;
     for (groups) |group| {
         if (group.glue == .none) continue;

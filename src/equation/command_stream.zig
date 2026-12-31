@@ -8,6 +8,20 @@ pub const Stream = struct {
     pub fn init(source: []const u8, options: lexical.Options) !Stream {
         return .{ .lexer = try lexical.Lexer.init(source, options) };
     }
+    // LEFT의 상대를 찾을 때와 실제로 그 안을 읽을 때만 적용합니다.
+    // RIGHT도 다음 next()에서 독립적으로 토큰 예산을 사용합니다.
+    pub fn splitBeforeRight(self: *Stream, token: *lexical.Token) void {
+        if (token.kind != .identifier or !std.mem.endsWith(u8, token.value, "RIGHT")) return;
+        const prefix = token.value[0 .. token.value.len - "RIGHT".len];
+        for (@import("symbols.zig").greek) |letter| {
+            if (!std.mem.eql(u8, prefix, letter.name)) continue;
+            self.pending_identifier_end = token.end;
+            token.value = prefix;
+            token.end = token.start + prefix.len;
+            self.lexer.offset = token.end;
+            return;
+        }
+    }
     pub fn next(self: *Stream) !lexical.Token {
         var candidate = self.lexer;
         var pending = self.pending_identifier_end;

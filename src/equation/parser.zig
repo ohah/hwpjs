@@ -217,6 +217,7 @@ const Parser = struct {
     }
     fn primary(self: *Parser, level: usize) anyerror!usize {
         try self.guard(level);
+        if (self.right_operand_boundary) self.lexer.splitBeforeRight(&self.current);
         if (self.command(.left_script)) return error.MissingEquationOperand;
         const token = self.current;
         if (self.implicit_stop == token.start) return error.MissingEquationOperand;
@@ -388,7 +389,8 @@ const Parser = struct {
         var nesting: usize = 1;
         var braces: usize = 0;
         while (true) {
-            const token = try self.scanNext(&stream);
+            var token = try self.scanNext(&stream);
+            stream.splitBeforeRight(&token);
             if (self.implicit_stop == token.start) return false;
             if (token.kind == .eof) return false;
             if (token.kind == .left_brace) braces += 1;

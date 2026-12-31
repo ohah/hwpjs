@@ -28,6 +28,28 @@ test "equation command stream separates fixture geometry and relation operands w
     try t.expectEqual(@as(usize, 8), limited.lexer.offset);
 }
 
+test "equation joined operators preserve Greek spellings, digits and delimiter scope" {
+    const source = "LEFT ( piover7 + 4 CDOT3 + A SMALLINTER B + sigmaRIGHT )";
+    var tree = try parser.parse(t.allocator, source, .{});
+    defer tree.deinit();
+    var plan = try @import("measurement_plan.zig").build(t.allocator, &tree, .{ .size = 12, .script_scale = 0.65, .fraction_scale = 1 });
+    defer plan.deinit();
+    try t.expect(plan.ready());
+    const labels = [_][]const u8{ "π", "7", "+", "4", "⋅", "3", "+", "A", "∩", "B", "+", "σ" };
+    const spans = [_][]const u8{ "pi", "7", "+", "4", "CDOT", "3", "+", "A", "SMALLINTER", "B", "+", "sigma" };
+    try t.expectEqual(labels.len, plan.requests.len);
+    for (plan.requests, labels, spans) |request, label, span| {
+        try t.expectEqualStrings(label, request.text);
+        try t.expectEqualStrings(span, source[request.source_start..request.source_end]);
+    }
+    try t.expect(tree.nodes[tree.children[tree.nodes[tree.root].data.row.start]].data == .delimited);
+    for ([_][]const u8{ "cdotproduct", "SMALLINTERVAL", "pioverlap", "piover", "alphabetover7", "sigmaRIGHT" }) |word| try t.expect(commands.prefix(word) == null);
+    var limited = try Stream.init("piover7", .{ .max_tokens = 2 });
+    try t.expectEqualStrings("pi", (try limited.next()).value);
+    try t.expectEqualStrings("over", (try limited.next()).value);
+    try t.expectError(error.EquationTokenLimitExceeded, limited.next());
+}
+
 test "equation command registry preserves case-sensitive limits and whole-word priority" {
     for (commands.groups) |group| for (group.names) |name| {
         try t.expectEqual(group.family, commands.lookup(name).?.family);

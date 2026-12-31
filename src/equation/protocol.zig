@@ -26,7 +26,14 @@ pub fn run(a: std.mem.Allocator, input: []const u8) ![]u8 {
     if (value.operation == .layout and (value.measurements == null or value.layout == null)) return error.InvalidEquationProtocolOperation;
     var tree = try parser.parse(a, value.source, .{ .delimiter_policy = .preserve_with_diagnostics });
     defer tree.deinit();
-    var plan = try planner.build(a, &tree, .{ .size = value.size, .script_scale = value.script_scale, .fraction_scale = value.fraction_scale, .allow_unclosed_groups = value.allow_unclosed_groups });
+    var plan = try planner.build(a, &tree, .{
+        .size = value.size,
+        .script_scale = value.script_scale,
+        .fraction_scale = value.fraction_scale,
+        .allow_unclosed_groups = value.allow_unclosed_groups,
+        // 측정과 배치에서 동일한 한컴 호환 기호(CAP, CUP)를 사용합니다.
+        .accept_observed_symbols = true,
+    });
     defer plan.deinit();
     const output = switch (value.operation) {
         .measure => try std.json.Stringify.valueAlloc(a, .{ .requests = plan.requests, .blockers = plan.blockers, .ready = plan.ready(), .radical_layout = true, .grid_layout = true, .matrix_delimiters = true, .decoration_layout = true, .integral_layout = true, .limit_layout = true, .script_edges = true, .open_group_recovery = true, .recovered_open_groups = plan.recovered_open_groups, .recovery_diagnostics = tree.diagnostics, .pile_layout = true, .inline_print_ink = @import("inline_ink.zig").inventory(&tree, &plan) }, .{}),

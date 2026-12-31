@@ -15,7 +15,7 @@ fn symbol(name: []const u8, glyph: []const u8, role: Role) Entry {
 fn glued(name: []const u8, glyph: []const u8, role: Role) Entry {
     return .{ .name = name, .glyph = glyph, .role = role, .glue = .alphanumeric };
 }
-pub const entries = [_]Entry{
+pub const greek = [_]Entry{
     letter("alpha", "α"),
     letter("beta", "β"),
     letter("gamma", "γ"),
@@ -70,6 +70,8 @@ pub const entries = [_]Entry{
     letter("varupsilon", "ϒ"),
     letter("varphi", "φ"),
     letter("varepsilon", "ε"),
+};
+pub const entries = greek ++ [_]Entry{
     glued("times", "×", .operator),
     glued("sim", "∼", .relation),
     // Formula 1.2.4 and OWPML annex I.5.34–37. Test exact words
@@ -112,7 +114,7 @@ pub const entries = [_]Entry{
     symbol("uplus", "⊎", .operator),
     symbol("circ", "∘", .operator),
     // The Viewer prints CDOT as U+22C5 in the denominator of a fraction.
-    .{ .name = "cdot", .glyph = "⋅", .role = .operator, .basis = .observed_alias },
+    .{ .name = "cdot", .glyph = "⋅", .role = .operator, .glue = .digit, .basis = .observed_alias },
     symbol("bullet", "•", .operator),
     symbol("ast", "∗", .operator),
     symbol("star", "★", .operator),
@@ -165,8 +167,8 @@ pub const entries = [_]Entry{
     glued("ddots", "⋱", .punctuation),
     glued("triangle", "△", .operand),
     symbol("angle", "∠", .operand),
-    // CAP differs from the official table image; paired Hangul PDF examples
-    // and RHWP both show cap=intersection and cup=union (topic evidence).
+    // 한컴 Viewer의 확률식 인쇄본에서 확인한 이항 연산자입니다.
+    .{ .name = "smallinter", .glyph = "∩", .role = .operator, .basis = .observed_alias },
     .{ .name = "cap", .glyph = "∩", .role = .operator, .basis = .observed_compatibility },
     .{ .name = "cup", .glyph = "∪", .role = .operator, .basis = .observed_compatibility },
     glued("geq", "≥", .relation),
