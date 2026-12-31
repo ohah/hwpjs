@@ -301,6 +301,37 @@ test('a right-hand column picture begins with its own line after full-width text
   assert.deepEqual({ rows, paragraph, picture }, saved);
 });
 
+test('a paragraph-relative picture without a body limit starts at the anchor line in its column', () => {
+  const { rows, flow, picture, paragraph, setting, measure } = besideColumn();
+  picture.position.flags[1] = false;
+  const saved = structuredClone({ rows, paragraph, picture });
+  const result = paginateReservedPictureRows(
+    rows,
+    setting,
+    [flow],
+    [picture],
+    [paragraph],
+    measure,
+    { columnZones: true },
+  );
+  assert.equal(result.state, 'paginated', result.error);
+  const host = result.rows.find(
+    (row) => row.startUnit <= picture.anchorUnit && picture.anchorUnit < row.endUnit,
+  );
+  assert.ok(host.y > result.rows[0].y);
+  assert.equal(result.pictureReservations[0].rectangle.y, host.y);
+  assert.equal(host.width, 65);
+  assert.ok(result.rows.filter((r) => r.y < host.y).every((r) => r.width === 95));
+  assert.equal(result.rows.map((r) => r.text).join(''), paragraph.text);
+  assert.deepEqual({ rows, paragraph, picture }, saved);
+  for (const other of [
+    { ...picture, pictureNode: undefined },
+    { ...picture, position: { ...picture.position, relations: [2, 2, 0, 2] } },
+    { ...picture, position: { ...picture.position, flags: [false, false, true, false] } },
+  ])
+    assert.equal(columnAnchorLines([paragraph], [other]).size, 0);
+});
+
 test('a side table and a picture share one measure pass without losing either margin', () => {
   const { rows, flow, picture, paragraph, setting, measure } = besideColumn();
   const table = {

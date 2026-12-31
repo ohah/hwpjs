@@ -18,6 +18,14 @@ export function columnAnchorLines(paragraphs, objects) {
     if (!object) continue;
     const { anchorUnit, geometry, position, flow } = object;
     const rel = position?.relations;
+    // 본문 영역으로 제한하지 않은 그림도 문단 기준으로 놓이면
+    // 그 표식이 있는 줄부터 공간을 차지합니다. 표에는 적용하지 않습니다.
+    const unrestrictedPicture =
+      Number.isSafeInteger(object.pictureNode) &&
+      object.pictureNode >= 0 &&
+      position?.flags?.[1] === false &&
+      position.flags[2] === false &&
+      rel?.[1] === 3;
     if (
       flow?.textWrap === 0 &&
       flow.textFlow === 3 &&
@@ -25,7 +33,7 @@ export function columnAnchorLines(paragraphs, objects) {
       geometry.verticalOffset === 0 &&
       geometry.horizontalOffset === 0 &&
       object.caption == null &&
-      position?.flags?.[1] === true &&
+      (position?.flags?.[1] === true || unrestrictedPicture) &&
       rel?.[0] === 2 &&
       [2, 3].includes(rel[1]) &&
       rel[2] === 0 &&
