@@ -42992,9 +42992,10 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 					"width",
 					"height",
 					...row?.place === void 0 ? [] : ["place"],
-					...row?.inline_margins === void 0 ? [] : ["inline_margins"]
+					...row?.inline_margins === void 0 ? [] : ["inline_margins"],
+					...row?.affect_line_spacing === void 0 ? [] : ["affect_line_spacing"]
 				]);
-				if (row.place != null && !validEquationPlace(row.place) || row.inline_margins != null && (row.place != null || !validInlineEquationMargins(row.inline_margins)) || !uint$63(row.node) || !uint$63(row.width) || !uint$63(row.height) || !row.width || !row.height || i > 0 && row.node <= value.rows[i - 1].node) invalid$9();
+				if (row.place != null && !validEquationPlace(row.place) || row.affect_line_spacing != null && (typeof row.affect_line_spacing !== "boolean" || row.inline_margins == null) || row.inline_margins != null && (row.place != null || !validInlineEquationMargins(row.inline_margins)) || !uint$63(row.node) || !uint$63(row.width) || !uint$63(row.height) || !row.width || !row.height || i > 0 && row.node <= value.rows[i - 1].node) invalid$9();
 				if (row.inline_margins) Object.freeze(row.inline_margins);
 				return Object.freeze(row);
 			}));
@@ -54981,6 +54982,7 @@ function decodeEquationStyles(bytes) {
 		if (row.size_error !== void 0 && row.size_error !== null && (typeof row.size_error !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(row.size_error) || row.source_size !== null)) return fail();
 		const size = row.source_size;
 		if (row.inline_margins != null && (!size || !validInlineEquationMargins(row.inline_margins))) return fail();
+		if (row.affect_line_spacing != null && (typeof row.affect_line_spacing !== "boolean" || row.inline_margins == null)) return fail();
 		if (size !== void 0 && size !== null) {
 			if (!size || typeof size !== "object" || Array.isArray(size) || !uint(size.node) || size.node <= row.node || sizes.has(size.node) || !uint(size.other_attributes) || !uint(size.direct_children) || row.error_name !== null || [
 				"width",
