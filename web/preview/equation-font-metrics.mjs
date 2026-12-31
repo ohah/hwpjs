@@ -38,6 +38,7 @@ const isSign = (character) => RELATIONS.has(character) || SIGNED.has(character);
 
 function characterWidth(character, italic) {
   if (/[0-9]/.test(character)) return DIGIT;
+  if (/[㉠-㉭]/.test(character)) return 0.5;
   if (isSign(character)) return SIGN;
   if (/[A-Z]/.test(character)) return italic ? 0.75 : (roman.get(character) ?? 0.63);
   if (/[a-z]/.test(character)) return italic ? (letters.get(character) ?? DIGIT) : 0.45;

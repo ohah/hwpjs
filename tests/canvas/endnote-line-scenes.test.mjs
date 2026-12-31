@@ -7,12 +7,53 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { notePicturesBound } from '../../web/preview/picture-endnote-lines.mjs';
 import { endnoteLineScenes } from '../../web/preview/endnote-line-scenes.mjs';
+import { endnoteTableHost } from '../../web/preview/list-tables.mjs';
+import { inlineObjectLineAdvance } from '../../web/preview/inline-object-line-advance.mjs';
 import {
   prepareEndnoteBodyFlow,
   projectEndnoteBodySlots,
 } from '../../web/preview/endnote-body-flow.mjs';
 
 const direct = new Set([1, 2, 3]);
+test('미주의 독립된 위아래 표는 바깥 여백 다음에 글자 간격을 더하지 않는다', () => {
+  const shape = { spacingFormat: 'hwpx', legacySpacing: 150, legacySpacingKind: 0 };
+  const host = {
+    selectionOwner: 'section:0:endnote:9:list:10',
+    text: '\ufffc',
+    paragraphShape: shape,
+  };
+  const geometry = { treat_as_character: false, vertical_offset: 0 };
+  const source = {
+    geometry,
+    text_wrap: 1,
+    vertical_relative: 2,
+    vertical_alignment: 0,
+    flow_with_text: true,
+  };
+  const table = { anchorUnit: 0, sourceGeometry: source };
+  const before = structuredClone([host, table]);
+  const height = (p) =>
+    Math.round(inlineObjectLineAdvance(p.paragraphShape, 4337 / 75, 12, 12) * 75);
+  assert.equal(height(endnoteTableHost(host, table)), 4337);
+  assert.equal(height(host), 4789);
+  for (const row of [
+    { ...host, selectionOwner: 'section:0:footnote:9:list:10' },
+    { ...host, text: '\ufffc가' },
+    { ...host, paragraphShape: { ...shape, legacySpacingKind: 1 } },
+  ])
+    assert.equal(endnoteTableHost(row, table), row);
+  for (const change of [
+    { text_wrap: 0 },
+    { flow_with_text: false },
+    { geometry: { ...geometry, treat_as_character: true } },
+    { geometry: { ...geometry, vertical_offset: 1 } },
+  ])
+    assert.equal(
+      endnoteTableHost(host, { ...table, sourceGeometry: { ...source, ...change } }),
+      host,
+    );
+  assert.deepEqual([host, table], before);
+});
 const makeScene = () => {
   const box = { x: 10, y: 21, width: 40, height: 18 };
   const root = {
@@ -629,6 +670,88 @@ test('a column with a final empty body line leaves room for a measured endnote e
     ],
   );
   assert.equal(pair.noteSeparators[0].y, top + 64);
+  const splitPicture = (offset, lastInk = 13, anchorAtStart = false) => {
+    const scene = pictureScene();
+    scene.width = context.width;
+    const picture = scene.flowPictures[0];
+    picture.flow.textWrap = 1;
+    picture.rectangle.height = 40;
+    Object.assign(scene.rows[1], {
+      y: anchorAtStart ? 20 : 64,
+      boundaries: [
+        { unit: 0, x: 0 },
+        { unit: 1, x: 0 },
+      ],
+    });
+    Object.assign(scene.rows[2], { y: anchorAtStart ? 64 : 84, textTop: 0, textHeight: lastInk });
+    scene.height = scene.rows[2].y + 20;
+    const note = {
+      ...scene,
+      kind: 'endnote',
+      section: 0,
+      noteNode: 4,
+      paragraphs: [1, 2, 3],
+      scenePages: endnoteLineScenes([scene], direct),
+    };
+    const copy = structuredClone(note);
+    const result = appendBodyEndnotes(
+      { ...body, rows: [{ ...empty, y: top + offset }] },
+      [note],
+      policy,
+      separator,
+      setting,
+      [0, 1, 2, 3].map((paragraph) => ({ section: 0, paragraph })),
+      100,
+      undefined,
+      context,
+    );
+    assert.equal(result.state, 'paginated', result.error);
+    assert.deepEqual(note, copy);
+    assert.equal(result.flowPictures.length, 1);
+    const [placed] = result.flowPictures;
+    return [
+      result.rows
+        .filter((r) => r.kind === 'text' && r.paragraph !== 0)
+        .map((r) => [r.paragraph, r.columnOrdinal, r.y - top]),
+      placed.columnOrdinal,
+      placed.rectangle.y - top,
+      placed.rectangle.height,
+    ];
+  };
+  // Both the empty anchor and the final glyph fit. The picture alone moves.
+  assert.deepEqual(splitPicture(30, 13, true), splitPicture(30));
+  assert.deepEqual(splitPicture(30, 14, true), splitPicture(30, 14));
+  assert.deepEqual(splitPicture(5, 13, true), splitPicture(5));
+  assert.deepEqual(splitPicture(30), [
+    [
+      [1, 0, 47],
+      [2, 0, 67],
+      [3, 0, 87],
+    ],
+    1,
+    0,
+    40,
+  ]);
+  assert.deepEqual(splitPicture(30, 14), [
+    [
+      [1, 0, 47],
+      [2, 1, 0],
+      [3, 1, 44],
+    ],
+    1,
+    4,
+    40,
+  ]);
+  assert.deepEqual(splitPicture(5), [
+    [
+      [1, 0, 22],
+      [2, 0, 42],
+      [3, 0, 86],
+    ],
+    0,
+    46,
+    40,
+  ]);
   const label = (ink) => {
     const title = notes[0].rows[0];
     return appendBodyEndnotes(

@@ -37,6 +37,19 @@ test('letters and signs are as wide as in the boxes that Hancom Office stored', 
   assert.equal(equationAdvance(request('-', { size: 0.65 }), request('2')).space, 0);
 });
 
+test('수식의 원문자 한글 자음은 반각이고 일반 한글은 전각이다', () => {
+  assert.equal(width(request('㉠'), request('㉭')), 1);
+  assert.equal(width(request('㉮'), request('가')), 2);
+  const w = width(request('㉠'), request(','), request('㉡'), request(','), request('㉢'));
+  const layout = {
+    box: { width: (w + 0.5) * 12, ascent: 10.32, descent: 1.68 },
+    glyphs: [],
+    rules: [],
+  };
+  const fitted = fitEquationFrame(layout, { width: 2826 / 75, height: 15, ascent: 11.7 });
+  near(fitted.box.ascent + fitted.box.descent, 15);
+});
+
 test('도함수와 팩토리얼, 삼각형의 수식 폭으로 저장한 높이를 판별한다', () => {
   const variable = (text) => request(text, { italic: true });
   near(width(request('5'), request('!')), 675 / 900);

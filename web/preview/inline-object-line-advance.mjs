@@ -8,7 +8,7 @@ export function inlineObjectLineAdvance(
   minimum,
   { terminal = false } = {},
 ) {
-  return terminal
+  return terminal || shape?.blockEndnoteTable === true
     ? inkHeight
     : paragraphLineAdvance(shape, inkHeight, Math.max(inkHeight, minimum), {
         spacingBasisHeight: glyphHeight,

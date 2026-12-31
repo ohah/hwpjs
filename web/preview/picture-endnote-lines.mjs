@@ -143,7 +143,7 @@ export function pictureEndnoteLines(scene, paragraphs) {
   // anchor below its own picture. In the column the picture already
   // occupies that paragraph. Keep its source unit with the picture.
   const marker = rows[anchor];
-  const sharesPicture =
+  const singleMarker =
     picture.flow.textWrap === 1 &&
     first === anchor &&
     last === anchor &&
@@ -153,9 +153,16 @@ export function pictureEndnoteLines(scene, paragraphs) {
     marker.boundaries?.length === 2 &&
     marker.boundaries[0]?.x === 0 &&
     marker.boundaries[1]?.x === 0 &&
-    marker.height <= box.height &&
+    marker.height <= box.height;
+  const belowPicture =
+    singleMarker &&
     Math.abs(marker.y - box.y - box.height) <= 1e-8 &&
     Math.abs(end(marker) - limit) <= 1e-8;
+  // An anchor that already starts on the picture line reserves no extra advance.
+  const onPictureLine =
+    singleMarker &&
+    Math.abs(marker.y - start) <= 1e-8 &&
+    Math.abs(box.y + box.height - limit) <= 1e-8;
   const parts = [];
   let cursor = 0;
   for (let i = 0; i < rows.length; i++) {
@@ -164,12 +171,13 @@ export function pictureEndnoteLines(scene, paragraphs) {
     if (!owns && Math.abs(rows[i].y - cursor) > 1e-8) return null;
     const next = owns ? limit : end(rows[i]);
     if (next <= cursor) return null;
-    const shared = owns && sharesPicture;
-    const height = next - cursor - (shared ? marker.height : 0);
+    const shared = owns && (belowPicture || onPictureLine);
+    const height = next - cursor - (owns && belowPicture ? marker.height : 0);
     const ink = owns ? null : plainDocumentTextInkHeight(rows[i]);
     parts.push({
       ...scene,
       height,
+      ...(shared ? { sharedPictureAnchor: true } : {}),
       ...(ink !== null && ink < height ? { pageFitHeight: ink } : {}),
       rows: rows
         .slice(i, stop + 1)
@@ -181,4 +189,59 @@ export function pictureEndnoteLines(scene, paragraphs) {
     i = stop;
   }
   return Math.abs(cursor - scene.height) <= 1e-8 ? parts : null;
+}
+
+// A floating picture can move to the top of the next column without
+// taking its anchor or the single closing line with it.
+export function splitEndnotePictureTail(scenes) {
+  const marker = scenes.at(-2);
+  const last = scenes.at(-1);
+  if (
+    !marker?.sharedPictureAnchor ||
+    marker.rows.length !== 1 ||
+    marker.flowPictures.length !== 1 ||
+    !last?.endnoteLine ||
+    last.rows.length !== 1 ||
+    last.flowPictures.length ||
+    last.placedDrawings.length ||
+    last.placedContainers.length ||
+    last.placedCurves.length ||
+    !(last.pageFitHeight > 0)
+  )
+    return null;
+  const [picture] = marker.flowPictures;
+  const box = picture.rectangle;
+  const [anchor] = marker.rows;
+  const [ending] = last.rows;
+  const height = anchor.height + last.pageFitHeight;
+  if (
+    picture.flow.outsideMargins?.some((margin) => margin !== 0) ||
+    anchor.y !== 0 ||
+    ending.y !== 0 ||
+    ending.paragraph === anchor.paragraph ||
+    !ending.text?.trim() ||
+    box.y < 0 ||
+    Math.abs(box.y + box.height - marker.height) > 1e-8 ||
+    !(height < marker.height)
+  )
+    return null;
+  const shifted = projectNoteFlowPictures([picture], 0, -box.y, {}, marker);
+  if (shifted.state !== 'projected') return null;
+  return [
+    ...scenes.slice(0, -2),
+    {
+      ...last,
+      height,
+      pageFitHeight: height,
+      rows: [anchor, moveLayoutRow(ending, anchor.height, 0)],
+    },
+    {
+      ...marker,
+      height: box.height,
+      sharedPictureAnchor: false,
+      endnoteLine: false,
+      rows: [],
+      flowPictures: shifted.pictures,
+    },
+  ];
 }

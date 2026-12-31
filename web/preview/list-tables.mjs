@@ -5,6 +5,7 @@ import { measureNestedTable } from './nested-table-measurement.mjs';
 import { singleCellPictureColumn } from './single-cell-picture-column.mjs';
 import { isSingleInlineTableHost } from './single-inline-table-host.mjs';
 import { textMeasurement } from './text-measurement.mjs';
+import { paragraphSpacing } from './paragraph-geometry.mjs';
 
 const at = (section, number) => `${section}:${number}`;
 const mark = ({ section, hostParagraph, anchorUnit }) =>
@@ -17,6 +18,26 @@ const inLine = ({ sourceGeometry: source }) =>
     : source;
 
 const NOTE = /^section:\d+:(?:footnote|endnote):/;
+
+// In the local planning view even a floating table becomes an inline box.
+// Keep the original wrapping mode for the line occupied by that box alone.
+export function endnoteTableHost(row, table) {
+  const source = table.sourceGeometry;
+  if (
+    row.text !== '\ufffc' ||
+    table.anchorUnit !== 0 ||
+    !/^section:\d+:endnote:/.test(row.selectionOwner ?? '') ||
+    source?.geometry?.treat_as_character !== false ||
+    source.text_wrap !== 1 ||
+    source.flow_with_text !== true ||
+    source.vertical_relative !== 2 ||
+    source.vertical_alignment !== 0 ||
+    source.geometry.vertical_offset !== 0 ||
+    paragraphSpacing(row.paragraphShape).kind !== 0
+  )
+    return row;
+  return { ...row, paragraphShape: { ...row.paragraphShape, blockEndnoteTable: true } };
+}
 
 /**
  * Text of drawings, of notes and of headers and footers. A header with nothing but one table has
@@ -53,6 +74,7 @@ export function liftListTables(content, measure, maxRows) {
   const { hosts, alone } = listHosts(content);
   if (!hosts.size) return null;
   const found = [];
+  const blockHosts = new Map();
   for (const table of content.tables) {
     const host = hosts.get(at(table.section, table.hostParagraph));
     if (
@@ -66,7 +88,11 @@ export function liftListTables(content, measure, maxRows) {
       geometry: inLine(table)?.geometry,
       flow: { outside_margins: table.sourceGeometry?.out_margin },
     });
-    if (box) found.push(table);
+    if (box) {
+      found.push(table);
+      const projected = endnoteTableHost(host.row, table);
+      if (projected !== host.row) blockHosts.set(host.row, projected);
+    }
   }
   if (!found.length) return null;
 
@@ -146,7 +172,7 @@ export function liftListTables(content, measure, maxRows) {
     content: {
       ...content,
       tables: content.tables.filter((table) => !lifted.has(at(table.section, table.tableNode))),
-      paragraphs: content.paragraphs.filter(outside),
+      paragraphs: content.paragraphs.filter(outside).map((row) => blockHosts.get(row) ?? row),
       ...(content.paragraphFlows && { paragraphFlows: content.paragraphFlows.filter(outside) }),
       ...(content.pictures && { pictures: content.pictures.filter(outside) }),
       ...(content.hwp5Drawings && {
