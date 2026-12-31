@@ -107,6 +107,57 @@ test('Korean Myeongjo fallback respects declared substitutes, language and sourc
   }
 });
 
+test('한컴바탕의 한글 글꼴에만 문서 이름 뒤에 명조 계열을 더한다', () => {
+  for (const format of ['hwp5', 'hwpx'])
+    for (const name of ['한컴바탕', 'Haansoft Batang']) {
+      const metadata =
+        format === 'hwpx'
+          ? {
+              font: { face: name, type: 'TTF', isEmbedded: '0' },
+              typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+            }
+          : {
+              attributes: 0x61,
+              defaultName: 'Haansoft Batang',
+              typeInfo: [2, 3, 6, 0, 1, 1, 1, 1, 1, 1],
+            };
+      const face = (change = {}) =>
+        createCharacterFontDisplay({
+          format,
+          fontFaces: ['hangul', 'latin'].map((language) => ({ language, id: 0, name })),
+          characterFontReferences: [{ id: 7, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
+          fontFaceMetadata: ['hangul', 'latin'].map((language) => ({
+            format,
+            language,
+            id: 0,
+            substitute: null,
+            ...metadata,
+            ...change,
+          })),
+        });
+      const declared = '"' + name + '"';
+      assert.equal(
+        face()(7, '글', 0),
+        declared + ', "함초롬바탕", "HCR Batang", "AppleMyungjo", "Batang", "Noto Serif CJK KR"',
+      );
+      assert.equal(face()(7, 'x', 0), declared);
+      const substitute =
+        format === 'hwpx'
+          ? { type: 'TTF', face: '지정', isEmbedded: '0' }
+          : { kind: 1, name: '지정' };
+      assert.equal(face({ substitute })(7, '글', 0), declared + ', "지정"');
+      for (const change of format === 'hwpx'
+        ? [
+            { font: { ...metadata.font, isEmbedded: '1' } },
+            { font: { ...metadata.font, binaryItemIDRef: 'FONT1' } },
+            { font: { ...metadata.font, type: 'HFT' } },
+            { typeInfo: null },
+          ]
+        : [{ attributes: 0x62 }, { defaultName: 'Batang' }, { typeInfo: [] }])
+        assert.equal(face(change)(7, '글', 0), declared);
+    }
+});
+
 test('the unembedded medium Sinmyeong HFT falls back to a serif face only for Hangul', () => {
   const name = '신명 중명조';
   for (const format of ['hwpx', 'hwp5']) {

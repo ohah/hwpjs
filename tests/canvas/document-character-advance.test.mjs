@@ -1461,6 +1461,51 @@ test('한컴바탕 외부 고딕 TTF 셀에서 한글 여섯 자와 공백이 �
   assert.equal(advance({ ...hwp5, typeInfo: [2, 0, 6, 4, 0, 0, 0, 0, 0, 0] }, cell), 12);
 });
 
+test('한컴바탕 표 셀의 숫자와 마침표는 한글과 영문 모두 외부 TTF일 때 인쇄 폭을 쓴다', () => {
+  const name = '한컴바탕';
+  const tableCell = { tableNode: 1, listNode: 2 };
+  for (const format of ['hwpx', 'hwp5']) {
+    const meta =
+      format === 'hwpx'
+        ? {
+            format,
+            font: { face: name, type: 'TTF', isEmbedded: '0' },
+            typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+          }
+        : { attributes: 0x41, typeInfo: [2, 0, 6, 0, 0, 0, 0, 0, 0, 0] };
+    const faces = ['hangul', 'latin'].map((language) => ({ language, id: 0, name }));
+    const pair = (cell, change = {}) => {
+      const width = createMeasuredFontWidth({
+        format,
+        fontFaces: faces,
+        characterFontReferences: [{ id: 7, fontIds: Array(7).fill(0) }],
+        fontFaceMetadata: faces.map((f) => ({
+          ...f,
+          ...meta,
+          substitute: null,
+          ...change[f.language],
+        })),
+      });
+      const paragraph = { text: '1.개인정보', tableCell: cell };
+      return [0, 1].map((unit) =>
+        width(
+          { id: 7, height: 1600, bold: false, italic: false },
+          paragraph,
+          unit,
+          'text',
+          paragraph.text[unit],
+          '16pt serif',
+        ),
+      );
+    };
+    const px = (16 * 96) / 72;
+    assert.deepEqual(pair(tableCell), [0.55 * px, 0.32 * px]);
+    assert.deepEqual(pair(null), [0.56 * px, 0.22 * px]);
+    for (const key of ['hangul', 'latin'])
+      assert.notDeepEqual(pair(tableCell, { [key]: { substitute: {} } }), pair(tableCell));
+  }
+});
+
 test('한컴 윤고딕 230 셀은 지정한 외부 TTF일 때만 인쇄 장평과 글자 폭을 따른다', () => {
   const name = '한컴 윤고딕 230',
     face = { language: 'hangul', id: 0, name };

@@ -35,12 +35,52 @@ export function createCharacterFontLookup(content) {
       if (source.language === 'hangul')
         return (
           myeongjo.has(source.name) ||
+          ((source.name === 'Haansoft Batang' || source.name === '한컴바탕') &&
+            externalGothicTtf(content.format, source, 0)) ||
           (source.name === '신명 중명조' && externalHft(content.format, source))
         );
       if (source.language !== 'latin' || source.name !== 'HCI Poppy') return false;
       return myeongjo.has(names.get(`hangul:${references.get(id)?.[0]}`));
     },
   };
+}
+
+// 외부 TTF는 글꼴 이름과 분류·비율을 함께 확인한다.
+export function externalGothicTtf(format, { name, metadata }, proportion, weight = 6) {
+  if (metadata?.substitute !== null) return false;
+  const { font, typeInfo: info, attributes, defaultName } = metadata;
+  if (format === 'hwpx')
+    return (
+      metadata.format === format &&
+      !defaultName &&
+      font?.face === name &&
+      font.type === 'TTF' &&
+      ['0', 'false'].includes(font.isEmbedded) &&
+      !font.binaryItemIDRef &&
+      info?.familyType === 'FCAT_GOTHIC' &&
+      info.weight === String(weight) &&
+      info.proportion === String(proportion)
+    );
+  return (
+    format === 'hwp5' &&
+    Array.isArray(info) &&
+    info.length === 10 &&
+    info[0] === 2 &&
+    info[2] === weight &&
+    info[3] === proportion &&
+    ((attributes === 0x41 && !defaultName) ||
+      (attributes === 0x61 &&
+        info[1] === 3 &&
+        ((proportion === 0 &&
+          (((name === '바탕' || name === 'Batang') && defaultName === 'Batang') ||
+            ((name === '한컴바탕' || name === 'Haansoft Batang') &&
+              defaultName === 'Haansoft Batang') ||
+            (name === 'Haansoft Dotum' && defaultName === name))) ||
+          (name === '함초롬돋움' &&
+            defaultName === 'HCR Dotum' &&
+            proportion === 4 &&
+            weight === 5))))
+  );
 }
 
 // When the HFT file is unavailable, the Mac viewer uses HCRDotum or

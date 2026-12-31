@@ -1,6 +1,7 @@
 import { boldRoom, documentCharacterAdvance } from './document-character-advance.mjs';
 import {
   createCharacterFontLookup,
+  externalGothicTtf,
   externalHft,
   externalHftDotum,
   plainHft,
@@ -193,43 +194,7 @@ export function malgunListGlyph(format, sourceAt, shape, paragraph, unit, text) 
   );
 }
 
-// 외부 TTF는 글꼴 이름과 분류·비율을 함께 확인한다.
-export function externalGothicTtf(format, { name, metadata }, proportion, weight = 6) {
-  if (metadata?.substitute !== null) return false;
-  const { font, typeInfo: info, attributes, defaultName } = metadata;
-  if (format === 'hwpx')
-    return (
-      metadata.format === format &&
-      !defaultName &&
-      font?.face === name &&
-      font.type === 'TTF' &&
-      ['0', 'false'].includes(font.isEmbedded) &&
-      !font.binaryItemIDRef &&
-      info?.familyType === 'FCAT_GOTHIC' &&
-      info.weight === String(weight) &&
-      info.proportion === String(proportion)
-    );
-  return (
-    format === 'hwp5' &&
-    Array.isArray(info) &&
-    info.length === 10 &&
-    info[0] === 2 &&
-    info[2] === weight &&
-    info[3] === proportion &&
-    ((attributes === 0x41 && !defaultName) ||
-      (attributes === 0x61 &&
-        info[1] === 3 &&
-        ((proportion === 0 &&
-          (((name === '바탕' || name === 'Batang') && defaultName === 'Batang') ||
-            ((name === '한컴바탕' || name === 'Haansoft Batang') &&
-              defaultName === 'Haansoft Batang') ||
-            (name === 'Haansoft Dotum' && defaultName === name))) ||
-          (name === '함초롬돋움' &&
-            defaultName === 'HCR Dotum' &&
-            proportion === 4 &&
-            weight === 5))))
-  );
-}
+export { externalGothicTtf };
 
 // When DotumChe is missing, Viewer prints this monospaced TTF with
 // HCRDotum. Preserve other faces, substitutes and embedded font metrics.
@@ -476,6 +441,17 @@ export function createMeasuredFontWidth(
       if (em !== null) return pixels() * em || null;
     }
     if (paragraph.tableCell) {
+      // The period in "1.개인정보" can inherit either script. Require
+      // the same external face on both sides of the language boundary.
+      if (
+        source?.name === '한컴바탕' &&
+        shape.bold === false &&
+        shape.italic === false &&
+        /^[0-9.]$/.test(text) &&
+        haansoft(shape.id, '가', '한컴바탕') &&
+        haansoft(shape.id, '0', '한컴바탕')
+      )
+        return pixels() * hcrBatangWidth(text) || null;
       if (
         source?.name === '한컴바탕' &&
         source.language === 'hangul' &&
