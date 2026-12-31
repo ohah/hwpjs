@@ -1065,3 +1065,30 @@ test('떠 있는 표가 앞 표와 겹쳐 내려갈 때 위 간격은 한 번만
     [0, 80],
   ]);
 });
+
+test('a fixed final row keeps its short cell when only the merged cell overflows', () => {
+  const { table, measured } = oneRow([3, 1, 1]);
+  table.pagination = { page_break: 'cell', no_adjust: true };
+  table.rows = 2;
+  table.columns = 2;
+  table.cells[0].rowSpan = 2;
+  Object.assign(table.cells[2], { row: 1, column: 1 });
+  const [left, top, bottom] = measured.grid.cells;
+  Object.assign(measured.grid, { rows: [28, 38], height: 70 });
+  left.height = 66;
+  top.height = 28;
+  Object.assign(bottom, { x: top.x, y: 30, height: 38 });
+  const merged = measured.flows.get(1);
+  merged.rows[2].y = 43;
+  merged.height = 53;
+  const before = structuredClone(measured);
+  // The cut lies inside the last merged line, which extends from 48 to 58.
+  // The neighbouring line ends at 43 and has room on the first page.
+  const plan = cuts({ table, measured }, 54 + 2 / 75);
+  assert.equal(plan.state, 'planned', plan.error);
+  assert.equal(plan.fragments.length, 2);
+  near(plan.fragments[0].end, 49);
+  near(plan.measured.flows.get(1).rows[2].y + 5, 49);
+  assert.deepEqual(plan.measured.flows.get(3), before.flows.get(3));
+  assert.deepEqual(measured, before);
+});

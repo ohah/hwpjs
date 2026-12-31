@@ -7,7 +7,7 @@ import {
   tableCellRowInk,
   isZeroAdvanceCellAnchor,
 } from './table-cell-band.mjs';
-import { splitRowMargins } from './table-cut-seams.mjs';
+import { seamEnd, splitRowMargins, tableCutSeams } from './table-cut-seams.mjs';
 import { withMergedText, withoutMergedText } from './merged-cells-over-pages.mjs';
 import { withRowsKept } from './rows-kept-on-page.mjs';
 import { anchored, settleSplitRow } from './split-row-settlement.mjs';
@@ -45,8 +45,40 @@ export function planPageableCellCuts(table, source, capacity, options = {}) {
         trimmed = trimSpaceAtCuts(table, measured, padding, options.origin.y, fragments);
       return { ...merged, measured: trimmed };
     }
+    const split = splitLastMergedRow(table, source, capacity, options, padding, plan);
+    if (split) return split;
   }
   return planKeptRows(table, source, capacity, options, padding);
+}
+
+// A fixed row boundary can leave too little room for the merged lines on both sides.
+// Try the remaining space in the final row before carrying the whole group forward.
+function splitLastMergedRow(table, source, capacity, options, padding, plan) {
+  if (
+    plan.state !== 'planned' ||
+    plan.firstPageSkipped ||
+    plan.fragments.length !== 2 ||
+    table.pagination?.page_break !== 'cell' ||
+    !table.pagination.no_adjust ||
+    !table.cells.some((cell) => cell.rowSpan > 1 && cell.row + cell.rowSpan === table.rows)
+  )
+    return null;
+  const seams = tableCutSeams(table, source, options.origin.y, padding, options.repeatedMargins),
+    cut = seamEnd(seams, options.firstCapacity ?? capacity);
+  if (
+    cut <= Math.max(seams.edges.at(-2), plan.fragments[0].end) + EPSILON ||
+    cut >= seams.edges.at(-1) - EPSILON
+  )
+    return null;
+  const measured = settleSplitRow(table, source, padding, options.origin.y, cut, capacity);
+  if (!measured) return null;
+  const retry = planMeasuredCellCuts(table, measured, capacity, options);
+  return retry.state === 'planned' &&
+    !retry.firstPageSkipped &&
+    retry.fragments.length === 2 &&
+    Math.abs(retry.fragments[0].end - cut) < 1e-3
+    ? { ...retry, measured }
+    : null;
 }
 
 function planKeptRows(table, source, capacity, options, padding) {
