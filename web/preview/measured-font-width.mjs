@@ -207,7 +207,7 @@ export function malgunListGlyph(format, sourceAt, shape, paragraph, unit, text) 
 }
 
 // 바탕과 바탕체, 한컴돋움은 글꼴 이름과 외부 TTF의 분류·비율을 함께 확인한다.
-export function externalGothicTtf(format, { name, metadata }, proportion) {
+export function externalGothicTtf(format, { name, metadata }, proportion, weight = 6) {
   if (metadata?.substitute !== null) return false;
   const { font, typeInfo: info, attributes, defaultName } = metadata;
   if (format === 'hwpx')
@@ -219,7 +219,7 @@ export function externalGothicTtf(format, { name, metadata }, proportion) {
       ['0', 'false'].includes(font.isEmbedded) &&
       !font.binaryItemIDRef &&
       info?.familyType === 'FCAT_GOTHIC' &&
-      info.weight === '6' &&
+      info.weight === String(weight) &&
       info.proportion === String(proportion)
     );
   return (
@@ -227,7 +227,7 @@ export function externalGothicTtf(format, { name, metadata }, proportion) {
     Array.isArray(info) &&
     info.length === 10 &&
     info[0] === 2 &&
-    info[2] === 6 &&
+    info[2] === weight &&
     info[3] === proportion &&
     ((attributes === 0x41 && !defaultName) ||
       (attributes === 0x61 &&
@@ -359,6 +359,24 @@ export function createMeasuredFontWidth(
       if (/^[가-힣]$/.test(text)) return pixels() * 0.97 || null;
       if (/^[.,()]$/.test(text)) return pixels() * 0.32 || null;
       if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
+    }
+    if (source?.name === '한컴 고딕' && externalGothicTtf(content.format, source, 0, 5)) {
+      const em = text === ' ' ? 0.5 : hcrDotumWidth(text);
+      if (em !== null) {
+        const width = pixels() * em;
+        const scale = metrics.horizontalScale(
+          shape.id,
+          glyph?.text ?? paragraph.text,
+          glyph?.unit ?? unit,
+        );
+        // A compressed TTF run uses whole four-unit steps after scaling.
+        // The caller applies horizontal scale to the returned advance once.
+        if (scale < 1) {
+          const steps = Math.floor((width * scale * 75) / 4 + 1e-8);
+          if (steps > 0) return (steps * 4) / 75 / scale;
+        }
+        return width || null;
+      }
     }
     // Viewer uses HCRDotum for these external faces.
     if (

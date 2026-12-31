@@ -936,3 +936,52 @@ test('분류가 고딕인 외부 고딕 HFT의 ASCII는 가변폭이고 한글�
   ])
     assert.equal(width(m, 'n'), 5);
 });
+
+test('한컴 고딕 외부 TTF에서 장평을 적용한 뒤 4 단위로 내리며 장평은 한 번만 반영한다', () => {
+  const name = '한컴 고딕';
+  const font = { face: name, type: 'TTF', isEmbedded: '0' };
+  const hwpx = {
+    format: 'hwpx',
+    font,
+    substitute: null,
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '5', proportion: '0' },
+  };
+  const hwp5 = { attributes: 0x41, typeInfo: [2, 0, 5, 0, 0, 0, 0, 0, 0, 0], substitute: null };
+  const measure = (meta, ratio = 95) => {
+    const fontFaces = ['hangul', 'latin', 'other'].map((language) => ({ language, id: 0, name }));
+    const width = createMeasuredFontWidth({
+      format: meta.format ?? 'hwp5',
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      characterFontMetrics: [{ id: 1, values: { ratio: Array(7).fill(ratio) } }],
+      fontFaces,
+      fontFaceMetadata: fontFaces.map((f) => ({ ...f, ...meta })),
+    });
+    return (text) =>
+      width({ id: 1, height: 1500, bold: true }, { text }, 0, 'text', text, '20px sans-serif');
+  };
+  for (const meta of [hwpx, hwp5]) {
+    const unscaled = measure(meta, 100);
+    assert.equal(unscaled('가'), 20 * 0.97);
+    assert.equal(unscaled('2'), 20 * 0.55);
+    const scaled = measure(meta);
+    const units = (text) => scaled(text) * 0.95 * 75;
+    for (const [text, expected] of [
+      ['가', 1380],
+      ['2', 780],
+      [' ', 712],
+    ])
+      assert.ok(Math.abs(units(text) - expected) < 1e-7, text);
+    // The 46,476-unit cell fits 29 syllables, one digit and eight spaces.
+    const used = units('한') * 29 + units('2') + units(' ') * (7 + 0.96);
+    assert.ok(used <= 46476 && used + units('한') > 46476);
+    assert.equal(measure({ ...meta, defaultName: 'Other' })('한'), 20 * 0.84);
+  }
+  for (const meta of [
+    { ...hwpx, font: { ...font, isEmbedded: '1' } },
+    { ...hwpx, font: { ...font, binaryItemIDRef: 'ref' } },
+    { ...hwpx, typeInfo: { ...hwpx.typeInfo, weight: '6' } },
+    { ...hwp5, typeInfo: [2, 0, 6, 0, 0, 0, 0, 0, 0, 0] },
+    { ...hwp5, substitute: { kind: 1, name: 'Other' } },
+  ])
+    assert.equal(measure(meta)('한'), 20 * 0.84);
+});
