@@ -4,6 +4,7 @@ import { layoutContent } from '../../web/preview/layout.mjs';
 import { nextTextRow } from '../../web/preview/next-text-row.mjs';
 import { measureBlockTableHost } from '../../web/preview/block-table-host-flow.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
+import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 import { measurePicturePageTextLine } from '../../web/preview/picture-page-text-line.mjs';
 import { measureColumnContent } from '../../web/preview/column-content-layout.mjs';
 import {
@@ -12,6 +13,7 @@ import {
 } from '../../web/preview/paragraph-marker.mjs';
 import { decodeParagraphShapes } from '../../js/paragraph-shapes-wire.mjs';
 import { paintNumberPrefix } from '../../web/preview/number-prefix-paint.mjs';
+import { recordPageText } from '../../web/preview/page-text-layer.mjs';
 import { caretGeometry, selectionRects } from '../../web/preview/text-geometry.mjs';
 
 const placement = (alignment = 'LEFT', fields) => ({
@@ -385,6 +387,131 @@ test('paints only the marker at the measured slot offset and restores context st
     ['fillText', '▶\ufe0e', 0, 0],
     ['restore'],
   ]);
+});
+
+test('글머리표는 화면의 대체 기호와 PDF의 원문 문자를 구분한다', () => {
+  for (const [code, visible] of [
+    [0xf09f, '•'],
+    [0x2022, '•'],
+    [0xf0a1, '○'],
+    [0xf0fc, '✓'],
+  ]) {
+    const paragraph = p();
+    paragraph.paragraphShape.heading.marker = code;
+    paragraph.paragraphShape.heading.placement = placement('LEFT', { use_instance_width: false });
+    const row = layout(paragraph).rows[0];
+    assert.equal(row.boundaries[0].x, 35);
+    assert.equal(row.numberPrefix.text, visible);
+    const ink = [];
+    const ctx = {
+      save() {},
+      restore() {},
+      translate() {},
+      scale() {},
+      beginPath() {},
+      fill() {},
+      getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+      measureText: () => ({ width: 10 }),
+      arc: (x, y, r) => ink.push([x, y, r].map((v) => Math.round(v * 100))),
+      fillText: (text) => ink.push(text),
+    };
+    const layer = recordPageText(ctx);
+    assert.equal(
+      paintNumberPrefix(ctx, row, 0, paragraph, () => '10px serif', 0),
+      true,
+    );
+    assert.deepEqual(ink, code === 0xf09f ? [[229, 490, 145]] : [visible]);
+    assert.deepEqual(
+      layer.runs().flatMap((r) => r.letters.map((c) => c.text)),
+      [String.fromCodePoint(code)],
+    );
+    if (code === 0xf09f) {
+      assert.equal(row.numberPrefix.glyphWidth, 4.58);
+      assert.equal(layer.runs()[0].width, 4.58);
+    }
+  }
+});
+
+test('표의 고정 글머리표 자리와 장평을 적용한 마지막 한글의 경계가 두 형식에서 같다', () => {
+  const text = '민간 SaaS 기업 정보를 확인하고';
+  for (const format of ['hwpx', 'hwp5']) {
+    const name = '한양중고딕';
+    const fontFaces = ['hangul', 'latin', 'other', 'symbol'].map((language) => ({
+      language,
+      id: 0,
+      name,
+    }));
+    const content = {
+      format,
+      characterShapes: [{ id: 0, height: 900, bold: false, italic: false }],
+      characterFontReferences: [{ id: 0, fontIds: Array(7).fill(0) }],
+      fontFaces,
+      fontFaceMetadata: fontFaces.map((face) => ({
+        ...face,
+        format,
+        substitute: null,
+        ...(format === 'hwpx'
+          ? { font: { face: name, type: 'HFT', isEmbedded: '0' } }
+          : { attributes: 0x42, typeInfo: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0] }),
+      })),
+      characterFontMetrics: [
+        {
+          id: 0,
+          values: {
+            ratio: Array(7).fill(98),
+            spacing: Array(7).fill(-7),
+            relativeSize: Array(7).fill(100),
+            offset: Array(7).fill(0),
+          },
+        },
+      ],
+    };
+    const ctx = {
+      measureText: () => ({ width: 7, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 2 }),
+    };
+    const measure = createPreviewTextMeasure(ctx, createTextStyle(content, '12px sans-serif'));
+    const at = (delta, code = 0xf09f) => {
+      const heading =
+        format === 'hwpx'
+          ? {
+              heading: {
+                kind: 'bullet',
+                marker: code,
+                placement: placement('LEFT', {
+                  width_adjust: delta,
+                  use_instance_width: false,
+                  text_offset: 0,
+                }),
+              },
+            }
+          : {
+              headingKind: 3,
+              headingMarker: code,
+              headingPlacement: {
+                attributes: 8,
+                width_adjustment: delta,
+                text_distance: 0,
+                char_shape_id: 0xffffffff,
+              },
+            };
+      const paragraph = p({
+        text,
+        tableCell: true,
+        characterRanges: [{ start: 0, end: text.length, charShapeId: 0 }],
+        paragraphShape: {
+          spacingFormat: format,
+          alignment: 0,
+          lineBreak: { latinWord: true, hangulWord: true, condense: 0 },
+          ...heading,
+        },
+      });
+      return nextTextRow(paragraph, 0, 9836 / 75, measure);
+    };
+    assert.equal(Math.round(at(0).numberPrefix.width * 75), 900);
+    assert.equal(Math.round(at(0, 0x2022).numberPrefix.width * 75), 882);
+    for (const delta of [0, -4, -8, -12]) assert.equal(at(delta).text, '민간 SaaS 기업 ');
+    for (const delta of [-16, -32]) assert.equal(at(delta).text, '민간 SaaS 기업 정보를 ');
+  }
 });
 
 test('optional HPS4 placement preserves the HPS3 scalar contract and signed source fields', () => {

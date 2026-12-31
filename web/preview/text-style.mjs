@@ -11,7 +11,12 @@ import {
   createCharacterFontSource,
 } from './character-font-display.mjs';
 import { characterSpacingDelta } from './character-spacing-arithmetic.mjs';
-import { bodyMyeongjo, bodySinmyeongjo, hftCellSpacing } from './hft-cell-spacing.mjs';
+import {
+  bodyMyeongjo,
+  bodySinmyeongjo,
+  dotListSpacing,
+  hftCellSpacing,
+} from './hft-cell-spacing.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
 import { characterScriptStyle } from './character-script-style.mjs';
@@ -33,7 +38,7 @@ import {
   usesKoPubDotum,
 } from './measured-font-width.mjs';
 import { createFontLineHeight } from './font-line-height.mjs';
-import { paragraphMarkerStyle } from './paragraph-marker.mjs';
+import { hasFixedDotSlot, paragraphMarkerStyle } from './paragraph-marker.mjs';
 import { characterBorderPlans } from './character-borders.mjs';
 /** 본문 글자처럼 상대 크기와 장평을 적용하는 것. */
 const bodyKinds = new Set(['text', 'paragraph-marker']);
@@ -207,6 +212,10 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const shape = shapeAt(paragraph, unit, 'text');
     if (!shape || text !== paragraph.text?.[unit]) return null;
     const glyph = glyphSource(paragraph, unit, 'text');
+    if (hasFixedDotSlot(paragraph)) {
+      const spacing = dotListSpacing(content.format, sourceAt, metrics, shape, glyph);
+      if (spacing) return spacing;
+    }
     if (
       (text === '∙' && malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text)) ||
       (/^[가-힣]$/.test(text) &&

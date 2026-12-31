@@ -1,6 +1,7 @@
 import { rowItemBox, rowLeft, rowTop } from './row-geometry.mjs';
 import { canvasGlyphGeometry, paintCanvasGlyph } from './canvas-glyph-geometry.mjs';
 import { pageTextLayer } from './page-text-layer.mjs';
+import { bulletGlyph } from './symbol-bullet-glyph.mjs';
 
 const targets = new WeakMap();
 
@@ -47,11 +48,27 @@ export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop,
         rowLeft(row) + marker.offset,
         rowTop(row, index) - scrollTop + rowItemBox(row, 'prefix').top,
       );
+      // A private-use symbol retains its source character for search and
+      // copy. A literal bullet in text or in a numbering label has no code.
+      const code = marker.symbolCode;
+      const source =
+        code >= 0xf000 && code <= 0xf0ff && bulletGlyph(code) === marker.text
+          ? String.fromCodePoint(code)
+          : marker.text;
+      if (code === 0xf09f && source !== marker.text) {
+        const em = marker.height;
+        ctx.scale(marker.glyphWidth / (0.458 * em), 1);
+        ctx.beginPath();
+        ctx.arc(0.229 * em, 0.49 * em, 0.145 * em, 0, 2 * Math.PI);
+        ctx.fill();
+        pageTextLayer(ctx)?.word(source, 0, 0, 0.458 * em, em, row);
+        return true;
+      }
       // 잰 폭에는 장평과 원본 글꼴 폭이 들어 있다. 같은 폭으로 그린다.
       const natural = ctx.measureText(marker.text).width;
       if (natural > 0 && marker.glyphWidth > 0) ctx.scale(marker.glyphWidth / natural, 1);
       ctx.fillText(marker.text, 0, 0);
-      pageTextLayer(ctx)?.word(marker.text, 0, 0, natural, marker.height, row);
+      pageTextLayer(ctx)?.word(source, 0, 0, natural, marker.height, row);
     } finally {
       ctx.restore();
     }

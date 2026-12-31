@@ -46,6 +46,27 @@ export function hcrDotumWidth(text) {
   return hcrDotumMarks[text] ?? null;
 }
 
+// In a compressed Hangul list the Viewer places the small dot in an
+// uncompressed slot. The letters use four-unit advances and the full
+// last letter must fit before negative character spacing is applied.
+export function dotListSpacing(format, sourceAt, metrics, shape, { text, unit }) {
+  const ch = text[unit];
+  if (!/^[가-힣A-Za-z ]$/.test(ch) || shape.bold !== false || shape.italic !== false) return null;
+  const percent = metrics.spacingPercent(shape.id, text, unit);
+  const ratio = metrics.horizontalScale(shape.id, text, unit);
+  if (
+    !(percent < 0 && percent >= -50 && ratio > 0 && ratio < 1) ||
+    !externalHftDotum(format, sourceAt(shape.id, text, unit))
+  )
+    return null;
+  const height = metrics.relativeHeight(shape.id, text, unit, shape.height);
+  const em = ch === ' ' ? 0.5 : /^[가-힣]$/.test(ch) ? 1 : hcrDotumWidth(ch);
+  const steps = Math.floor((height * ratio * em) / 4 + 1e-8);
+  const delta = characterSpacingDelta(steps, percent);
+  if (steps < 1 || delta === null) return null;
+  return { width: hwpUnitPixels(steps * 4), advance: hwpUnitPixels((steps + delta) * 4) };
+}
+
 // Viewer prints these external TTF runs in HCR Batang (14.55 pt at 15 pt).
 // The HFT with the same name has different wrap points.
 export function humanBatang(format, { metadata }, text) {

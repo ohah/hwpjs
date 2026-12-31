@@ -74,9 +74,29 @@ function sourceMarker(paragraph) {
   return {
     text,
     widthText: null,
+    ...(picture === null && bullet.marker >= 0xf000 && bullet.marker <= 0xf0ff
+      ? { symbolCode: bullet.marker }
+      : {}),
     placement: observedMarkerPlacement(format, bullet.placement),
     ...(picture !== null && { picture }),
   };
+}
+
+function fixedDot(marker) {
+  const p = marker?.placement;
+  return (
+    marker?.symbolCode === 0xf09f && p?.autoIndent && !p.useInstanceWidth && p.textOffset === 0
+  );
+}
+
+export function hasFixedDotSlot(paragraph) {
+  const shape = paragraph?.paragraphShape;
+  if (
+    !paragraph?.tableCell ||
+    (shape?.headingMarker !== 0xf09f && shape?.heading?.marker !== 0xf09f)
+  )
+    return false;
+  return fixedDot(sourceMarker(paragraph));
 }
 
 /** 머리표의 글자와 따로 정한 글자 모양. 글자 모양을 정하지 않았으면 문단 끝의 모양을 쓴다. */
@@ -132,7 +152,10 @@ export function paragraphMarkerPlan(paragraph, width, measure) {
   const { width: letter, height, em: scaledEm } = measured(text);
   // The built-in outline reserves the nominal point size even with narrow digits.
   const em = placement.oneEmSlot ? height : scaledEm;
-  const ink = marker.picture === undefined ? letter : em;
+  // The small Wingdings dot has a different advance from the fallback
+  // U+2022. The one-em slot is independent of this ink width.
+  const ink =
+    marker.picture !== undefined ? em : marker.symbolCode === 0xf09f ? 0.458 * em : letter;
   if (![ink, height, em].every((value) => Number.isFinite(value) && value > 0)) return null;
   const widthText = placement.useInstanceWidth ? text : marker.widthText;
   if (widthText !== null && (typeof widthText !== 'string' || widthText.length > 128)) return null;
@@ -141,7 +164,9 @@ export function paragraphMarkerPlan(paragraph, width, measure) {
     : widthText === null
       ? isHalfWidth(text)
         ? ink
-        : em
+        : paragraph.tableCell && fixedDot(marker)
+          ? height
+          : em
       : widthText === text
         ? ink
         : measured(widthText).width;
@@ -191,6 +216,7 @@ export function paragraphMarkerPlan(paragraph, width, measure) {
       height,
       offset,
       glyphWidth: ink,
+      ...(marker.symbolCode !== undefined && { symbolCode: marker.symbolCode }),
       ...(marker.picture !== undefined && { picture: marker.picture }),
     },
     first,
