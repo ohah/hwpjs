@@ -9,6 +9,7 @@ import { tableAnchorCoverage } from './table-anchor-coverage.mjs';
 import { selectNoteSourceTables } from './note-source-table-owners.mjs';
 import { selectDrawingNoteReferenceOwners } from './drawing-note-reference-owners.mjs';
 import { appendBodyEndnotes } from './append-body-endnotes.mjs';
+import { firstEndnoteGap } from './endnote-body-flow.mjs';
 import { resolveEndnoteColumnContext } from './endnote-column-context.mjs';
 
 /** Compose the normal object paginator with the existing exact footnote reservation. */
@@ -83,7 +84,8 @@ export function layoutObjectFootnoteContent(content, measure, maxRows, layoutBod
     ? {
         ...endnoteContext,
         spacing: {
-          first: endPolicy.aboveLine + endSeparator.height + endPolicy.belowLine,
+          first: firstEndnoteGap(endPolicy, endSeparator, endnoteContext.columns?.length > 1),
+          hasSeparator: endSeparator.height > 0,
           between: endPolicy.betweenNotes,
         },
       }

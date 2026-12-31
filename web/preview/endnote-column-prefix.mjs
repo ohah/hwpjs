@@ -115,7 +115,9 @@ export function endnoteColumnPrefix(body, context, setting, paragraph, maxRows =
   const occupied = bodyPageOccupiedBottom(scoped, page);
   if (occupied.state !== 'measured') return occupied;
   const bottom =
-    blankTail && context.spacing?.first > 0 && occupied.bottom <= last.y + last.height + 1e-8
+    blankTail &&
+    (context.spacing?.first > 0 || context.spacing?.hasSeparator === true) &&
+    occupied.bottom <= last.y + last.height + 1e-8
       ? occupied.shown
       : occupied.bottom;
   if (bottom > column.y + column.height + 1e-8) return fail('UnsupportedEndnoteBodyOverflow');

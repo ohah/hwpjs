@@ -62,6 +62,57 @@ const makeScene = () => {
   };
 };
 
+test('column endnotes use the final line ink before the next note gap, including a tall equation', () => {
+  const scene = makeScene();
+  Object.assign(scene.rows[0], { textTop: 0, textHeight: 12 });
+  Object.assign(scene.rows[2], {
+    text: '\ufffc',
+    endUnit: 1,
+    textTop: 0,
+    textHeight: 12,
+    inlineObjectInkHeight: 17,
+  });
+  const parts = endnoteLineScenes([scene], direct);
+  const before = structuredClone(parts);
+  const notes = [9, 10].map((noteNode, index) => ({
+    ...scene,
+    kind: 'endnote',
+    section: 0,
+    noteNode,
+    paragraphs: [...direct].map((n) => n + index * 4),
+    scenePages: index ? [{ ...parts[0], rows: [{ ...parts[0].rows[0], paragraph: 5 }] }] : parts,
+  }));
+  const flows = notes.flatMap((note) =>
+    note.paragraphs.map((paragraph) => ({ section: 0, paragraph })),
+  );
+  const opts = {
+    kind: 'endnote',
+    section: 0,
+    state: 'selected',
+    aboveLine: 0,
+    belowLine: 0,
+    betweenNotes: 7,
+  };
+  const plan = (sceneColumns) =>
+    prepareEndnoteBodyFlow(notes, opts, { height: 0 }, flows, { sceneColumns });
+  const column = plan(true);
+  assert.equal(column.state, 'prepared');
+  assert.deepEqual(
+    column.rows.map((r) => r.height),
+    [20, 20, 17, 7, 12],
+  );
+  assert.deepEqual(
+    column.rows.map((r) => r.pageFitHeight),
+    [12, undefined, 17, undefined, 12],
+  );
+  assert.equal(column.rows[3].keepNextHeight, 12);
+  assert.deepEqual(
+    plan(false).rows.map((r) => r.height),
+    [20, 20, 20, 7, 20],
+  );
+  assert.deepEqual(parts, before);
+});
+
 test('the inline group, label and anchor move together with the middle line across columns', () => {
   const scene = makeScene();
   Object.assign(scene.rows[1], { textHeight: 12, textTop: 0, inlineObjectInkHeight: 18 });
@@ -250,6 +301,48 @@ test('a wrapping picture follows the marker and every line it covers across a co
   assert.equal(endnoteLineScenes([scene], direct).length, 1);
 });
 
+test('위아래 배치 그림만 든 미주 문단은 표식 줄을 그림 아래에 더하지 않는다', () => {
+  const scene = pictureScene();
+  scene.flowPictures[0].flow.textWrap = 1;
+  Object.assign(scene.rows[1], {
+    y: 49,
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: 0 },
+    ],
+  });
+  Object.assign(scene.rows[2], { y: 69, textTop: 0, textHeight: 13 });
+  scene.height = 89;
+  const parts = endnoteLineScenes([scene], direct);
+  assert.deepEqual(
+    parts.map((p) => p.height),
+    [20, 29, 20],
+  );
+  assert.equal(parts[1].rows[0].y, 0);
+  assert.equal(parts[1].flowPictures[0].rectangle.y, 4);
+  assert.equal(parts[2].pageFitHeight, 13);
+  assert.equal(scene.rows[1].y, 49);
+  for (const vary of [
+    (v) => {
+      v.flowPictures[0].flow.textWrap = 0;
+    },
+    (v) => {
+      v.rows[1].boundaries[1].x = 10;
+    },
+    (v) => {
+      v.rows[1].text += '글';
+      v.rows[1].endUnit++;
+    },
+    (v) => {
+      v.flowPictures[0].rectangle.height--;
+    },
+  ]) {
+    const other = structuredClone(scene);
+    vary(other);
+    assert.equal(endnoteLineScenes([other], direct)[1].height, 49);
+  }
+});
+
 test('a picture above its source line keeps the measured space and ambiguous scenes stay whole', () => {
   const scene = pictureScene();
   scene.rows[1].y = 50;
@@ -415,7 +508,7 @@ test('a column with a final empty body line leaves room for a measured endnote e
       .tail.y,
     top + 66,
   );
-  const place = (ink) => {
+  const place = (ink, rule = separator, spacing = policy, ctx = context) => {
     const scene = makeScene();
     scene.width = context.width;
     const equation = {
@@ -447,13 +540,13 @@ test('a column with a final empty body line leaves room for a measured endnote e
     const placed = appendBodyEndnotes(
       body,
       [note],
-      policy,
-      separator,
+      spacing,
+      rule,
       setting,
       flows,
       100,
       undefined,
-      context,
+      ctx,
     );
     assert.equal(placed.state, 'paginated', placed.error);
     return placed;
@@ -519,4 +612,28 @@ test('a column with a final empty body line leaves room for a measured endnote e
     ],
   );
   assert.equal(moved.noteSeparators[0].y, top + 2);
+
+  // Double rules straddle the spacing boundary, including when both
+  // explicit gaps are zero. The stroke still has to survive pagination.
+  const bands = [
+    { y: 0, height: 0.4 },
+    { y: 0.8, height: 0.2 },
+  ];
+  const double = { ...separator, bands };
+  const ruled = place(32, double, policy, { ...context, spacing: { first: 4, between: 6 } });
+  assert.equal(ruled.rows.find((r) => r.paragraph === 1 && r.kind === 'text').y, top + 66);
+  assert.equal(ruled.noteSeparators[0].y, top + 63.5);
+  const flush = place(
+    32,
+    double,
+    { ...policy, aboveLine: 0, belowLine: 0 },
+    {
+      ...context,
+      spacing: { first: 0, between: 6, hasSeparator: true },
+    },
+  );
+  assert.equal(flush.rows.find((r) => r.paragraph === 1 && r.kind === 'text').y, top + 62);
+  assert.equal(flush.noteSeparators.length, 1);
+  assert.equal(flush.noteSeparators[0].y, top + 61.5);
+  assert.deepEqual(flush.noteSeparators[0].bands, bands);
 });

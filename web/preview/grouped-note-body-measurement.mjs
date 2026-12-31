@@ -182,14 +182,12 @@ export function measureGroupedNoteBody(
   const coverage = groupedLayoutCoverage(view, layout, rectangleLayers, pictureLayers);
   if (coverage.length !== roots.length || coverage.some((c) => !c.complete))
     return { ...fail('IncompleteGroupedNoteScene'), groups: coverage };
+  const column =
+    frame.localColumn && !tables.length && flows.every((f) => !f.column_break && !f.page_break);
+  const lines = column && notePicturesBound(pictures, layout.flowPictures);
   const scenes = notePageScenes(layout, rectangleLayers, pictureLayers, width, {
-    columnParagraphs:
-      frame.localColumn &&
-      !tables.length &&
-      notePicturesBound(pictures, layout.flowPictures) &&
-      flows.every((f) => !f.column_break && !f.page_break)
-        ? direct
-        : undefined,
+    columnParagraphs: lines ? direct : undefined,
+    continuationParagraphs: column && !lines ? direct : undefined,
   });
   if (scenes.state !== 'measured') return scenes;
   return {

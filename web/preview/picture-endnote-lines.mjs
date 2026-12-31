@@ -1,4 +1,5 @@
 import { objectCollisionBox } from './object-collision-box.mjs';
+import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
 import { moveLayoutRow } from './layout-world-offset.mjs';
 import { projectNoteFlowPictures } from './note-picture-projection.mjs';
 
@@ -100,6 +101,23 @@ export function pictureEndnoteLines(scene, paragraphs) {
   if (pictures.state !== 'projected' || box.y < start - 1e-8 || box.y + box.height > limit + 1e-8)
     return null;
 
+  // With top-and-bottom wrapping the body paginator may push the empty
+  // anchor below its own picture. In the column the picture already
+  // occupies that paragraph. Keep its source unit with the picture.
+  const marker = rows[anchor];
+  const sharesPicture =
+    picture.flow.textWrap === 1 &&
+    first === anchor &&
+    last === anchor &&
+    marker.text === '\ufffc' &&
+    marker.startUnit === 0 &&
+    marker.endUnit === 1 &&
+    marker.boundaries?.length === 2 &&
+    marker.boundaries[0]?.x === 0 &&
+    marker.boundaries[1]?.x === 0 &&
+    marker.height <= box.height &&
+    Math.abs(marker.y - box.y - box.height) <= 1e-8 &&
+    Math.abs(end(marker) - limit) <= 1e-8;
   const parts = [];
   let cursor = 0;
   for (let i = 0; i < rows.length; i++) {
@@ -108,10 +126,16 @@ export function pictureEndnoteLines(scene, paragraphs) {
     if (!owns && Math.abs(rows[i].y - cursor) > 1e-8) return null;
     const next = owns ? limit : end(rows[i]);
     if (next <= cursor) return null;
+    const shared = owns && sharesPicture;
+    const height = next - cursor - (shared ? marker.height : 0);
+    const ink = owns ? null : plainDocumentTextInkHeight(rows[i]);
     parts.push({
       ...scene,
-      height: next - cursor,
-      rows: rows.slice(i, stop + 1).map((row) => moveLayoutRow(row, -cursor, 0)),
+      height,
+      ...(ink !== null && ink < height ? { pageFitHeight: ink } : {}),
+      rows: rows
+        .slice(i, stop + 1)
+        .map((row) => moveLayoutRow(row, shared ? -marker.y : -cursor, 0)),
       flowPictures: owns ? pictures.pictures : [],
       endnoteLine: true,
     });

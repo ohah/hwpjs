@@ -12,7 +12,7 @@ export function notePageScenes(
   rectangleLayers,
   pictureLayers,
   width,
-  { nonPaintingBoxes = new Set(), columnParagraphs } = {},
+  { nonPaintingBoxes = new Set(), columnParagraphs, continuationParagraphs } = {},
 ) {
   const fail = (error) => ({ state: 'unavailable', error });
   if (
@@ -85,27 +85,39 @@ export function notePageScenes(
     );
     if (bounds.some((b) => !b || !Number.isFinite(b.y + b.height) || b.y < -1e-8))
       return fail('InvalidGroupedNoteGeometry');
-    const height = Math.max(
+    let height = Math.max(
       ...bounds.map((b) => b.y + b.height),
       ...paintedPages.get(page.ordinal).map((b) => b.y + b.height - origin.y),
     );
     if (!Number.isFinite(height) || height <= 0 || !Number.isFinite(origin.height))
       return fail('InvalidGroupedNoteGeometry');
     if (height > origin.height + 1e-8) {
-      // A column can end within the spacing below its final text line. Keep
-      // the advance intact and require the line planner to prove the split.
+      // A column can end within the spacing below its final text line.
       const last = rows.at(-1);
       const ink = plainDocumentTextInkHeight(last);
       if (
-        !columnParagraphs?.has(last.paragraph) ||
-        layout.flowPictures?.some((p) => p.pageOrdinal === page.ordinal) ||
+        last.keepNextHeight ||
         last.inlineGroupPlacements?.length ||
         ink === null ||
         last.y + ink > origin.height + 1e-8 ||
         bounds.slice(0, -1).some((b) => b.y + b.height > origin.height + 1e-8)
       )
         return fail('InvalidGroupedNoteGeometry');
-      needsLineFit = true;
+      if (columnParagraphs?.has(last.paragraph)) {
+        if (layout.flowPictures?.some((p) => p.pageOrdinal === page.ordinal))
+          return fail('InvalidGroupedNoteGeometry');
+        needsLineFit = true;
+      } else if (
+        !columnParagraphs &&
+        continuationParagraphs?.has(last.paragraph) &&
+        layout.placedContainers.length &&
+        index + 1 < layout.pages.length
+      ) {
+        // The next part of this group already starts in a new column.
+        // Reserve the full remaining column and retain the measured rows.
+        // The picture bounds below must also fit this shorter reservation.
+        height = origin.height;
+      } else return fail('InvalidGroupedNoteGeometry');
     }
     const local = (list) =>
       list

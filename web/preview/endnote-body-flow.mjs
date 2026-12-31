@@ -1,6 +1,16 @@
 import { projectNoteFlowPictures } from './note-picture-projection.mjs';
 import { moveLayoutRow, moveLayoutPlacement } from './layout-world-offset.mjs';
 import { moveCurvePlacement } from './curve-world-offset.mjs';
+
+// In columns a compound rule straddles the boundary between the
+// two explicit gaps. Its bands do not add a third gap.
+const centeredRule = (separator, columns) => columns && separator.bands?.length > 1;
+export function firstEndnoteGap(policy, separator, columns) {
+  return (
+    policy.aboveLine + (centeredRule(separator, columns) ? 0 : separator.height) + policy.belowLine
+  );
+}
+
 /** Shared endnote planning/projection; source note ownership remains unchanged. */
 export function prepareEndnoteBodyFlow(
   notes,
@@ -39,6 +49,7 @@ export function prepareEndnoteBodyFlow(
     return { state: 'unavailable', error: 'InvalidEndnoteBodyFlow' };
   const rows = [],
     flows = [];
+  const firstGap = firstEndnoteGap(policy, separator, sceneColumns);
   if (
     sourceFlows.some(
       (f) => !Number.isSafeInteger(f.paragraph) || f.paragraph < 0 || f.paragraph > 0xffffffff,
@@ -80,10 +91,7 @@ export function prepareEndnoteBodyFlow(
           page_break: !sceneColumns && sceneIndex > 0,
           column_break: sceneColumns && sceneIndex > 0 && !scene.endnoteLine,
         });
-        const gap =
-          index === 0
-            ? policy.aboveLine + separator.height + policy.belowLine
-            : policy.betweenNotes;
+        const gap = index === 0 ? firstGap : policy.betweenNotes;
         if (sceneIndex === 0 && gap > 0)
           rows.push({
             kind: 'gap',
@@ -93,13 +101,16 @@ export function prepareEndnoteBodyFlow(
             height: gap,
             noteOwnerNode: note.noteNode,
             keepNextHeight: fit,
-            ...(index === 0 ? { noteSeparator: { ...separator, offset: policy.aboveLine } } : {}),
           });
+        // Match compactTerminalTextFlow for a column note split into lines.
+        // Only the last advance ends at the ink. The next note supplies its
+        // own gap, and projection still uses the original measured rows.
+        const terminal = sceneColumns && sceneIndex === note.scenePages.length - 1;
         rows.push({
           kind: 'gap',
           section: note.section,
           paragraph,
-          height: scene.height,
+          height: terminal ? fit : scene.height,
           ...(fit < scene.height ? { pageFitHeight: fit } : {}),
           createdNoteNode: note.noteNode,
           createdNoteScene: sceneIndex,
@@ -107,8 +118,7 @@ export function prepareEndnoteBodyFlow(
       }
       continue;
     }
-    const height =
-      index === 0 ? policy.aboveLine + separator.height + policy.belowLine : policy.betweenNotes;
+    const height = index === 0 ? firstGap : policy.betweenNotes;
     let firstTextHeight = 0;
     if (note.boxes.length || note.atomicScene) firstTextHeight = note.height;
     else
@@ -125,7 +135,6 @@ export function prepareEndnoteBodyFlow(
         height,
         noteOwnerNode: note.noteNode,
         keepNextHeight: firstTextHeight,
-        ...(index === 0 ? { noteSeparator: { ...separator, offset: policy.aboveLine } } : {}),
       });
     if (note.boxes.length || note.atomicScene)
       rows.push({
@@ -141,6 +150,13 @@ export function prepareEndnoteBodyFlow(
       if (!source) return { state: 'unavailable', error: 'MissingEndnoteBodyFlow' };
       flows.push({ ...source, host: 'body', top_level: true });
     }
+  }
+  // A zero-height gap is not a page row. Carry the rule on the first
+  // line instead, so a column break moves it with that line.
+  if (rows.length && (firstGap > 0 || separator.height > 0)) {
+    const offset =
+      policy.aboveLine - (centeredRule(separator, sceneColumns) ? separator.height / 2 : 0);
+    rows[0] = { ...rows[0], noteSeparator: { ...separator, offset } };
   }
   return { state: 'prepared', rows, flows };
 }
@@ -278,7 +294,7 @@ export function projectEndnoteBodySlots(page, notes) {
     if (row.noteSeparator?.height > 0)
       separators.push({
         x: row.x,
-        y: row.y + row.noteSeparator.offset,
+        y: Math.max(pages.get(row.pageOrdinal)?.paper?.y ?? 0, row.y + row.noteSeparator.offset),
         width: row.noteSeparator.width,
         height: row.noteSeparator.height,
         color: row.noteSeparator.color,

@@ -64,6 +64,57 @@ test('column note fitting rejects overflow of ink, atomic scenes and unrelated r
   );
 });
 
+test('다음 단에 이어지는 묶음 미주에서는 마지막 글자 아래의 빈 간격만 단 끝에서 자른다', () => {
+  const next = {
+    ordinal: 1,
+    page: { x: 20, y: 90, width: 100, height: 32 },
+  };
+  const continuation = {
+    pages: [{ ordinal: 0, page: { ...next.page, y: 30 } }, next],
+    placedContainers: [{ pageOrdinal: 1, outerRectangle: { x: 24, y: 90, width: 20, height: 10 } }],
+    rows: [0, 1, 2].map((i) => ({
+      kind: 'text',
+      pageOrdinal: i === 2 ? 1 : 0,
+      paragraph: 3,
+      section: 0,
+      text: '문',
+      textHeight: 12,
+      textTop: 0,
+      x: 20,
+      y: [30, 48, 90][i],
+      height: 18,
+      width: 100,
+    })),
+  };
+  const grouped = { continuationParagraphs: new Set([3]) };
+  const result = preview({}, grouped, continuation);
+  assert.equal(result.state, 'measured');
+  assert.deepEqual(
+    result.scenePages.map((p) => [p.height, p.rows.length]),
+    [
+      [32, 2],
+      [18, 1],
+    ],
+  );
+  assert.equal(result.scenePages[0].rows.at(-1).height, 18);
+  assert.equal(result.scenePages[1].placedContainers[0].outerRectangle.y, 0);
+  assert.equal(result.height, 50);
+  for (const overrides of [
+    { textHeight: 15 },
+    { paragraph: 4 },
+    { keepNextHeight: 1 },
+    { inlineGroupPlacements: [{}] },
+  ]) {
+    const invalid = structuredClone(continuation);
+    Object.assign(invalid.rows[1], overrides);
+    assert.equal(preview({}, grouped, invalid).error, 'InvalidGroupedNoteGeometry');
+  }
+  const last = structuredClone(continuation);
+  last.rows[2].height = 36;
+  assert.equal(preview({}, grouped, last).error, 'InvalidGroupedNoteGeometry');
+  assert.equal(preview({}, {}, continuation).error, 'InvalidGroupedNoteGeometry');
+});
+
 test('an inline note picture reserves its integer frame without changing its paint corners', () => {
   const image = (height) => ({
     pictureNode: 9,
