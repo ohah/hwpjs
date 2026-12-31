@@ -130,7 +130,13 @@ export function hftCellSpacing(format, sourceAt, metrics, shape, { text, unit },
           : ch === '\u2007'
             ? 0.25
             : (dotumNumericMarks[ch] ?? 0));
-  const units = shape.height * em;
+  // A compressed number still has to fit the last digit before its
+  // negative spacing is applied. Canvas already includes the ratio.
+  const scale =
+    fallback !== null && percent < 0 && /^[0-9,]$/.test(ch) && sinmyeongjo(format, source)
+      ? metrics.horizontalScale(shape.id, text, unit)
+      : 1;
+  const units = shape.height * em * scale;
   // Do not infer a document width from a Canvas fallback or a stretched glyph.
   if (units < 4 || Math.abs(width - hwpUnitPixels(units)) > 1e-6) return null;
   const steps =
@@ -238,7 +244,8 @@ function myeongjoWidth(ch) {
 
 // A slash between two Hangul letters inherits their language.
 export function batangBodyWidth(format, sourceAt, source, shape, ch) {
-  if (bodyMyeongjo(format, source, shape)) return myeongjoWidth(ch);
+  if (bodyMyeongjo(format, source, shape) || bodySinmyeongjo(format, sourceAt, source, shape))
+    return myeongjoWidth(ch);
   if (
     shape.italic === false &&
     typeof shape.bold === 'boolean' &&
@@ -271,6 +278,16 @@ export function batangBodyWidth(format, sourceAt, source, shape, ch) {
 function sinmyeongjo(format, source) {
   if (source?.name !== '한양신명조' || !plainHft(format, source)) return false;
   return myeongjoFamily(format, source);
+}
+
+export function bodySinmyeongjo(format, sourceAt, source, shape) {
+  return (
+    shape.bold === false &&
+    shape.italic === false &&
+    sinmyeongjo(format, source) &&
+    sinmyeongjo(format, sourceAt(shape.id, '가', 0)) &&
+    sinmyeongjo(format, sourceAt(shape.id, 'A', 0))
+  );
 }
 
 function myeongjoFamily(format, source, englishName = 'HY Sinmyeongjo') {

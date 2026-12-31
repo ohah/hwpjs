@@ -16,7 +16,8 @@ function flowsAfterText(picture, paragraph) {
     position.flags?.[1] === true &&
     position.flags[2] === false &&
     position.flags[3] !== true &&
-    geometry?.verticalOffset === 0 &&
+    Number.isSafeInteger(geometry?.verticalOffset) &&
+    geometry.verticalOffset >= 0 &&
     geometry.widthRelative === 4 &&
     geometry.heightRelative === 2 &&
     picture.caption == null &&
@@ -79,6 +80,8 @@ export function paginatePictureRows(
         continue;
       const x = rectangle.x + (next.x - current.x);
       if (!Number.isFinite(x)) continue;
+      // An offset is relative to the original paragraph. The deferred
+      // picture starts at the next body top without repeating that gap.
       const target = { ...rectangle, x, y: next.y };
       if (
         result.reservations.some(

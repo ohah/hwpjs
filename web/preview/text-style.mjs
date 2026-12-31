@@ -11,7 +11,7 @@ import {
   createCharacterFontSource,
 } from './character-font-display.mjs';
 import { characterSpacingDelta } from './character-spacing-arithmetic.mjs';
-import { bodyMyeongjo, hftCellSpacing } from './hft-cell-spacing.mjs';
+import { bodyMyeongjo, bodySinmyeongjo, hftCellSpacing } from './hft-cell-spacing.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
 import { characterScriptStyle } from './character-script-style.mjs';
@@ -242,7 +242,10 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       /^[가-힣0-9.,() ]$/.test(ch)
     ) {
       const source = sourceAt(shape.id, glyph.text, glyph.unit);
-      if (source?.name === '바탕' && externalGothicTtf(content.format, source, 0)) {
+      if (
+        bodySinmyeongjo(content.format, sourceAt, source, shape) ||
+        (source?.name === '바탕' && externalGothicTtf(content.format, source, 0))
+      ) {
         const percent = metrics.spacingPercent(shape.id, glyph.text, glyph.unit);
         const units = (width * 75) / 4;
         const steps = Math.round(units + units * Number.EPSILON * 2);

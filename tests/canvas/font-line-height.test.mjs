@@ -489,7 +489,7 @@ test('외부 고딕 TTF Batang은 웹 글꼴 대신 인쇄된 영문 폭으로 �
   }
 });
 
-test('표 안에서 한글과 영문에 함께 지정한 한양신명조 HFT의 줄 끝을 맞춘다', () => {
+test('한글과 영문에 함께 지정한 한양신명조 HFT의 본문과 표 줄 끝을 맞춘다', () => {
   const name = '한양신명조';
   const xml = {
     format: 'hwpx',
@@ -510,22 +510,33 @@ test('표 안에서 한글과 영문에 함께 지정한 한양신명조 HFT의 
   const named = { ...raw, attributes: 0x62, defaultName: 'HY Sinmyeongjo' };
   function measure(
     meta,
-    { latin = meta, hangul = meta, tableCell = true, bold = false, italic = false } = {},
+    {
+      latin = meta,
+      hangul = meta,
+      tableCell = true,
+      bold = false,
+      italic = false,
+      height = 1200,
+      ratio = 100,
+      spacing = 0,
+      drawingText = false,
+    } = {},
   ) {
     const font = style(name, {
       format: meta.format ?? 'hwp5',
-      characterShapes: [{ id: 0, height: 1200, bold, italic }],
+      characterShapes: [{ id: 0, height, bold, italic }],
       fontFaceMetadata: [
         { language: 'hangul', id: 0, substitute: null, ...hangul },
         { language: 'latin', id: 0, substitute: null, ...latin },
       ],
       characterFontMetrics: [
-        { id: 0, values: { ratio: Array(7).fill(100), spacing: Array(7).fill(0) } },
+        { id: 0, values: { ratio: Array(7).fill(ratio), spacing: Array(7).fill(spacing) } },
       ],
     });
     const run = createPreviewTextMeasure(context, font);
-    return (text) => {
-      const row = { ...paragraph(text, {}), tableCell };
+    return (text, lineWidth) => {
+      const row = { ...paragraph(text, {}), tableCell, drawingText };
+      if (lineWidth) return nextTextRow(row, 0, lineWidth / 75, run).endUnit;
       return Array.from(text, (ch, i) => run(ch, row, i, 'text').width * 75);
     };
   }
@@ -537,10 +548,18 @@ test('표 안에서 한글과 영문에 함께 지정한 한양신명조 HFT의 
     assert.ok(units(line + ' 중') > 44008);
     for (const [i, actual] of widths('가1.)A').entries())
       near(actual, [1164, 660, 384, 384, 848][i]);
+    const numbers = measure(meta, { height: 1100, ratio: 90, spacing: -10 });
+    assert.equal(numbers('2,223', 2267), 4);
+    assert.equal(numbers('2,223', 2292), 5);
+    const prose = measure(meta, { tableCell: false, ratio: 95, spacing: -3 });
+    near(prose('가')[0], 1164 * 0.95);
+    assert.equal(prose('가나다', 3216), 3);
+    assert.equal(prose('가나다', 3215), 2);
     for (const change of [
       { bold: true },
       { italic: true },
-      { tableCell: false },
+      { tableCell: false, drawingText: true },
+      { tableCell: false, latin: { ...meta, substitute: { name: '대체' } } },
       { latin: { ...meta, substitute: { name: '대체' } } },
     ])
       assert.notEqual(measure(meta, change)('가')[0], widths('가')[0]);

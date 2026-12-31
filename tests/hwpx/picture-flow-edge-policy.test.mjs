@@ -156,6 +156,20 @@ test('본문 아래로 나가는 문단 그림만 다음 쪽 위로 보내고 �
     paint({ ...result, rows: result.rows.filter((row) => row.paragraph !== 1) }).length,
     0,
   );
+  picture.geometry.verticalOffset = 22;
+  const shifted = run();
+  assert.deepEqual(
+    shifted.rows.map((row) => row.pageOrdinal),
+    [0, 0, 0, 2],
+  );
+  assert.equal(shifted.pictureReservations[0].pageOrdinal, 1);
+  assert.equal(shifted.pictureReservations[0].rectangle.y, shifted.pages[1].page.y);
+  picture.geometry.verticalOffset = -22;
+  const above = run();
+  assert.equal(above.rows[1].pageOrdinal, 1);
+  assert.equal(above.pictureReservations[0].deferredFromPreviousPage, undefined);
+  assert.equal(above.pictureReservations[0].rectangle.y, above.rows[1].y - 22 / 75);
+  picture.geometry.verticalOffset = 0;
   picture.geometry.height = 3750;
   assert.equal(run().pictureReservations[0].pageOrdinal, 0);
   picture.geometry.height = 6000;
