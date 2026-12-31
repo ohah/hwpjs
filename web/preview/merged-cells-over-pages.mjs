@@ -23,7 +23,7 @@ export function withoutMergedText(table, measured) {
 }
 
 /** The lines of a cell from its top on, each on the first page that has room for it. */
-function flowed(flow, from, bottom, insets, ends, edges) {
+function flowed(flow, from, bottom, insets, cuts, edges) {
   const lines = flow.rows.filter((row) => !isZeroAdvanceCellAnchor(row)),
     first = lines.length ? lines.reduce((y, row) => Math.min(y, row.y), Infinity) : 0;
   let shift = -first,
@@ -32,7 +32,13 @@ function flowed(flow, from, bottom, insets, ends, edges) {
   for (const row of flow.rows) {
     const ink = isZeroAdvanceCellAnchor(row) ? 0 : tableCellRowInk(row),
       y = from + row.y + shift,
-      end = ends.find((end) => y < end - EPSILON && y + ink + insets.bottom > end + 0.3);
+      // A cut inside a row already reserves "below" outside its text area.
+      // Only the remaining cell padding must fit above the cut.
+      end = cuts.find(
+        ({ end, below = 0 }) =>
+          y < end - EPSILON &&
+          (y + ink > end + EPSILON || y + ink + insets.bottom > end + below + 0.3),
+      )?.end;
     // The rest of a row begins below the margin inside its cells, a whole row brings its own.
     if (end !== undefined && ink > 0)
       shift += end - y + ((edges.some((e) => Math.abs(e - end) < 0.01) && insets.top) || EPSILON);
@@ -46,7 +52,7 @@ function flowed(flow, from, bottom, insets, ends, edges) {
 export function withMergedText(table, source, plan, padding, originY) {
   const measured = plan.measured,
     flows = new Map(measured.flows),
-    ends = plan.fragments.slice(0, -1).map(({ end }) => end),
+    cuts = plan.fragments.slice(0, -1),
     edges = [measured.grid.cells.reduce((y, box) => Math.min(y, box.y), Infinity) - originY];
   for (const height of measured.grid.rows) edges.push(edges.at(-1) + height);
   for (const [index, cell] of table.cells.entries()) {
@@ -56,7 +62,7 @@ export function withMergedText(table, source, plan, padding, originY) {
       insets = tableCellInsets(padding, cell),
       top = box.y - originY,
       bottom = top + box.height,
-      inside = ends.filter((end) => top < end - EPSILON && end < bottom - EPSILON);
+      inside = cuts.filter(({ end }) => top < end - EPSILON && end < bottom - EPSILON);
     if (!inside.length && Math.abs(box.height - source.grid.cells[index].height) < 0.01) {
       flows.set(cell.listNode, flow);
       continue;

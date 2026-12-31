@@ -548,6 +548,32 @@ test('merged cell lines move below a page seam without mutating the source or lo
   );
 });
 
+test('병합 셀은 행 안에서 쪽을 나눌 때 이미 확보한 아래 여백만큼만 뺀다', async () => {
+  const { withoutMergedText, withMergedText } =
+    await import('../../web/preview/merged-cells-over-pages.mjs');
+  const table = { cells: [{ listNode: 1, rowSpan: 2 }] };
+  const grid = { cells: [{ y: 0, height: 100 }], rows: [60, 40] };
+  function secondLine(below, y = 29) {
+    const rows = [
+      { y: 0, height: 15 },
+      { y, height: 15 },
+    ];
+    const source = { grid, flows: new Map([[1, { height: y + 15, rows }]]) };
+    const measured = withoutMergedText(table, source);
+    const plan = { measured, fragments: [{ end: 50, below }, { end: 100 }] };
+    const result = withMergedText(table, source, plan, 4, 0);
+    assert.equal(rows[1].y, y);
+    return result.measured.flows.get(1).rows[1].y;
+  }
+  // The second line ends at 48. Two of its four pixels of padding are inside the cut.
+  assert.equal(secondLine(4), 29);
+  assert.equal(secondLine(2), 29);
+  assert.ok(secondLine(1) >= 46);
+  assert.ok(secondLine(0) >= 46);
+  // Even a larger repeated margin cannot provide extra space for text.
+  assert.ok(secondLine(8, 32) >= 46);
+});
+
 test('문단 기준으로 내려간 TABLE 표는 첫 조각에만 거리를 더하고 행 사이에서 나눈다', async () => {
   const { layoutTableBodyContent } =
     await import('../../web/preview/table-body-content-layout.mjs');
