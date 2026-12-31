@@ -39,6 +39,7 @@ export function measureTableCells(
     sourceRowHorizontals = false,
     minimumRowHeight,
     minimumCellHeight,
+    inlinePaper,
     deferMultilineAlignment = false,
     deferNestedAlignment = false,
   } = {},
@@ -306,6 +307,7 @@ export function measureTableCells(
       () => heightOf(gridOf()),
       measure,
       (listNode, next) => readers.get(listNode)(next).flow ?? null,
+      inlinePaper,
     )
   ) {
     grid = gridOf();

@@ -1,3 +1,7 @@
+import { createCharacterFontLookup } from './character-font-display.mjs';
+import { yoonGothicCell } from './measured-font-width.mjs';
+import { paragraphCharacterRange } from './projection-measure-memo.mjs';
+
 const at = (section, number) => `${section}:${number}`;
 const UNIT = 96 / 7200;
 /** Two lengths of the file, rounded, can differ by this much and still be the same. */
@@ -269,7 +273,7 @@ const scaled = (measure, factor, trial, singleInline) => {
  * `flows` by list node, the height with them, `total` for the height after a change, and `again` to lay the text
  * of a cell with another measure. Changes the flows and tells so when the stated height comes out.
  */
-export function settleStatedHeight(table, flows, before, total, measure, again) {
+export function settleStatedHeight(table, flows, before, total, measure, again, inlinePaper) {
   const { stated } = table;
   if (!stated) return false;
   const missing = stated.height - before;
@@ -286,7 +290,8 @@ export function settleStatedHeight(table, flows, before, total, measure, again) 
     table.pagination?.page_break === 'cell'
   )
     return false;
-  if (goesOnOverPages(table) && -missing > before * MOST_NARROWED) return false;
+  if (goesOnOverPages(table) && -missing > before * MOST_NARROWED)
+    return fitFallbackCell(table, flows, before, total, measure, again, inlinePaper);
   let lines = 0;
   for (const flow of flows.values()) lines += flow.rows.length;
   if (lines > MOST_LINES) return false;
@@ -356,4 +361,69 @@ export function settleStatedHeight(table, flows, before, total, measure, again) 
   if (answers.size > 4000) answers.clear();
   answers.set(key, found ? chosen : []);
   return found;
+}
+
+// A single inline table can be shorter than the paper in the source,
+// but split when the substituted font is wider. In a full-width final
+// cell, try the widest Korean advance that keeps all the text on paper.
+function fitFallbackCell(table, flows, before, total, measure, again, paper) {
+  if (
+    !paper ||
+    !(before > paper.height && table.stated.height > 0 && table.stated.height <= paper.height) ||
+    table.parentTableNode != null ||
+    table.sourceCaption ||
+    table.anchorUnit !== 0 ||
+    table.sourceGeometry?.geometry?.treat_as_character !== true ||
+    table.pagination?.page_break !== 'cell' ||
+    table.rows < 2 ||
+    !paper.content?.fontFaces?.some((face) => face.name === '한컴 윤고딕 230')
+  )
+    return false;
+  const cell = table.cells.at(-1);
+  if (
+    !cell ||
+    cell.row !== table.rows - 1 ||
+    cell.column !== 0 ||
+    cell.rowSpan !== 1 ||
+    cell.columnSpan !== table.columns
+  )
+    return false;
+  const id = cell.listNode,
+    prior = flows.get(id);
+  if (
+    !prior ||
+    prior.rows.length > MOST_LINES ||
+    prior.turned ||
+    prior.columns ||
+    prior.cellPageBreaks?.length ||
+    prior.flowPictures?.length ||
+    prior.floatingTables?.length ||
+    prior.rows.some((row) => row.transform || row.text?.includes('\ufffc')) ||
+    table.stated.number?.() == null
+  )
+    return false;
+  const { sourceAt } = createCharacterFontLookup(paper.content);
+  for (const factor of TIGHTER) {
+    let used = false;
+    const flow = again(id, (text, p, unit, kind) => {
+      const size = measure(text, p, unit, kind);
+      if (kind !== 'text' || !p?.tableCell || !/^[가-힣]$/.test(text) || !(size?.width > 0))
+        return size;
+      const shape = paragraphCharacterRange(p, unit)?.charShapeId;
+      if (!yoonGothicCell(paper.content.format, sourceAt(shape, p.text, unit))) return size;
+      used = true;
+      return {
+        ...size,
+        width: size.width * factor,
+        ...(size.advance !== undefined && { advance: size.advance * factor }),
+      };
+    });
+    if (!used || !flow) return false;
+    if (!(flow.height < prior.height)) continue;
+    flows.set(id, flow);
+    const height = total();
+    if (height <= paper.height && height >= table.stated.height - SAME) return true;
+    flows.set(id, prior);
+  }
+  return false;
 }

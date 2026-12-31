@@ -269,3 +269,56 @@ test('실측한 한글 표제는 한 칸 인라인 표에서 줄을 지키고 �
   assert.equal(height(true, 2), 20);
   assert.equal(height(true, 1, 8), 20);
 });
+
+test('대체 글꼴로 용지를 넘긴 단독 인라인 표만 마지막 셀 한글 폭을 필요한 만큼 조정한다', () => {
+  const face = { language: 'hangul', id: 0, name: '한컴 윤고딕 230' };
+  const content = {
+    format: 'hwp5',
+    fontFaces: [face],
+    fontFaceMetadata: [
+      { ...face, attributes: 0x41, typeInfo: [2, 0, 6, 3, 2, 1, 1, 2, 1, 1], substitute: null },
+    ],
+    characterFontReferences: [{ id: 7, fontIds: Array(7).fill(0) }],
+  };
+  const p = {
+    text: '문1',
+    tableCell: { tableNode: 1, listNode: 4 },
+    characterRanges: [{ start: 0, end: 2, charShapeId: 7 }],
+  };
+  const table = {
+    sourceGeometry: { geometry: { treat_as_character: true } },
+    pagination: { page_break: 'cell' },
+    rows: 2,
+    columns: 2,
+    anchorUnit: 0,
+    stated: { height: 100, number: () => 123 },
+    cells: [{ row: 1, column: 0, columnSpan: 2, rowSpan: 1, listNode: 4 }],
+  };
+  const prior = { height: 110, rows: [{ text: p.text }] };
+  const fit = (current, paper, flow = prior) => {
+    const flows = new Map([[4, flow]]);
+    const total = () => 20 + flows.get(4).height;
+    const measure = () => ({ width: 100, advance: 90 });
+    const again = (id, read) => {
+      const g = read('문', p, 0, 'text');
+      assert.ok(Math.abs(g.width * 0.9 - g.advance) < 1e-7);
+      assert.deepEqual(read('1', p, 1, 'text'), measure());
+      return { ...prior, width: g.width, height: g.width <= 96 ? 90 : 105 };
+    };
+    const result = settleStatedHeight(current, flows, total(), total, measure, again, paper);
+    if (!result) assert.equal(flows.get(4), flow);
+    return flows.get(4).width;
+  };
+  const paper = { height: 115, content };
+  assert.equal(fit(table, paper), 96);
+  assert.equal(fit(table, { height: 109, content }), undefined);
+  assert.equal(fit(table, { height: 130, content }), undefined);
+  assert.equal(fit(table, paper, { ...prior, flowPictures: [{}] }), undefined);
+  assert.equal(
+    fit({ ...table, stated: { ...table.stated, number: () => null } }, paper),
+    undefined,
+  );
+  assert.equal(fit({ ...table, sourceCaption: {} }, paper), undefined);
+  assert.equal(fit({ ...table, cells: [{ ...table.cells[0], columnSpan: 1 }] }, paper), undefined);
+  assert.equal(fit(table, { ...paper, content: { ...content, fontFaceMetadata: [] } }), undefined);
+});

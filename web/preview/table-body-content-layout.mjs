@@ -342,6 +342,25 @@ export function layoutTableBodyContent(
           origin,
           padding: 'source',
           maxRows: remaining,
+          inlinePaper:
+            inline &&
+            !mixedInline &&
+            !columnZones &&
+            table.stated &&
+            !table.sourceCaption &&
+            isSingleInlineTableHost(host, table)
+              ? {
+                  content,
+                  height:
+                    reference.boxes.paper.y +
+                    reference.boxes.paper.height -
+                    reference.boxes.page.y -
+                    top -
+                    bottom -
+                    paragraphSpacePixels(host.paragraphShape?.before) -
+                    paragraphSpacePixels(host.paragraphShape?.after),
+                }
+              : undefined,
           minimumCellHeight,
           completeCellFlow,
           deferMultilineAlignment,

@@ -294,6 +294,9 @@ function plainHanyangTtf(format, source) {
   );
 }
 
+export const yoonGothicCell = (format, source) =>
+  source?.name === '한컴 윤고딕 230' && externalGothicTtf(format, source, 3, 6);
+
 export function createMeasuredFontWidth(
   content,
   metrics = createCharacterFontMetricDisplay(content),
@@ -375,6 +378,7 @@ export function createMeasuredFontWidth(
       return pixels() * hcrDotumWidth(text) || null;
     if (
       (source?.name === '한컴 고딕' && externalGothicTtf(content.format, source, 0, 5)) ||
+      (paragraph.tableCell && yoonGothicCell(content.format, source)) ||
       (paragraph.tableCell &&
         source?.name === '한컴산뜻돋움' &&
         externalGothicTtf(content.format, source, 0, 0))

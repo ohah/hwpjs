@@ -1108,3 +1108,38 @@ test('한컴바탕 외부 고딕 TTF 셀에서 한글 여섯 자와 공백이 �
   assert.equal(advance({ ...hwpx, font: { ...hwpx.font, isEmbedded: '1' } }, cell), 12);
   assert.equal(advance({ ...hwp5, typeInfo: [2, 0, 6, 4, 0, 0, 0, 0, 0, 0] }, cell), 12);
 });
+
+test('한컴 윤고딕 230 셀은 지정한 외부 TTF일 때만 인쇄 장평과 글자 폭을 따른다', () => {
+  const name = '한컴 윤고딕 230',
+    face = { language: 'hangul', id: 0, name };
+  const run = (metadata, tableCell) => {
+    const width = createMeasuredFontWidth({
+      format: metadata.format ?? 'hwp5',
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      characterFontMetrics: [{ id: 1, values: { ratio: Array(7).fill(90) } }],
+      fontFaces: [face],
+      fontFaceMetadata: [{ ...face, ...metadata, substitute: null }],
+    });
+    return width(
+      { id: 1, height: 1400 },
+      { text: '안', tableCell },
+      0,
+      'text',
+      '안',
+      '18.666666666666668px sans-serif',
+    );
+  };
+  const hwpx = {
+    format: 'hwpx',
+    font: { face: name, type: 'TTF', isEmbedded: '0' },
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '3' },
+  };
+  const hwp5 = { attributes: 0x41, typeInfo: [2, 0, 6, 3, 2, 1, 1, 2, 1, 1] };
+  const cell = { tableNode: 1, listNode: 3 };
+  for (const meta of [hwpx, hwp5]) {
+    assert.ok(Math.abs(run(meta, cell) * 0.9 * 75 - 1220) < 1e-7);
+    assert.ok(Math.abs(run(meta) * 0.9 * 75 - 1083.6) < 1e-7);
+  }
+  assert.equal(run({ ...hwpx, typeInfo: { ...hwpx.typeInfo, proportion: '4' } }, cell), run(hwpx));
+  assert.equal(run({ ...hwp5, attributes: 0x61, defaultName: 'Other' }, cell), run(hwp5));
+});
