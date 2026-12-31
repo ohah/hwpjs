@@ -1,1 +1,1 @@
-import"../index-ae3jd5pg.js";export{isCurrentDocumentTextSelectionObservation2 as isCurrentDocumentTextSelectionObservation,readNativeReadSourceEvidence2 as readNativeReadSourceEvidence}from"../index-nq2axynx.js";
+import"../index-vqgynmcg.js";export{isCurrentDocumentTextSelectionObservation2 as isCurrentDocumentTextSelectionObservation,readNativeReadSourceEvidence2 as readNativeReadSourceEvidence}from"../index-j0sjdy5z.js";
