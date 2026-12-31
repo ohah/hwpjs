@@ -37,7 +37,7 @@ export function paginateReservedBodyRows(
   paragraphs,
   reservations,
   measure,
-  { splitUnit, ...options } = {},
+  { splitUnit, freeLines, ...options } = {},
   paginate = paginateBodyRows,
 ) {
   if (typeof paginate !== 'function' || options.measurePositionedRow !== undefined)
@@ -46,6 +46,7 @@ export function paginateReservedBodyRows(
   if (sources.state !== 'prepared') return sources;
   const callbacks = createReservedBodyCallbacks(reservations, measureWithObjects(rows, measure), {
     rowY: options.rowY,
+    freeLines,
   });
   if (callbacks.state !== 'ready') return callbacks;
   const { measureRow } = options;

@@ -34,6 +34,48 @@ test("shared reservation callbacks measure the source's actual right-hand square
   assert.deepEqual({ source, reservations, context }, before);
 });
 
+test('표 앞을 다시 나눌 때 빈 쪽의 줄만 재사용하고 새 문단 행의 속성을 유지한다', () => {
+  let calls = 0;
+  const freeLines = new WeakMap();
+  const read = (row, here = context, reservations = []) => {
+    const callbacks = createReservedBodyCallbacks(
+      reservations,
+      (text) => {
+        calls++;
+        return measure(text);
+      },
+      { freeLines },
+    );
+    return callbacks.measurePositionedRow(row, row, here);
+  };
+  const first = read(source);
+  assert.ok(calls > 0);
+  const n = calls;
+  const other = read({ ...source, keepNextHeight: 10 }, { ...context, y: 80, pageOrdinal: 1 });
+  assert.equal(calls, n);
+  assert.deepEqual(other, { ...first, keepNextHeight: 10 });
+  for (const check of [
+    () => read(structuredClone(source)),
+    () => read({ ...source, endUnit: 2 }),
+    () => read({ ...source, firstLineUnit: 2 }),
+    () => read({ ...source, startUnit: 1 }),
+    () => read({ ...source }, { ...context, column: { ...context.column, width: 17 } }),
+    () =>
+      read({ ...source }, context, [
+        {
+          section: 0,
+          pageOrdinal: 0,
+          rectangle: { x: 20, y: 20, width: 50, height: 20 },
+          flow: { textWrap: 0, textFlow: 2, outsideMargins: [0, 0, 0, 0] },
+        },
+      ]),
+  ]) {
+    const before = calls;
+    assert.ok(check());
+    assert.ok(calls > before);
+  }
+});
+
 test('shared callbacks preserve opaque table bands and compose outer vertical advancement', () => {
   const callbacks = createReservedBodyCallbacks([], measure, {
     rowY: (_row, context) => context.y + 5,

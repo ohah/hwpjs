@@ -155,6 +155,9 @@ export function layoutDrawingWrapBody(
       });
     }
     let failure;
+    // Cell cuts paginate growing prefixes of the same body. Discard line
+    // measurements as soon as the reservations or the body pass change.
+    const freeLines = placeholders && square ? new WeakMap() : undefined;
     body = layoutBody({
       ...(square || (suffixPages.size && typeof measure === 'function')
         ? {
@@ -168,6 +171,7 @@ export function layoutDrawingWrapBody(
                 measure,
                 {
                   ...options,
+                  freeLines,
                   splitUnit:
                     suffixPages.size || lineAnchors.size
                       ? (row) => {

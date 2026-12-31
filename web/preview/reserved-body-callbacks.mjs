@@ -1,11 +1,47 @@
 import { sharesOwnLine } from './object-own-line.mjs';
 import { measureReservedBodyRow } from './reserved-body-row.mjs';
+import { isPositionedBodySource } from './positioned-row-fragments.mjs';
+
+// A prefix rebuild has new row carriers. Only reuse the relative fragments
+// of a plain paragraph. Inline object sizes can depend on the prefix.
+function freeLine(cache, row, context, measure) {
+  const p = row.paragraphSource;
+  if (
+    !cache ||
+    !isPositionedBodySource(row) ||
+    typeof p?.text !== 'string' ||
+    p.text.includes('\ufffc') ||
+    p.section !== row.section ||
+    p.paragraph !== row.paragraph ||
+    row.endUnit !== p.text.length ||
+    (row.firstLineUnit ?? 0) !== 0 ||
+    !Number.isFinite(context.y)
+  )
+    return measureReservedBodyRow(row, context, [], measure);
+  let lines = cache.get(p);
+  const { x, width } = context.column,
+    known = lines?.get(row.startUnit);
+  if (known?.x === x && known.width === width && known.text === p.text)
+    return { state: 'measured', y: context.y, row: { ...row, ...known.geometry } };
+  const measured = measureReservedBodyRow(row, context, [], measure);
+  if (measured.state === 'measured') {
+    if (!lines) cache.set(p, (lines = new Map()));
+    const { endUnit, height, positionedFragments, flowParagraphBox } = measured.row;
+    lines.set(row.startUnit, {
+      x,
+      width,
+      text: p.text,
+      geometry: { endUnit, height, positionedFragments, flowParagraphBox },
+    });
+  }
+  return measured;
+}
 
 /** One request's row advancement and remeasurement share the same reservations. */
 export function createReservedBodyCallbacks(
   reservations,
   measure,
-  { rowY, maxIterations = 32, free = new WeakMap() } = {},
+  { rowY, maxIterations = 32, free = new WeakMap(), freeLines } = {},
 ) {
   if (
     !Array.isArray(reservations) ||
@@ -25,7 +61,7 @@ export function createReservedBodyCallbacks(
     const { x, width } = context.column,
       known = free.get(row);
     if (known?.x === x && known.width === width) return { ...known.measured, y: context.y };
-    const measured = measureReservedBodyRow(row, context, [], measure);
+    const measured = freeLine(freeLines, row, context, measure);
     if (measured.state === 'measured') free.set(row, { x, width, measured });
     return measured;
   };
