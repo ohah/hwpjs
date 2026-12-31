@@ -1,4 +1,9 @@
 import { DISPLAY_BOUNDS } from './display-bounds.mjs';
+import {
+  fitsBesidePictureTable,
+  pictureTableRemainder,
+  emptyLineBesidePictures,
+} from './picture-table-rows.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
 import { reserveTableVerticalFlow } from './table-vertical-flow-reservation.mjs';
@@ -509,6 +514,27 @@ export function paginateBodyRows(
         if (!validRow(row) || !positionedRowOwnerMatches(source, row))
           return invalidRow(row, 'positioned-row-owner');
       }
+      // Check both owners with their original sizes before sharing the band.
+      // The right-hand cells are projected with their own measured grid.
+      if (
+        row.tableVerticalSource &&
+        !keepNextHeight &&
+        !changedZone &&
+        current.columns.length === 1 &&
+        band?.pageOrdinal === current.ordinal &&
+        band.columnOrdinal === columnOrdinal &&
+        fitsBesidePictureTable(band, row, current.columns[columnOrdinal], cursor)
+      ) {
+        cursor = band.y;
+        flowAnchorY = band.flowAnchorY ?? band.y;
+        row = {
+          ...row,
+          height: band.height,
+          pictureTableRemainder: pictureTableRemainder(row.tableVerticalSource, band),
+          verticalReservationGap: band.verticalReservationGap,
+          tableVerticalSource: undefined,
+        };
+      }
       const column = current.columns[columnOrdinal],
         fullBottom = column.y + column.height;
       const availableBottom =
@@ -540,6 +566,28 @@ export function paginateBodyRows(
       };
       const fits = rowFitsColumn && !logicalAnchor ? rowFitsColumn(row, fitContext) : true;
       if (typeof fits !== 'boolean') return unavailable('InvalidPageRowFit');
+      if (
+        band?.pictureTableRemainder &&
+        band.pageOrdinal === current.ordinal &&
+        band.columnOrdinal === columnOrdinal &&
+        flowAnchorY === cursor &&
+        fits &&
+        !changedZone &&
+        !keepNextHeight &&
+        !hiddenSpace &&
+        cursor <= bottom + 1e-6
+      ) {
+        const empty =
+          row.positionedFragments?.length === 1
+            ? positionedRowFragments(source, row, 1).rows?.[0]
+            : row;
+        const side = empty && emptyLineBesidePictures(band, empty, flow, column, cursor);
+        if (side) {
+          result.push(side);
+          previous = key;
+          continue sources;
+        }
+      }
       let requiredHeight = requiredRowHeight(row, keepNextHeight);
       if (belowHeight > 0 && row.height + belowHeight <= bottom - column.y)
         requiredHeight = Math.max(requiredHeight, row.height + belowHeight);

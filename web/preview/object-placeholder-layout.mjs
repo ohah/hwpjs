@@ -1,4 +1,5 @@
 import { layoutHwp5ControlledPages } from './hwp5-controlled-page-layout.mjs';
+import { containPictureCaptions, pictureTableRows } from './picture-table-rows.mjs';
 import { inlineEllipseLabels } from './inline-ellipse-labels.mjs';
 import { drawingMayPrecedeTable } from './inline-table-host-anchors.mjs';
 import { columnWrapSelection, layoutColumnNoteObjects } from './column-note-objects.mjs';
@@ -51,7 +52,7 @@ const inlineItem = (object) => {
 /** The document in the terms of the layout, and what makes the pages of the document from its own. */
 const flowContent = (source, measure, maxRows) => {
   const { content, orphans } = withoutOrphanText(source),
-    spaced = withTouchingCells(withOutlineWraps(content));
+    spaced = withTouchingCells(withOutlineWraps(pictureTableRows(content)));
   return {
     ...withUnknownAnchors(
       equationCaptionsInFlow(chartCaptionsInFlow(captionTablesInFlow(spaced.content))),
@@ -380,12 +381,12 @@ function inCellColumn(object) {
   return { ...object, source: { ...object.source, position, cellColumnLeft } };
 }
 
-function layoutAround(content, selected, measure, maxRows, options) {
+function layoutAround(sourceContent, selected, measure, maxRows, options) {
   // What stands on a line of another object's text goes with that text.
   const inside = new Set(
     selected.flatMap(({ section, texts = [] }) =>
       texts.flatMap((shape) =>
-        content.paragraphs
+        sourceContent.paragraphs
           .filter(
             (row) => row.section === section && row.drawingText?.drawingNode === shape.drawingNode,
           )
@@ -393,9 +394,10 @@ function layoutAround(content, selected, measure, maxRows, options) {
       ),
     ),
   );
-  const objects = selected
+  const measuredObjects = selected
     .filter(({ section, paragraph }) => !inside.has(`${section}:${paragraph}`))
-    .map((object) => withCaptionRoom(content, inCellColumn(object), measure, maxRows));
+    .map((object) => withCaptionRoom(sourceContent, inCellColumn(object), measure, maxRows));
+  const { content, objects } = containPictureCaptions(sourceContent, measuredObjects);
   const inline = objects.filter(inlineItem),
     floating = objects.filter((object) => !inlineItem(object));
   const body = {

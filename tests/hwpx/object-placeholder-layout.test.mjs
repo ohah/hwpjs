@@ -240,6 +240,148 @@ function besideBlockTable() {
   return content;
 }
 
+function pictureTables(pair = true) {
+  const {
+    tables: [sample],
+  } = besideBlockTable();
+  const content = document([pair ? '\ufffc\ufffc' : '\ufffc', '끝'], { tables: [], pictures: [] });
+  for (let j = 0; j < (pair ? 2 : 1); j++) {
+    const t = structuredClone(sample);
+    const g = t.sourceGeometry;
+    t.tableNode += j * 10;
+    t.rows = 2;
+    t.anchorUnit = j;
+    t.pagination.page_break = 'cell';
+    g.text_wrap = pair ? 0 : 1;
+    g.horizontal_relative = 2;
+    g.geometry.horizontal_offset = j * 18000;
+    g.geometry.vertical_offset = j ? -16000 >>> 0 : 200;
+    g.geometry.height = pair ? 16000 : 11000;
+    g.out_margin = [100, 100, 100, 100];
+    t.cells.push(structuredClone(t.cells[0]));
+    for (const [row, cell] of t.cells.entries()) {
+      const paragraph = content.paragraphs.length;
+      cell.row = row;
+      cell.listNode = t.tableNode + 1 + row;
+      cell.paragraphs = [paragraph];
+      cell.height = row ? 0 : pair ? 14600 : 24000;
+      const { listNode, column, rowSpan, columnSpan } = cell;
+      content.paragraphs.push({
+        section: 0,
+        paragraph,
+        text: row ? '설명' : '\ufffc',
+        tableCell: { tableNode: t.tableNode, listNode, row, column, rowSpan, columnSpan },
+      });
+      content.paragraphFlows.push({
+        ...content.paragraphFlows[0],
+        paragraph,
+        top_level: false,
+        column_declaration: null,
+      });
+      if (row === 0)
+        content.pictures.push({
+          section: 0,
+          paragraph,
+          pictureNode: 80 + j,
+          anchorUnit: 0,
+          state: 'located',
+          owner: { anchorNode: 80 + j, paragraph, anchorUnit: 0 },
+          position: placement(1).position,
+          flow: { textWrap: 1, textFlow: 0, zOrder: j, outsideMargins: [0, 0, 0, 0] },
+          geometry: {
+            width: 12500,
+            height: 14200,
+            widthRelative: 4,
+            heightRelative: 2,
+            treatAsCharacter: false,
+            horizontalOffset: 0,
+            verticalOffset: 0,
+          },
+          transform: { identity: true, angle: 0 },
+          crop: { clip: null, imageDimensions: null },
+        });
+    }
+    content.tables.push(t);
+  }
+  return content;
+}
+
+test('두 그림 표가 같은 줄을 가리키면 큰 표 높이만큼 본문을 내리고 각 설명을 그림 밑에 둔다', () => {
+  const c = pictureTables(),
+    original = structuredClone(c);
+  const placed = layout(c);
+  assert.equal(placed.state, 'paginated', placed.error);
+  assert.equal(placed.boxes.length, 4);
+  const box = (n) => placed.boxes.find((b) => b.listNode === n);
+  assert.equal(box(51).pageOrdinal, box(61).pageOrdinal);
+  assert.ok(Math.abs(box(51).y - box(61).y) < 1e-6);
+  assert.ok(box(51).x + box(51).width < box(61).x);
+  assert.equal(textRow(placed, 3).tableNode, 50);
+  assert.equal(textRow(placed, 5).tableNode, 60);
+  for (const i of [52, 62]) assert.ok(textRow(placed, 1).y >= box(i).y + box(i).height - 1e-6);
+  assert.deepEqual(c, original);
+  for (const change of [
+    (c) => (c.tables[1].sourceGeometry.geometry.horizontal_offset = 12000),
+    (c) => (c.tables[1].sourceGeometry.geometry.vertical_offset = -5500 >>> 0),
+    (c) => (c.tables[1].cells[0].height = 19000),
+    (c) => (c.pictures[1].position.flags[1] = false),
+  ]) {
+    const other = pictureTables();
+    change(other);
+    const p = layout(other);
+    assert.equal(p.state, 'paginated', p.error);
+    const [a, b] = [51, 61].map((id) => p.boxes.find((q) => q.listNode === id));
+    assert.ok(b.y >= a.y + a.height - 1e-6);
+  }
+});
+
+test('나란한 그림 표 옆의 빈 줄마다 자리를 두고 다음 강제 쪽 나눔은 유지한다', () => {
+  const c = pictureTables();
+  c.paragraphs[1].text = '';
+  c.paragraphFlows[1].empty_line_eligible = true;
+  for (const paragraph of [6, 7, 8, 9]) {
+    c.paragraphs.push({ section: 0, paragraph, text: paragraph === 9 ? '다음 쪽' : '' });
+    c.paragraphFlows.push({
+      ...c.paragraphFlows[1],
+      paragraph,
+      page_break: paragraph === 9,
+      empty_line_eligible: paragraph !== 9,
+    });
+  }
+  const placed = layout(c);
+  assert.equal(placed.state, 'paginated', placed.error);
+  assert.equal(placed.pages.length, 2);
+  const right = placed.boxes.find((b) => b.listNode === 61);
+  let y = right.y;
+  for (const n of [1, 6, 7, 8]) {
+    const row = textRow(placed, n);
+    assert.equal(row.pageOrdinal, 0);
+    assert.ok(row.x + row.paragraphX >= right.x + right.width - 1e-6);
+    assert.ok(row.y >= y - 1e-6 && row.y + row.height <= right.y + right.height);
+    assert.deepEqual(row.boundaries, [{ unit: 0, x: 0 }]);
+    y = row.y + row.height;
+  }
+  assert.equal(textRow(placed, 9).pageOrdinal, 1);
+  c.paragraphFlows[1].empty_line_eligible = false;
+  const blocked = layout(c);
+  assert.ok(textRow(blocked, 1).y >= right.y + right.height - 1e-6);
+});
+
+test('셀 높이가 표 전체보다 크고 그림은 첫 조각보다 크면 실제 그림 높이를 확보한다', () => {
+  const c = pictureTables(false),
+    original = structuredClone(c);
+  const p = layout(c);
+  assert.equal(p.state, 'paginated', p.error);
+  const box = p.boxes.find((b) => b.listNode === 51);
+  assert.ok(Math.abs(box.height - 14200 / 75) < 1e-6, String(box.height));
+  assert.ok(textRow(p, 3).y >= box.y + box.height - 1e-6);
+  assert.deepEqual(c, original);
+  c.tables[0].sourceGeometry.geometry.height = 26000;
+  const tall = layout(c);
+  assert.equal(tall.state, 'paginated', tall.error);
+  assert.equal(tall.boxes.find((b) => b.listNode === 51).height, 320);
+});
+
 test('an object left out still owns its place beside a block table', () => {
   const content = besideBlockTable();
   const result = layout(content);
@@ -432,6 +574,53 @@ function captionedPicture() {
     crop: { clip: [0, 15000, 0, 7500] },
   };
 }
+
+test('그림 전체가 셀 위로 벗어나는 저장 위치는 한 셀 안에서 설명까지 함께 놓는다', () => {
+  for (const offset of [-50000, -50000 >>> 0]) {
+    const c = besideBlockTable();
+    const [table] = c.tables;
+    delete c.oles;
+    table.anchorUnit = 0;
+    table.pagination.page_break = 'cell';
+    table.sourceGeometry.horizontal_relative = 2;
+    table.sourceGeometry.in_margin = [0, 0, 150, 150];
+    table.cells[0].height = 300;
+    const picture = captionedPicture();
+    picture.position.flags[0] = false;
+    picture.paragraph = picture.owner.paragraph = 2;
+    picture.geometry.verticalOffset = offset;
+    c.pictures = [picture];
+    c.paragraphs[0].text = c.paragraphs[2].text = '\ufffc';
+    c.paragraphs.push({
+      section: 0,
+      paragraph: 3,
+      text: '설명',
+      drawingCaption: { drawingNode: 40, captionNode: 41, listNode: 42 },
+    });
+    c.paragraphFlows.push({ ...c.paragraphFlows[2], paragraph: 3 });
+    const before = structuredClone(c);
+    const p = layout(c);
+    assert.equal(p.state, 'paginated', p.error);
+    const [box] = p.boxes;
+    const caption = textRow(p, 3);
+    const placed = p.flowPictures.find((v) => v.pictureNode === 40);
+    assert.equal(placed.pageOrdinal, box.pageOrdinal);
+    assert.equal(caption.pageOrdinal, box.pageOrdinal);
+    assert.ok(Math.abs(placed.rectangle.y - box.y - 2) < 1e-6);
+    assert.ok(Math.abs(caption.y - placed.rectangle.y - 110) < 1e-6);
+    assert.ok(caption.y + caption.height <= box.y + box.height + 1e-6);
+    assert.ok(textRow(p, 1).y >= box.y + box.height - 1e-6);
+    assert.deepEqual(c, before);
+    picture.geometry.verticalOffset = -150;
+    const raised = layout(c);
+    assert.equal(raised.state, 'paginated', raised.error);
+    assert.ok(
+      Math.abs(
+        raised.flowPictures.find((v) => v.pictureNode === 40).rectangle.y - raised.boxes[0].y,
+      ) < 1e-6,
+    );
+  }
+});
 
 test('a picture that the strict layout refuses keeps its image, its caption and its room', () => {
   const picture = captionedPicture();
@@ -958,7 +1147,7 @@ test('a slow search in another section keeps the space below a floating picture'
   assert.equal(view.choice().selected.size, 0);
 });
 
-test('a square picture carries its bottom caption beyond the footnotes without moving its anchor', () => {
+function pictureAboveFootnotes() {
   const c = besideBlockTable();
   const note = columnNote('left');
   const picture = captionedPicture();
@@ -1002,6 +1191,12 @@ test('a square picture carries its bottom caption beyond the footnotes without m
   );
   c.paragraphs.push({ section: 0, paragraph: 6, text: '\ufffc' });
   c.paragraphFlows.push({ ...c.paragraphFlows[0], paragraph: 6 });
+  return c;
+}
+
+test('a square picture carries its bottom caption beyond the footnotes without moving its anchor', () => {
+  const c = pictureAboveFootnotes();
+  const [picture] = c.pictures;
   const result = layout(c);
   assert.equal(result.state, 'paginated', result.error);
   const [p] = result.objectPlaceholders;
@@ -1023,4 +1218,42 @@ test('a square picture carries its bottom caption beyond the footnotes without m
   const first = layout(c);
   assert.equal(first.objectPlaceholders[0].pageOrdinal, 0);
   assert.equal(textRow(first, 3).pageOrdinal, 0);
+});
+
+test('각주 위에서 다음 쪽으로 옮긴 설명 앞의 자리 차지 그림도 본문에서 피한다', () => {
+  const c = pictureAboveFootnotes();
+  const [later] = c.pictures;
+  later.flow.textWrap = 1;
+  const first = captionedPicture();
+  first.position.flags[0] = false;
+  first.pictureNode = first.owner.anchorNode = 70;
+  first.caption.caption_node = 71;
+  first.caption.list_node = 72;
+  later.anchorUnit = later.owner.anchorUnit = 1;
+  c.paragraphs[0].text = '\ufffc\ufffc';
+  c.pictures.unshift(first);
+  c.paragraphs.push({
+    section: 0,
+    paragraph: 7,
+    text: '먼저 놓인 설명',
+    drawingCaption: { drawingNode: 70, captionNode: 71, listNode: 72 },
+  });
+  c.paragraphFlows.push({ ...c.paragraphFlows[3], paragraph: 7 });
+  // The separate square prevents the unreserved table and footnote path
+  // from placing all the objects at once.
+  c.paragraphs.push({ section: 0, paragraph: 8, text: '\ufffc' });
+  c.paragraphFlows.push({ ...c.paragraphFlows[0], paragraph: 8 });
+  c.oles = [ole(placement(0), { paragraph: 8 })];
+  const before = structuredClone(c);
+  const result = layout(c);
+  assert.equal(result.state, 'paginated', result.error);
+  const caption = textRow(result, 7);
+  assert.equal(caption.pageOrdinal, 0);
+  assert.equal(textRow(result, 3).pageOrdinal, 1);
+  const body = textRow(result, 5);
+  assert.ok(
+    body.pageOrdinal > caption.pageOrdinal || body.y >= caption.y + caption.height - 1e-6,
+    JSON.stringify([body.y, caption.y, caption.height]),
+  );
+  assert.deepEqual(c, before);
 });

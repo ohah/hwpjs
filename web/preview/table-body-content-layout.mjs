@@ -10,6 +10,7 @@ import { cellCutBodyOptionsError } from './cell-cut-body-options.mjs';
 import { layoutContent } from './layout.mjs';
 import { isSingleInlineTableHost } from './single-inline-table-host.mjs';
 import { measureTableCells } from './table-cell-measurement.mjs';
+import { keepPictureTable } from './picture-table-rows.mjs';
 import { markEmptyFootFrames } from './empty-foot-frame.mjs';
 import { layoutMeasuredMultipleTables } from './multiple-table-page-layout.mjs';
 import { supportsSplitTableCaption } from './table-caption-fragment.mjs';
@@ -441,6 +442,8 @@ export function layoutTableBodyContent(
       padding: 'source',
       rowHeights: measured.grid.rows,
       splitMode:
+        (keepPictureTable(source) &&
+          measured.grid.height + top + bottom <= reference.boxes.page.height) ||
         table.pagination.page_break === 'none' ||
         (captionReservation && !supportsSplitTableCaption(table)) ||
         inline ||
