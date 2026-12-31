@@ -4,6 +4,7 @@ import {
   checkBoxProxyBoxes,
   hitCheckBoxProxy,
 } from '../../web/preview/checkbox-proxy-geometry.mjs';
+import { recordPageText } from '../../web/preview/page-text-layer.mjs';
 import { paintSourceCheckBox } from '../../web/preview/checkbox-source-paint.mjs';
 import { assertPrintFormCaption } from '../../web/preview/print-checkboxes.mjs';
 import { projectDraftObjects } from '../../web/preview/draft-content.mjs';
@@ -83,4 +84,71 @@ test('선택 상자의 이중 앰퍼샌드는 한 글자로 측정하고 그리�
     'text',
   );
   assert.deepEqual(seen.at(-1), ['measure', 'R&&D']);
+});
+
+test('표시 영역 밖의 선택 상자 캡션은 PDF 글자 층에 남기지 않고 일부만 보이는 캡션은 검사한다', () => {
+  let stroke = 0,
+    overhang = 0;
+  const painted = [];
+  const ctx = {
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+    strokeRect() {
+      stroke++;
+    },
+    fillText(s) {
+      painted.push(s);
+    },
+    getTransform() {
+      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    },
+    measureText(s) {
+      return {
+        width: s.length * 6,
+        actualBoundingBoxLeft: overhang,
+        actualBoundingBoxRight: s.length * 6,
+        actualBoundingBoxAscent: 4,
+        actualBoundingBoxDescent: 4,
+      };
+    },
+  };
+  const layer = recordPageText(ctx);
+  const checkBox = Object.freeze({ caption: '선택 상자', state: 'UNCHECKED' });
+  const box = {
+    x: 0,
+    y: 0,
+    width: 1297 / 75,
+    height: 2063 / 75,
+    font: '12px sans-serif',
+    checkBox,
+  };
+  const verify = () =>
+    assertPrintFormCaption(ctx, { form: box, width: box.width, height: box.height }, 'small');
+  paintSourceCheckBox(ctx, box, 0);
+  verify();
+  assert.ok(stroke > 0);
+  assert.deepEqual(painted, []);
+  assert.deepEqual(layer.runs(), []);
+  assert.equal(checkBox.caption, '선택 상자');
+  box.width = 20;
+  verify();
+  overhang = 1;
+  assert.throws(verify, /PrintCheckBoxCaptionOutsideFrame:small/);
+  overhang = 0;
+  box.width = 24;
+  assert.throws(verify, /PrintCheckBoxCaptionOutsideFrame:small/);
+  box.width = 60;
+  verify();
+  paintSourceCheckBox(ctx, box, 0);
+  assert.deepEqual(painted, [checkBox.caption]);
+  assert.equal(
+    layer
+      .runs()[0]
+      .letters.map((t) => t.text)
+      .join(''),
+    checkBox.caption,
+  );
 });

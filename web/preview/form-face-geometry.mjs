@@ -21,3 +21,15 @@ export function formTextWrapWidth(width, kind, textOffset = FORM_TEXT_LEFT) {
 export function choiceCaptionText(caption) {
   return caption.replaceAll('&&', '&');
 }
+
+// A narrow source frame may have room for just the indicator. Do not
+// record fully clipped lettering as searchable text. A glyph may overhang
+// its origin, so use the ink edge in the same font and alignment.
+export function choiceCaptionOutside(ctx, label, x, width) {
+  return (
+    width > 0 &&
+    Number.isFinite(x) &&
+    x >= width &&
+    x - ctx.measureText(label).actualBoundingBoxLeft >= width
+  );
+}
