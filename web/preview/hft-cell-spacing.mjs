@@ -373,6 +373,14 @@ function latinHumanSubstitute(format, { name, metadata }) {
 export function batangCellWidth(format, sourceAt, source, shape, ch) {
   if (shape.bold !== false || shape.italic !== false || !source) return null;
   const { language } = source;
+  // The regular HFT fallback uses half an em for a corner bracket
+  // and half a Hangul advance for its halfwidth form.
+  if (
+    language === 'other' &&
+    /^[「」｢｣]$/.test(ch) &&
+    bodySinmyeongjo(format, sourceAt, source, shape)
+  )
+    return ch === '「' || ch === '」' ? 0.5 : 0.485;
   let em;
   if (
     language === 'symbol' &&

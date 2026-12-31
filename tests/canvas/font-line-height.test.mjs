@@ -528,6 +528,7 @@ test('한글과 영문에 함께 지정한 한양신명조 HFT의 본문과 표 
       fontFaceMetadata: [
         { language: 'hangul', id: 0, substitute: null, ...hangul },
         { language: 'latin', id: 0, substitute: null, ...latin },
+        { language: 'other', id: 0, substitute: null, ...meta },
       ],
       characterFontMetrics: [
         { id: 0, values: { ratio: Array(7).fill(ratio), spacing: Array(7).fill(spacing) } },
@@ -551,6 +552,10 @@ test('한글과 영문에 함께 지정한 한양신명조 HFT의 본문과 표 
     const numbers = measure(meta, { height: 1100, ratio: 90, spacing: -10 });
     assert.equal(numbers('2,223', 2267), 4);
     assert.equal(numbers('2,223', 2292), 5);
+    for (const [i, actual] of widths('가「나」｢다｣').entries())
+      near(actual, [1164, 600, 1164, 600, 584, 1164, 584][i]);
+    const law = '  수면비행선박을 건조하고자 하는 자는「선박안전법 시행규칙｣ 제29조에 따른 도면';
+    assert.equal(widths(law, 44508), law.length - 1);
     const prose = measure(meta, { tableCell: false, ratio: 95, spacing: -3 });
     near(prose('가')[0], 1164 * 0.95);
     assert.equal(prose('가나다', 3216), 3);
