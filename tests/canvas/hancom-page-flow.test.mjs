@@ -746,6 +746,16 @@ test('HWP5 표 앞의 꼬리말이나 쪽 번호가 줄보다 넓은 표를 밀�
   assert.equal(layout.anchors[0].rowIndex, 1);
   assert.equal(layout.anchors[0].y, gap.height);
   assert.equal(paragraph.afterControlUnit, undefined);
+  const hanging = measureInlineTableParagraph(
+    { ...paragraph, paragraphShape: { ...paragraph.paragraphShape, indent: -1500 } },
+    [{ tableNode: 9, unit: 2, height: 35, width: 101 }],
+    100,
+    measure,
+    { zeroWidthUnits: [0, 1], allowLineOverflow: true },
+  );
+  assert.equal(hanging.anchors[0].x, 10);
+  assert.equal(hanging.rows[1].paragraphX, 10);
+  assert.equal(hanging.anchors[0].unit, 2);
 
   // A 7,502-unit box has only 7,500 usable units, even at the exact box width.
   const width = 7502 / 75;

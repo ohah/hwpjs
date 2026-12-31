@@ -54,6 +54,14 @@ export function tableOuterWidth({ sourceGeometry }) {
   return hwpUnitPixels(sourceGeometry.geometry.width + left + right);
 }
 
+// The prefix already took the first line. Fit and place the table with the
+// same hanging offset without changing the paragraph used by the editor.
+export function hostBelowControlLine(host) {
+  const shape = host.paragraphShape;
+  if (!Number.isInteger(shape?.indent) || shape.indent >= 0) return host;
+  return { ...host, paragraphShape: { ...shape, indent: -shape.indent } };
+}
+
 /**
  * A table wider than the line stays on it only when nothing stands before it. After a header, a
  * footer, a page number or an object beside the text it goes below, and leaves a line without text:

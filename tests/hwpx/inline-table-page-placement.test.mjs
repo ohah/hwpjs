@@ -1,6 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { placeInlineTablePages } from '../../web/preview/inline-table-page-placement.mjs';
+import { hostBelowControlLine } from '../../web/preview/line-above-wide-table.mjs';
+import { inlineTableRowFitsPaper } from '../../web/preview/inline-table-row-fit.mjs';
+
+test('쪽 번호 다음 줄로 내려온 단독 표의 내어쓰기를 폭 검사와 최종 위치에 함께 적용한다', () => {
+  const host = {
+    text: '\ufffc',
+    paragraphShape: { alignment: 3, indent: -1500 },
+  };
+  const table = { section: 0, tableNode: 2 };
+  const referenceBoxes = { column: { x: 20, width: 200 }, paper: { x: 0, width: 240 } };
+  const layout = {
+    state: 'placed',
+    boxes: [
+      {
+        section: 0,
+        tableNode: 2,
+        pageOrdinal: 0,
+        x: 20,
+        y: 30,
+        width: 205,
+        height: 60,
+        referenceBoxes,
+      },
+    ],
+    rows: [{ section: 0, tableNode: 2, x: 24, y: 34 }],
+  };
+  const next = hostBelowControlLine(host);
+  const row = { inlineTableFit: { paragraphShape: next.paragraphShape, width: 205 } };
+  assert.equal(inlineTableRowFitsPaper(row, referenceBoxes), true);
+  const result = placeInlineTablePages(table, next, layout, 0);
+  assert.equal(result.boxes[0].x, 30);
+  assert.equal(result.rows[0].x, 34);
+  referenceBoxes.paper.width = 234;
+  assert.equal(inlineTableRowFitsPaper(row, referenceBoxes), false);
+  assert.equal(placeInlineTablePages(table, next, layout, 0).error, 'InlineTablePageWidthOverflow');
+  assert.equal(placeInlineTablePages(table, host, layout, 0).boxes[0].x, 20);
+  assert.equal(host.paragraphShape.indent, -1500);
+});
 
 test('isolated inline table follows paragraph alignment and refuses split or width overflow', () => {
   const table = { section: 0, tableNode: 2 };

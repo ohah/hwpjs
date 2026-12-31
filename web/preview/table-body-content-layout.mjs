@@ -69,7 +69,11 @@ import { fitFollowingInlineTable, withLinesAboveTables } from './lines-above-tab
 import { measureWholeTableHost } from './whole-table-host-flow.mjs';
 import { ownLineBelowTables, tableDeferral } from './own-line-below-table.mjs';
 import { holdsOnlyTables } from './tables-only-paragraph.mjs';
-import { lineAboveWideTable, tableOuterWidth } from './line-above-wide-table.mjs';
+import {
+  hostBelowControlLine,
+  lineAboveWideTable,
+  tableOuterWidth,
+} from './line-above-wide-table.mjs';
 
 // Source-ordered block tables; inline, captions and nested flow are separate.
 export function layoutTableBodyContent(
@@ -734,6 +738,8 @@ export function layoutTableBodyContent(
         if (remaining < 1) return unavailable('TablePagePlanLimit');
         remaining--;
         sequence.push(above);
+        if (siblings.length === 1 && first.inline && !columnZones)
+          first.host = hostBelowControlLine(first.host);
       }
       if (siblings.length > 1 && entries[siblings[0]].inlineFlow)
         sequence.push({ inlineTableIndices: siblings });
