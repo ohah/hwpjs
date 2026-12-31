@@ -113,7 +113,7 @@ export function hftCellSpacing(format, sourceAt, metrics, shape, { text, unit },
   // run even when the document assigns a different font to OTHER.
   const source = ch === '\u2007' ? sourceAt(shape.id, '가', 0) : sourceAt(shape.id, text, unit);
   const fallback =
-    humanCellWidth(format, sourceAt, source, shape, ch) ??
+    humanMyeongjoWidth(format, sourceAt, source, shape, ch) ??
     (shape.bold
       ? boldBatangWidth(format, sourceAt, shape, ch)
       : batangCellWidth(format, sourceAt, source, shape, ch));
@@ -315,7 +315,7 @@ function myeongjoFamily(format, source, englishName = 'HY Sinmyeongjo') {
 
 // The two faces share a name, but only the Latin TTF names a substitute.
 // In the Viewer PDF, syllables use HCRBatang and ASCII uses HCRDotum.
-export function humanCellWidth(format, sourceAt, source, shape, ch) {
+export function humanMyeongjoWidth(format, sourceAt, source, shape, ch) {
   if (
     source?.name !== '휴먼명조' ||
     shape.italic !== false ||

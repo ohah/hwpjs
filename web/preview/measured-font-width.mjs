@@ -11,7 +11,7 @@ import {
   dotumNumericMarks,
   dotumPunctuation,
   hcrDotumWidth,
-  humanCellWidth,
+  humanMyeongjoWidth,
   externalBatangPair,
   humanBatang,
 } from './hft-cell-spacing.mjs';
@@ -418,6 +418,10 @@ export function createMeasuredFontWidth(
         hcrDotumWidth(text) ?? (source.name === '굴림체' ? (gulimMarks[text] ?? null) : null);
       if (em !== null) return pixels() * em || null;
     }
+    if (source?.name === '휴먼명조' && (paragraph.tableCell || !paragraph.drawingText)) {
+      const em = humanMyeongjoWidth(content.format, sourceAt, source, shape, text);
+      if (em !== null) return pixels() * em || null;
+    }
     if (paragraph.tableCell) {
       if (
         source?.name === '한컴바탕' &&
@@ -437,9 +441,7 @@ export function createMeasuredFontWidth(
       }
       if (malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text))
         return pixels() * 0.97 || null;
-      const em =
-        humanCellWidth(content.format, sourceAt, source, shape, text) ??
-        batangCellWidth(content.format, sourceAt, source, shape, text);
+      const em = batangCellWidth(content.format, sourceAt, source, shape, text);
       if (em !== null) return pixels() * em || null;
     }
     if (!paragraph.tableCell && !paragraph.drawingText) {

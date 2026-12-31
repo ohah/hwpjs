@@ -1222,7 +1222,7 @@ test('명조 HFT 보통 본문 9pt에서 한컴이 인쇄한 한글과 영문의
   assert.notEqual(width({ ...hwp5, attributes: 0x41 })('가'), 12 * 0.97);
 });
 
-test('셀의 휴먼명조 HFT와 한컴바탕을 지정한 영문 TTF는 언어별 인쇄 폭과 자간을 따른다', () => {
+test('본문과 셀의 휴먼명조 HFT와 한컴바탕을 지정한 영문 TTF는 언어별 인쇄 폭과 자간을 따른다', () => {
   const name = '휴먼명조';
   const external = (face, type) => ({ face, type, isEmbedded: '0' });
   const serif = {
@@ -1278,10 +1278,10 @@ test('셀의 휴먼명조 HFT와 한컴바탕을 지정한 영문 TTF는 언어�
         ],
         characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
       });
-      return (text, bold = false, tableCell = { tableNode: 1, listNode: 2 }) =>
+      return (text, bold = false, tableCell = { tableNode: 1, listNode: 2 }, drawingText = false) =>
         width(
           { id: 1, height: 1200, bold, italic: false },
-          { text, tableCell },
+          { text, tableCell, drawingText },
           0,
           'text',
           text,
@@ -1300,6 +1300,8 @@ test('셀의 휴먼명조 HFT와 한컴바탕을 지정한 영문 TTF는 언어�
     ]) {
       assert.equal(cell(ch), 16 * em, ch);
       assert.equal(cell(ch, true), 16 * em, ch);
+      assert.equal(cell(ch, false, null), 16 * em, ch);
+      assert.equal(cell(ch, true, null), 16 * em, ch);
     }
     const spacing = hftCellSpacing(
       format,
@@ -1311,7 +1313,11 @@ test('셀의 휴먼명조 HFT와 한컴바탕을 지정한 영문 TTF는 언어�
     );
     assert.equal(spacing.width, 972 / 75);
     assert.equal(spacing.advance, 876 / 75);
-    assert.equal(cell('가', false, null), 16);
+    assert.equal(cell('가', false, null, true), 16);
+    assert.equal(
+      measure(undefined, { ...latin.metadata, substitute: null })('가', false, null),
+      16,
+    );
     assert.equal(measure(undefined, { ...latin.metadata, substitute: null })('가'), 16);
     assert.equal(measure({ ...hangul.metadata, substitute: {} })('가'), 16);
     assert.equal(
