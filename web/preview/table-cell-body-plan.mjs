@@ -1,6 +1,8 @@
 import { shownRowHeight } from './page-row-extents.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
+import { pageSequenceReference } from './page-sequence-reference.mjs';
+import { hwpUnitPixels } from './hwp-units.mjs';
 import { planPageableCellCuts } from './pageable-cell-cuts.mjs';
 import { paragraphCellOffset } from './paragraph-cell-offset-policy.mjs';
 import { paragraphTableStart } from './paragraph-table-start.mjs';
@@ -91,13 +93,40 @@ export function planCellTableBodyPages(
     (last.section !== hostFlow.section || last.paragraph !== hostFlow.paragraph);
   const capacity = body.height - prefixHeight;
   if (capacity <= 0) return unavailable('RepeatedHeaderTooTall');
+  const startPage = (prefix.pages.at(-1)?.ordinal ?? 0) + Number(Boolean(forceBreak));
+  let occupiedBottom = last && !forceBreak ? last.y + last.height : undefined;
   let firstCapacity =
-    last && !forceBreak
-      ? Math.max(
-          0,
-          Math.min(capacity, body.y + body.height - (last.y + last.height) - prefixHeight),
-        )
-      : capacity;
+    occupiedBottom === undefined
+      ? capacity
+      : Math.max(0, Math.min(capacity, body.y + body.height - occupiedBottom - prefixHeight));
+  if (pageOptions.rowY !== undefined && firstCapacity > 0) {
+    if (typeof pageOptions.rowY !== 'function') return unavailable('InvalidPageRowPosition');
+    const column =
+      (!forceBreak && last?.referenceBoxes.column) ||
+      pageSequenceReference(setting, startPage, pageOptions).boxes?.page;
+    if (!column) return unavailable('InvalidCellBodyPagination');
+    const y = occupiedBottom ?? column.y;
+    // Check just the leading edge. A full-height probe would also pick up
+    // objects further down, even when the table ends well above them.
+    const clear = pageOptions.rowY(
+      {
+        kind: 'gap',
+        section: table.section,
+        paragraph: table.hostParagraph,
+        height: Math.min(firstCapacity, hwpUnitPixels(1)),
+        cellFragment: 0,
+      },
+      { y, column, pageOrdinal: startPage, columnOrdinal: 0 },
+    );
+    if (!Number.isFinite(clear) || clear < y) return unavailable('InvalidPageRowPosition');
+    if (clear > y) {
+      occupiedBottom = Math.min(clear, column.y + column.height);
+      firstCapacity = Math.max(
+        0,
+        Math.min(firstCapacity, column.y + column.height - clear - prefixHeight),
+      );
+    }
+  }
   if (pageCapacities === undefined && isFootnoteColumnReservation(pageOptions.columnBottom)) {
     // When only the final line's trailing space crosses the page edge,
     // firstCapacity is already zero. Keep that limit and still calculate
@@ -112,9 +141,9 @@ export function planCellTableBodyPages(
       prefix.rows,
       pageOptions.columnBottom,
       {
-        firstPage: (prefix.pages.at(-1)?.ordinal ?? 0) + Number(Boolean(forceBreak)),
+        firstPage: startPage,
         prefixHeight,
-        occupiedBottom: last && !forceBreak && !trailingSpace ? last.y + last.height : undefined,
+        occupiedBottom: trailingSpace ? undefined : occupiedBottom,
         maxPages: pageOptions.maxPages,
         x: pageOptions.x,
         y: pageOptions.y,
@@ -174,7 +203,7 @@ export function planCellTableBodyPages(
           origin,
           padding,
           prefixRows: prefix.rows,
-          firstPage: (prefix.pages.at(-1)?.ordinal ?? 0) + Number(Boolean(forceBreak)),
+          firstPage: startPage,
           x: pageOptions.x,
           y: pageOptions.y,
           gap: pageOptions.gap,
@@ -242,8 +271,7 @@ export function planCellTableBodyPages(
         : {}),
     });
   }
-  const firstPage =
-    (prefix.pages.at(-1)?.ordinal ?? 0) + Number(Boolean(forceBreak || cuts.firstPageSkipped));
+  const firstPage = startPage + Number(Boolean(cuts.firstPageSkipped));
   const minimumRowPage = (row) => {
     const supplied = pageOptions.minimumRowPage === undefined ? 0 : pageOptions.minimumRowPage(row);
     if (!Number.isSafeInteger(supplied) || supplied < 0) return NaN;

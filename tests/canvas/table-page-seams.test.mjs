@@ -723,6 +723,98 @@ const tableForNotes = (host, count, whole = false) => {
     origin: { x: 0, y: 0 },
   };
 };
+test('앞 문단의 개체 아래에 남는 높이로 셀 표의 첫 조각을 나눈다', () => {
+  const run = (clearance, options = {}) =>
+    layoutMandatoryCellBreakTable(
+      [tableForNotes(2, 6)],
+      [{ kind: 'gap', section: 0, paragraph: 0, height: 10 }, { tableIndex: 0 }],
+      notePaper,
+      [noteFlow(0), noteFlow(2)],
+      {
+        rowY(row, { y, column, pageOrdinal }) {
+          if (row.paragraph !== 2 || pageOrdinal !== 0 || !row.height) return y;
+          return Math.max(y, column.y + clearance);
+        },
+        ...options,
+      },
+    );
+  for (const options of [{}, { columnBottom: noteReservation([]) }]) {
+    const result = run(35, options);
+    assert.equal(result.state, 'placed', result.error);
+    assert.equal(result.pages.length, 2);
+    const rows = result.rows.filter((r) => r.kind === 'text');
+    assert.deepEqual(
+      rows.map((r) => r.text),
+      ['0', '1', '2', '3', '4', '5'],
+    );
+    assert.deepEqual(
+      rows.map((r) => r.pageOrdinal),
+      [0, 0, 0, 1, 1, 1],
+    );
+    // The outer frame and the measured cell each start 2px below their owner.
+    near(result.boxes[0].y, result.pages[0].page.y + 35 + 2 + 2);
+  }
+  assert.deepEqual(run(5), run(10));
+  assert.equal(run(100).boxes[0].pageOrdinal, 1);
+  assert.equal(run(NaN).error, 'InvalidPageRowPosition');
+});
+
+test('개체를 피하는 함수가 표를 옮기지 않으면 분할 셀의 세로 정렬도 같다', async () => {
+  const { layoutTableBodyContent } =
+    await import('../../web/preview/table-body-content-layout.mjs');
+  const content = tableBody();
+  const table = content.tables[0];
+  table.pagination.page_break = 'cell';
+  table.sourceGeometry.geometry.height = 140 * 75;
+  table.cells[0].height = table.sourceGeometry.geometry.height;
+  table.cells[0].sourceVerticalAlignment = 1;
+  content.paragraphs[1].text = '가\n나\n다\n라';
+  const rows = (options) => {
+    const result = layoutTableBodyContent(
+      content,
+      (text) => ({ width: text.length * 10, height: 15 }),
+      100,
+      options,
+    );
+    assert.equal(result.state, 'paginated', result.error);
+    return result.rows
+      .filter((row) => row.tableNode === 9 && row.text)
+      .map((row) => [row.text, row.pageOrdinal, row.y]);
+  };
+  const expected = rows({});
+  assert.deepEqual(
+    expected.map((row) => row[1]),
+    [0, 0, 0, 0],
+  );
+  assert.deepEqual(rows({ rowY: (_, { y }) => y }), expected);
+});
+
+test('쪽 나눔 뒤의 표는 새 쪽에서만 개체 공간을 빼고 다음 조각에 반복하지 않는다', () => {
+  const run = (clearance) =>
+    layoutMandatoryCellBreakTable(
+      [tableForNotes(2, 6)],
+      [{ kind: 'gap', section: 0, paragraph: 0, height: 10 }, { tableIndex: 0 }],
+      notePaper,
+      [noteFlow(0), { ...noteFlow(2), page_break: true }],
+      {
+        rowY(row, { y, column, pageOrdinal }) {
+          if (row.paragraph !== 2 || pageOrdinal !== 1) return y;
+          return Math.max(y, column.y + clearance);
+        },
+      },
+    );
+  for (const [clearance, start] of [
+    [35, 1],
+    [100, 2],
+  ]) {
+    const page = run(clearance);
+    assert.equal(page.state, 'placed', page.error);
+    assert.equal(page.boxes[0].pageOrdinal, start);
+    assert.equal(page.boxes.at(-1).pageOrdinal, start + 1);
+    assert.equal(page.rows.filter((row) => row.kind === 'text').length, 6);
+  }
+});
+
 test('본문의 마지막 글자는 맞고 뒤 간격만 넘칠 때 셀 분할은 다음 쪽에서 시작한다', () => {
   const { table, measured } = tableForNotes(2, 1);
   const plan = planCellTableBodyPages(table, measured, notePaper, noteFlow(2), {

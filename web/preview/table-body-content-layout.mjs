@@ -330,7 +330,17 @@ export function layoutTableBodyContent(
       ) &&
       !(geometry.vertical_offset !== 0 && paragraphCellOffset(table) === null) &&
       ![0, 1].includes(source.vertical_relative) &&
-      !cellCutBodyOptionsError({ columnZones, rowY, columnBottom }) &&
+      !cellCutBodyOptionsError(
+        { columnZones, rowY, columnBottom },
+        {
+          // Repeated headings are measured and replayed apart from the
+          // fragments. Keep their existing alignment on positioned pages.
+          positionedRows: !(
+            table.pagination.repeat_header &&
+            table.cells.some((cell) => cell.row === 0 && cell.sourceMargin.header)
+          ),
+        },
+      ) &&
       !flows.some((flow) => flow.column_break === true);
     let measured = hasChildren
       ? measureNestedTable(measurementContent, table, measure, {
