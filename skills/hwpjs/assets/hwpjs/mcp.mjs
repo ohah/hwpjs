@@ -54982,7 +54982,7 @@ function decodeEquationStyles(bytes) {
 		if (row.size_error !== void 0 && row.size_error !== null && (typeof row.size_error !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(row.size_error) || row.source_size !== null)) return fail();
 		const size = row.source_size;
 		if (row.inline_margins != null && (!size || !validInlineEquationMargins(row.inline_margins))) return fail();
-		if (row.affect_line_spacing != null && (typeof row.affect_line_spacing !== "boolean" || row.inline_margins == null)) return fail();
+		for (const flag of [row.affect_line_spacing, row.empty_version]) if (flag != null && (typeof flag !== "boolean" || row.inline_margins == null)) return fail();
 		if (size !== void 0 && size !== null) {
 			if (!size || typeof size !== "object" || Array.isArray(size) || !uint(size.node) || size.node <= row.node || sizes.has(size.node) || !uint(size.other_attributes) || !uint(size.direct_children) || row.error_name !== null || [
 				"width",
