@@ -5,6 +5,47 @@ import { hwpUnitPixels } from './hwp-units.mjs';
 // HCRDotum widths in the Mac viewer's print output.
 export const dotumNumericMarks = Object.freeze({ '-': 0.466, ',': 0.258, '.': 0.27 });
 
+export const dotumPunctuation = {
+  '(': 0.313,
+  ')': 0.313,
+  '*': 0.498,
+  ',': dotumNumericMarks[','],
+  '.': dotumNumericMarks['.'],
+  '/': 0.374,
+};
+
+// Widths in thousandths of an em. A space advances half an em in the
+// printed line, including when the PDF font's own space is narrower.
+const dotumUpper = [
+  654, 664, 633, 701, 625, 609, 645, 694, 317, 515, 664, 584, 826, 728, 676, 660, 681, 683, 617,
+  573, 702, 594, 897, 607, 581, 584,
+];
+const dotumLower = [
+  563, 581, 513, 578, 567, 336, 563, 594, 271, 268, 559, 258, 919, 595, 582, 552, 552, 427, 513,
+  349, 595, 469, 760, 483, 466, 479,
+];
+const hcrDotumMarks = {
+  ...dotumPunctuation,
+  ':': 0.312,
+  ';': 0.312,
+  '+': 0.548,
+  '-': dotumNumericMarks['-'],
+  '%': 0.853,
+  '[': 0.338,
+  ']': 0.329,
+  '?': 0.57,
+  _: 0.532,
+  '·': 0.294,
+  '~': 0.546,
+};
+export function hcrDotumWidth(text) {
+  if (/^[가-힣]$/.test(text)) return 0.97;
+  if (/^[A-Z]$/.test(text)) return dotumUpper[text.charCodeAt(0) - 65] / 1000;
+  if (/^[a-z]$/.test(text)) return dotumLower[text.charCodeAt(0) - 97] / 1000;
+  if (/^[0-9]$/.test(text)) return 0.55;
+  return hcrDotumMarks[text] ?? null;
+}
+
 // Viewer prints these external TTF runs in HCR Batang (14.55 pt at 15 pt).
 // The HFT with the same name has different wrap points.
 export function humanBatang(format, { metadata }, text) {
@@ -71,13 +112,15 @@ export function hftCellSpacing(format, sourceAt, metrics, shape, { text, unit },
   // The fixed-width space is a control. Its quarter em belongs to the
   // run even when the document assigns a different font to OTHER.
   const source = ch === '\u2007' ? sourceAt(shape.id, '가', 0) : sourceAt(shape.id, text, unit);
-  const batang = shape.bold
-    ? boldBatangWidth(format, sourceAt, shape, ch)
-    : batangCellWidth(format, sourceAt, source, shape, ch);
-  if (shape.bold && batang === null) return null;
-  if (batang === null && !externalHftDotum(format, source)) return null;
+  const fallback =
+    humanCellWidth(format, sourceAt, source, shape, ch) ??
+    (shape.bold
+      ? boldBatangWidth(format, sourceAt, shape, ch)
+      : batangCellWidth(format, sourceAt, source, shape, ch));
+  if (shape.bold && fallback === null) return null;
+  if (fallback === null && !externalHftDotum(format, source)) return null;
   const em =
-    batang ??
+    fallback ??
     (/[가-힣]/u.test(ch)
       ? 1
       : /[0-9]/.test(ch)
@@ -91,7 +134,7 @@ export function hftCellSpacing(format, sourceAt, metrics, shape, { text, unit },
   // Do not infer a document width from a Canvas fallback or a stretched glyph.
   if (units < 4 || Math.abs(width - hwpUnitPixels(units)) > 1e-6) return null;
   const steps =
-    batang !== null || dotumNumericMarks[ch] ? Math.round(units / 4) : Math.floor(units / 4);
+    fallback !== null || dotumNumericMarks[ch] ? Math.round(units / 4) : Math.floor(units / 4);
   const delta = characterSpacingDelta(steps, percent);
   if (delta === null) return null;
   return {
@@ -230,7 +273,7 @@ function sinmyeongjo(format, source) {
   return myeongjoFamily(format, source);
 }
 
-function myeongjoFamily(format, source) {
+function myeongjoFamily(format, source, englishName = 'HY Sinmyeongjo') {
   const { font, typeInfo, attributes, defaultName } = source.metadata;
   if (font?.binaryItemIDRef) return false;
   if (format === 'hwpx')
@@ -248,8 +291,63 @@ function myeongjoFamily(format, source) {
   return (
     format === 'hwp5' &&
     ((attributes === 0x42 && !defaultName) ||
-      (attributes === 0x62 && defaultName === 'HY Sinmyeongjo')) &&
+      (attributes === 0x62 && defaultName === englishName)) &&
     typeInfo.every((value, index) => value === (index === 0 ? 1 : 0))
+  );
+}
+
+// The two faces share a name, but only the Latin TTF names a substitute.
+// In the Viewer PDF, syllables use HCRBatang and ASCII uses HCRDotum.
+export function humanCellWidth(format, sourceAt, source, shape, ch) {
+  if (
+    source?.name !== '휴먼명조' ||
+    shape.italic !== false ||
+    typeof shape.bold !== 'boolean' ||
+    (source.language !== 'hangul' && source.language !== 'latin')
+  )
+    return null;
+  const hangul = source.language === 'hangul' ? source : sourceAt(shape.id, '가', 0);
+  const latin = source.language === 'latin' ? source : sourceAt(shape.id, 'A', 0);
+  if (
+    hangul?.name !== '휴먼명조' ||
+    latin?.name !== '휴먼명조' ||
+    !plainHft(format, hangul) ||
+    !myeongjoFamily(format, hangul, 'Human Myeongjo') ||
+    !latinHumanSubstitute(format, latin)
+  )
+    return null;
+  return hcrDotumWidth(ch);
+}
+
+function latinHumanSubstitute(format, { name, metadata }) {
+  const sub = metadata?.substitute;
+  if (!sub || metadata.defaultName) return false;
+  const info = metadata.typeInfo;
+  if (format === 'hwpx') {
+    const font = metadata.font;
+    return (
+      metadata.format === format &&
+      font?.face === name &&
+      sub.face === '한컴바탕' &&
+      [font, sub].every(
+        (face) =>
+          face.type === 'TTF' && ['0', 'false'].includes(face.isEmbedded) && !face.binaryItemIDRef,
+      ) &&
+      info?.familyType === 'FCAT_GOTHIC' &&
+      info.weight === '5' &&
+      info.proportion === '4'
+    );
+  }
+  return (
+    format === 'hwp5' &&
+    metadata.attributes === 0xc1 &&
+    sub.kind === 1 &&
+    sub.name === '한컴바탕' &&
+    Array.isArray(info) &&
+    info.length === 10 &&
+    info[0] === 2 &&
+    info[2] === 5 &&
+    info[3] === 4
   );
 }
 

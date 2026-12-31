@@ -6,6 +6,7 @@ import {
 } from '../../web/preview/document-character-advance.mjs';
 import { canvasGlyphGeometry, paintCanvasGlyph } from '../../web/preview/canvas-glyph-geometry.mjs';
 import { createMeasuredFontWidth } from '../../web/preview/measured-font-width.mjs';
+import { hftCellSpacing } from '../../web/preview/hft-cell-spacing.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
 
@@ -1167,6 +1168,110 @@ test('명조 HFT 보통 본문 9pt에서 한컴이 인쇄한 한글과 영문의
   }
   assert.notEqual(width({ ...hwpx, font: { ...hwpx.font, isEmbedded: '1' } })('가'), 12 * 0.97);
   assert.notEqual(width({ ...hwp5, attributes: 0x41 })('가'), 12 * 0.97);
+});
+
+test('셀의 휴먼명조 HFT와 한컴바탕을 지정한 영문 TTF는 언어별 인쇄 폭과 자간을 따른다', () => {
+  const name = '휴먼명조';
+  const external = (face, type) => ({ face, type, isEmbedded: '0' });
+  const serif = {
+    familyType: 'FCAT_MYUNGJO',
+    weight: '0',
+    proportion: '0',
+    contrast: '0',
+    strokeVariation: '0',
+    armStyle: '0',
+    letterform: '0',
+    midline: '0',
+    xHeight: '0',
+  };
+  for (const format of ['hwp5', 'hwpx']) {
+    const xml = format === 'hwpx';
+    const hangul = {
+      language: 'hangul',
+      id: 0,
+      name,
+      metadata: xml
+        ? { format, font: external(name, 'HFT'), typeInfo: serif, substitute: null }
+        : {
+            attributes: 0x62,
+            defaultName: 'Human Myeongjo',
+            typeInfo: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            substitute: null,
+          },
+    };
+    const latin = {
+      language: 'latin',
+      id: 0,
+      name,
+      metadata: xml
+        ? {
+            format,
+            font: external(name, 'TTF'),
+            typeInfo: { familyType: 'FCAT_GOTHIC', weight: '5', proportion: '4' },
+            substitute: external('한컴바탕', 'TTF'),
+          }
+        : {
+            attributes: 0xc1,
+            typeInfo: [2, 1, 5, 4, 0, 1, 1, 1, 1, 1],
+            substitute: { name: '한컴바탕', kind: 1 },
+          },
+    };
+    const measure = (ko = hangul.metadata, en = latin.metadata) => {
+      const width = createMeasuredFontWidth({
+        format,
+        fontFaces: [hangul, latin],
+        fontFaceMetadata: [
+          { ...hangul, ...ko },
+          { ...latin, ...en },
+        ],
+        characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      });
+      return (text, bold = false, tableCell = { tableNode: 1, listNode: 2 }) =>
+        width(
+          { id: 1, height: 1200, bold, italic: false },
+          { text, tableCell },
+          0,
+          'text',
+          text,
+          '16px serif',
+        );
+    };
+    const cell = measure();
+    for (const [ch, em] of [
+      ['가', 0.97],
+      ['/', 0.374],
+      ['(', 0.313],
+      ['1', 0.55],
+      ['-', 0.466],
+      ['[', 0.338],
+      ['.', 0.27],
+    ]) {
+      assert.equal(cell(ch), 16 * em, ch);
+      assert.equal(cell(ch, true), 16 * em, ch);
+    }
+    const spacing = hftCellSpacing(
+      format,
+      (_, ch) => (ch === '가' ? hangul : latin),
+      { spacingPercent: () => -10 },
+      { id: 1, height: 1000, bold: false, italic: false },
+      { text: '가', unit: 0 },
+      970 / 75,
+    );
+    assert.equal(spacing.width, 972 / 75);
+    assert.equal(spacing.advance, 876 / 75);
+    assert.equal(cell('가', false, null), 16);
+    assert.equal(measure(undefined, { ...latin.metadata, substitute: null })('가'), 16);
+    assert.equal(measure({ ...hangul.metadata, substitute: {} })('가'), 16);
+    assert.equal(
+      measure(undefined, {
+        ...latin.metadata,
+        substitute: xml
+          ? { ...latin.metadata.substitute, binaryItemIDRef: 'embedded' }
+          : { name: '한컴바탕', kind: 2 },
+      })('가'),
+      16,
+    );
+  }
 });
 
 test('한컴바탕 외부 고딕 TTF 셀에서 한글 여섯 자와 공백이 비고 칸에 들어간다', () => {
