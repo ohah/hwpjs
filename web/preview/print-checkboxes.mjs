@@ -3,8 +3,7 @@ import { inlineCheckBoxIndex, checkBoxPositionKey } from './checkbox-inline-layo
 import {
   choiceCaptionOutside,
   choiceCaptionText,
-  FORM_CHOICE_GAP,
-  FORM_CHOICE_SIZE,
+  sourceChoiceMetrics,
   FORM_COMBO_TEXT_CUT,
   FORM_TEXT_CLIP,
   FORM_TEXT_LEFT,
@@ -267,7 +266,7 @@ export function assertPrintFormCaption(ctx, { form, width, height }, key) {
     if (!label) return;
     ctx.textAlign = button ? 'center' : 'left';
     const x = choice
-      ? Math.min(FORM_CHOICE_SIZE, width, height) + FORM_CHOICE_GAP
+      ? sourceChoiceMetrics(choice, form.fontHeight, width, height).captionX
       : button
         ? width / 2
         : (form.textOffset ?? FORM_TEXT_LEFT);

@@ -19,7 +19,15 @@ export function paintHwp5Form(ctx, item, x, y) {
   if (item.checkBox) {
     paintSourceCheckBox(
       ctx,
-      { x, y, width: item.width, height: item.height, font: item.font, checkBox: item.checkBox },
+      {
+        x,
+        y,
+        width: item.width,
+        height: item.height,
+        font: item.font,
+        fontHeight: item.fontHeight,
+        checkBox: item.checkBox,
+      },
       0,
     );
     return true;

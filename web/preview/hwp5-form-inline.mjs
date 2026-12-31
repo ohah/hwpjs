@@ -210,6 +210,7 @@ export function inlineHwp5FormIndex(
         wordWrap,
         lineHeight: autoSizeFrame?.lineHeight ?? lineHeight,
         font,
+        ...(checkBox ? { fontHeight: autoSizeContext.fontHeight } : {}),
         foreground,
         background,
         checkBox,

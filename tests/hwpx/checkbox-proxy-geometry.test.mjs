@@ -86,6 +86,88 @@ test('선택 상자의 이중 앰퍼샌드는 한 글자로 측정하고 그리�
   assert.deepEqual(seen.at(-1), ['measure', 'R&&D']);
 });
 
+test('흰 바탕 선택 상자의 글자 크기별 테두리와 캡션 시작점을 인쇄 검사에서도 쓴다', () => {
+  const painted = [];
+  const ctx = {
+    save() {},
+    restore() {},
+    beginPath() {},
+    rect() {},
+    clip() {},
+    fillRect() {},
+    moveTo(x, y) {
+      painted.push(['move', x, y]);
+    },
+    lineTo(x, y) {
+      painted.push(['line', x, y]);
+    },
+    stroke() {
+      painted.push(['tick', this.strokeStyle, this.lineWidth]);
+    },
+    strokeRect(x, y, w, h) {
+      painted.push(['rect', this.strokeStyle, this.lineWidth, x, y, w, h]);
+    },
+    fillText(s, x, y) {
+      painted.push([s, x, y]);
+    },
+    measureText() {
+      return {
+        actualBoundingBoxLeft: 0,
+        actualBoundingBoxRight: 22,
+        actualBoundingBoxAscent: 6,
+        actualBoundingBoxDescent: 5,
+      };
+    },
+  };
+  const checkBox = {
+    kind: 'check_button',
+    caption: '기술',
+    state: 'CHECKED',
+    foreColor: '#000000',
+    backStyle: 'OPAQUE',
+    backColor: '#FFFFFF',
+  };
+  const box = {
+    x: 0,
+    y: 8,
+    width: 40,
+    height: 24,
+    font: '10pt serif',
+    fontHeight: (10 * 96) / 72,
+    checkBox,
+  };
+  const verify = () =>
+    assertPrintFormCaption(ctx, { form: box, width: box.width, height: box.height }, 'size');
+  const draw = () => {
+    painted.length = 0;
+    paintSourceCheckBox(ctx, box, 3);
+  };
+  draw();
+  assert.deepEqual(painted[0], ['rect', '#808080', 1, 0.5, 10, 14, 14]);
+  assert.deepEqual(painted.at(-2), ['tick', '#000000', 2.4]);
+  assert.deepEqual(painted.at(-1), ['기술', 17.2, 17]);
+  verify();
+  box.width = 38;
+  assert.throws(verify, /PrintCheckBoxCaptionOutsideFrame:size/);
+  Object.assign(checkBox, { kind: 'check_box', state: 'UNCHECKED', backColor: '#ffffff' });
+  Object.assign(box, { font: '9pt serif', fontHeight: 12 });
+  draw();
+  assert.deepEqual(painted, [
+    ['rect', '#808080', 1, 0.5, 11.25, 11.5, 11.5],
+    ['기술', 14.6, 17],
+  ]);
+  verify();
+  box.width = 1297 / 75;
+  draw();
+  assert.equal(painted.length, 1);
+  verify();
+  box.width = 45;
+  checkBox.foreColor = '#aa0000';
+  draw();
+  assert.deepEqual(painted[0], ['rect', '#aa0000', 1, 0.5, 9.5, 15, 15]);
+  assert.deepEqual(painted.at(-1), ['기술', 20, 17]);
+});
+
 test('표시 영역 밖의 선택 상자 캡션은 PDF 글자 층에 남기지 않고 일부만 보이는 캡션은 검사한다', () => {
   let stroke = 0,
     overhang = 0;

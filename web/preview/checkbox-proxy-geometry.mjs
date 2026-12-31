@@ -38,6 +38,7 @@ export function checkBoxProxyBoxes(content, layout, measuredBoxes) {
         width: source.width,
         height: source.height,
         font: source.font,
+        fontHeight: source.fontHeight,
         sourceSized: true,
         checkBox,
       });
