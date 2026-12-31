@@ -301,8 +301,13 @@ export async function capturePrintPages(
         // Setting the backing dimensions clears state and pixels for every sheet.
         pageCanvas.width = pixelWidth;
         pageCanvas.height = pixelHeight;
-        const target = pageCanvas.getContext('2d', { alpha: false });
+        // Match the sheet renderer's text rasterization. An opaque drawing
+        // context can change glyph edges even for identical fonts and transforms.
+        const target = pageCanvas.getContext('2d', { alpha: true });
         if (!target || target.isContextLost?.()) throw Error('PrintCanvasContextUnavailable');
+        // Cover the rounded backing size before applying any page transform.
+        target.fillStyle = '#ffffff';
+        target.fillRect(0, 0, pixelWidth, pixelHeight);
         target.direction = measurement.dir;
         const letters = recordPageText(target);
         const evidence = batch.paintPage(page, target);

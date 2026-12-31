@@ -76,7 +76,8 @@ function host(t, onPage) {
     constructor(width, height) {
       Object.assign(this, { kind: 'paper', width, height });
     }
-    getContext() {
+    getContext(kind, options) {
+      if (!this.context) calls.push([this.kind, 'getContext', kind, options]);
       return (this.context ??= context(this));
     }
     async convertToBlob({ type }) {
@@ -147,6 +148,23 @@ test('a document with an object no print check covers is printed as the screen s
     job.pages.length,
   );
   assert.ok(!calls.some(([, name]) => name === 'strokeRect'));
+});
+
+test('직접 인쇄하는 글자는 화면과 같은 알파 채널을 쓰고 매 쪽의 끝 픽셀까지 흰 종이에 그린다', async (t) => {
+  const { document, calls } = host(t);
+  const target = editor(text(150));
+  target.readResource = async ({ kind }) =>
+    kind === 'master-pages' ? { pages: { masters: [] } } : { error: 'Unused' };
+  const job = await capturePrintPages(target, document, { scale: 2, encoding: 'jpeg' });
+  assert.ok(!job.asShown);
+  assert.ok(job.pages.length > 1);
+  const paper = calls.filter(([kind]) => kind === 'paper');
+  assert.deepEqual(paper[0], ['paper', 'getContext', '2d', { alpha: true }]);
+  const sheets = paper.filter(
+    ([, name, x, y, w, h]) => name === 'fillRect' && x === 0 && y === 0 && w === 1588 && h === 2246,
+  );
+  assert.equal(sheets.length, job.pages.length);
+  assert.ok(paper.indexOf(sheets[0]) < paper.findIndex(([, name]) => name === 'setTransform'));
 });
 
 test('a document without pages keeps its first reason', async (t) => {
