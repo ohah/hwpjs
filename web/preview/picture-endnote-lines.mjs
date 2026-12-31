@@ -3,12 +3,50 @@ import { plainDocumentTextInkHeight } from './document-text-page-fit.mjs';
 import { moveLayoutRow } from './layout-world-offset.mjs';
 import { projectNoteFlowPictures } from './note-picture-projection.mjs';
 
-// A picture owned by a group stays with the unsplit scene. Every floating
-// picture needs its own measured placement before the lines can move.
-export function notePicturesBound(pictures, placements = []) {
+// Called after groupedLayoutCoverage has accounted for the descendants.
+// The painted picture must move with one inline group, within its frame.
+function pictureInGroup(picture, groups) {
+  const owner = picture.owner;
+  if (!owner || !groups || picture.paragraph !== owner.paragraph) return false;
+  const roots = groups.containers.filter(
+    (root) => root.section === picture.section && root.containerNode === owner.anchorNode,
+  );
+  const layers = groups.layers.filter((layer) => layer.picture === picture);
+  if (roots.length !== 1 || layers.length !== 1) return false;
+  const [root] = roots;
+  if (root.paragraph !== owner.paragraph || root.unit !== owner.anchorUnit) return false;
+  const frame = root.outerRectangle;
+  const bounds = layers[0].visualBounds;
+  // Rendering transforms retain fractions of a HWPUNIT. Compare edges
+  // relative to the container, in the integer units used by its source.
+  for (const [axis, size] of [
+    ['x', 'width'],
+    ['y', 'height'],
+  ]) {
+    const extent = frame?.[size],
+      span = bounds?.[size],
+      start = bounds?.[axis] - frame?.[axis];
+    if (
+      ![extent, span, start].every(Number.isFinite) ||
+      extent <= 0 ||
+      span <= 0 ||
+      Math.round(start * 75) < 0 ||
+      Math.round((start + span - extent) * 75) > 0
+    )
+      return false;
+  }
+  return true;
+}
+
+// Every floating picture needs its own measured placement before the lines can move.
+export function notePicturesBound(pictures, placements = [], groups) {
   const floating = new Map();
   for (const picture of pictures) {
-    if (picture.owner?.anchorNode !== picture.pictureNode || picture.caption != null) return false;
+    if (picture.caption != null) return false;
+    if (picture.owner?.anchorNode !== picture.pictureNode) {
+      if (!pictureInGroup(picture, groups)) return false;
+      continue;
+    }
     if (picture.geometry?.treatAsCharacter === true) continue;
     if (picture.geometry?.treatAsCharacter !== false || floating.has(picture.pictureNode))
       return false;

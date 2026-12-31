@@ -66,7 +66,7 @@ export function notePageScenes(
     paintedPages.get(owners[0].ordinal).push(box);
   }
   const scenePages = [];
-  let needsLineFit = false;
+  const needsLineFit = new Set();
   for (const [index, page] of layout.pages.entries()) {
     if (
       page.ordinal !== index ||
@@ -104,9 +104,7 @@ export function notePageScenes(
       )
         return fail('InvalidGroupedNoteGeometry');
       if (columnParagraphs?.has(last.paragraph)) {
-        if (layout.flowPictures?.some((p) => p.pageOrdinal === page.ordinal))
-          return fail('InvalidGroupedNoteGeometry');
-        needsLineFit = true;
+        needsLineFit.add(index);
       } else if (
         !columnParagraphs &&
         continuationParagraphs?.has(last.paragraph) &&
@@ -171,8 +169,8 @@ export function notePageScenes(
     if (scenePages.reduce((sum, p) => sum + p[key].length, 0) !== (layout[key]?.length ?? 0))
       return fail('AmbiguousGroupedNotePageOwner');
   }
-  const lines = columnParagraphs && endnoteLineScenes(scenePages, columnParagraphs);
-  if (needsLineFit && !lines) return fail('InvalidGroupedNoteGeometry');
+  const lines = columnParagraphs && endnoteLineScenes(scenePages, columnParagraphs, needsLineFit);
+  if (needsLineFit.size && !lines) return fail('InvalidGroupedNoteGeometry');
   return {
     state: 'measured',
     scenePages: lines || scenePages,

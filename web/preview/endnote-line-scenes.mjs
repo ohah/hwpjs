@@ -5,13 +5,15 @@ import { moveCurvePlacement } from './curve-world-offset.mjs';
 
 // A measured column is only a width reference. Let the remaining space in
 // the actual column decide which complete lines fit there.
-export function endnoteLineScenes(scenes, paragraphs) {
+export function endnoteLineScenes(scenes, paragraphs, needsLineFit) {
   const result = [];
-  for (const scene of scenes) {
+  for (const [index, scene] of scenes.entries()) {
     if (scene.boxes.length || scene.numberPrefixes.length) return null;
     if (scene.flowPictures.length) {
       const parts = pictureEndnoteLines(scene, paragraphs);
-      if (!parts) return null;
+      // A line sharing a picture cannot discard its trailing spacing.
+      if (!parts || (needsLineFit?.has(index) && parts.at(-1)?.pageFitHeight === undefined))
+        return null;
       for (const part of parts) result.push(part);
       continue;
     }

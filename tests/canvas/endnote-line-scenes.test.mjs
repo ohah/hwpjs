@@ -226,6 +226,30 @@ test('only direct, fully measured note pictures can be split across columns', ()
   assert.equal(notePicturesBound([{ ...source, owner: { anchorNode: 4 } }], [placed]), false);
 });
 
+test('글자처럼 배치한 묶음의 그림은 원래 앵커와 그리는 영역을 함께 대조한다', () => {
+  const scene = makeScene();
+  const picture = {
+    section: 0,
+    paragraph: 2,
+    pictureNode: 12,
+    owner: { anchorNode: 10, paragraph: 2, anchorUnit: 0 },
+  };
+  const visualBounds = { ...scene.placedContainers[0].outerRectangle, height: 18.0003 };
+  const layer = { picture, visualBounds };
+  const placed = { containers: scene.placedContainers, layers: [layer] };
+  const bound = (extra) => notePicturesBound([picture], [], { ...placed, ...extra });
+  assert.equal(bound(), true);
+  assert.equal(bound({ layers: [] }), false);
+  assert.equal(bound({ layers: [layer, layer] }), false);
+  assert.equal(bound({ containers: [...placed.containers, ...placed.containers] }), false);
+  assert.equal(
+    bound({ layers: [{ picture, visualBounds: { ...visualBounds, height: 18.1 } }] }),
+    false,
+  );
+  for (const fields of [{ paragraph: 3 }, { unit: 1 }, { section: 1 }, { containerNode: 11 }])
+    assert.equal(bound({ containers: [{ ...placed.containers[0], ...fields }] }), false);
+});
+
 function pictureScene() {
   const scene = makeScene();
   scene.rows.pop();
@@ -299,6 +323,22 @@ test('a wrapping picture follows the marker and every line it covers across a co
   assert.deepEqual(scene, before);
   scene.flowPictures[0].flow.outsideMargins[2] = 375;
   assert.equal(endnoteLineScenes([scene], direct).length, 1);
+});
+
+test('단 끝의 줄 간격만 넘으면 그림에서 분리된 마지막 줄의 표시 높이를 사용한다', () => {
+  const scene = pictureScene();
+  Object.assign(scene.rows[2], { textHeight: 12, textTop: 0 });
+  const fit = () => endnoteLineScenes([scene], direct, new Set([0]));
+  assert.equal(fit(), null);
+  scene.flowPictures[0].rectangle.height = 16;
+  assert.equal(fit().at(-1).pageFitHeight, 12);
+  assert.equal(fit().at(-1).rows[0].height, 20);
+  assert.deepEqual(
+    fit().map((s) => s.flowPictures.length),
+    [0, 1, 0],
+  );
+  scene.flowPictures[0].flow.outsideMargins[3] = 75;
+  assert.equal(fit(), null);
 });
 
 test('위아래 배치 그림만 든 미주 문단은 표식 줄을 그림 아래에 더하지 않는다', () => {
@@ -589,6 +629,53 @@ test('a column with a final empty body line leaves room for a measured endnote e
     ],
   );
   assert.equal(pair.noteSeparators[0].y, top + 64);
+  const label = (ink) => {
+    const title = notes[0].rows[0];
+    return appendBodyEndnotes(
+      body,
+      [
+        {
+          ...notes[0],
+          height: 58,
+          paragraphs: [1, 2],
+          rows: [
+            {
+              ...title,
+              height: 38,
+              textTop: 0,
+              textHeight: ink,
+              paragraphShape: { spacingFormat: 'hwpx' },
+            },
+            notes[1].rows[0],
+          ],
+        },
+      ],
+      policy,
+      separator,
+      setting,
+      [0, 1, 2].map((paragraph) => ({
+        section: 0,
+        paragraph,
+        column_break: false,
+        page_break: false,
+      })),
+      100,
+      undefined,
+      context,
+    );
+  };
+  const fitsLabel = label(32);
+  assert.equal(fitsLabel.state, 'paginated', fitsLabel.error);
+  assert.deepEqual(
+    fitsLabel.rows
+      .filter((r) => r.kind === 'text' && r.paragraph !== 0)
+      .map((r) => [r.columnOrdinal, r.y - top, r.height]),
+    [
+      [0, 67, 38],
+      [1, 0, 20],
+    ],
+  );
+  assert.equal(label(34).rows.find((r) => r.kind === 'text' && r.paragraph === 1).columnOrdinal, 1);
   const fits = place(32);
   assert.deepEqual(
     fits.rows

@@ -1,6 +1,7 @@
 import { projectNoteFlowPictures } from './note-picture-projection.mjs';
 import { moveLayoutRow, moveLayoutPlacement } from './layout-world-offset.mjs';
 import { moveCurvePlacement } from './curve-world-offset.mjs';
+import { shownRowHeight } from './page-row-extents.mjs';
 
 // In columns a compound rule straddles the boundary between the
 // two explicit gaps. Its bands do not add a third gap.
@@ -123,7 +124,12 @@ export function prepareEndnoteBodyFlow(
     if (note.boxes.length || note.atomicScene) firstTextHeight = note.height;
     else
       for (const row of note.rows) {
-        firstTextHeight += row.height;
+        // The gap and the following label must use the same fit as
+        // the column paginator. Keep the full advance in the text row.
+        firstTextHeight +=
+          sceneColumns && row.kind === 'text' && !row.keepNextHeight
+            ? shownRowHeight(row)
+            : row.height;
         if (row.kind === 'text') break;
       }
     if (height > 0)
