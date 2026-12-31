@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { decodeTablePlacements } from '../../js/table-placements-wire.mjs';
 import { attachTablePlacements } from '../../web/preview/table-placements-content.mjs';
-import { lineAboveWideTable } from '../../web/preview/line-above-wide-table.mjs';
+import { measureCreatedTableHost } from '../../web/preview/created-table-host-measurement.mjs';
+import { measureInlineTableParagraph } from '../../web/preview/inline-table-paragraph-measurement.mjs';
+import { leadingTableUnit, lineAboveWideTable } from '../../web/preview/line-above-wide-table.mjs';
 import test from 'node:test';
 import { trailingPageControlLine } from '../../web/preview/trailing-page-control-line.mjs';
 import { hwp5ParagraphBeforeGap } from '../../web/preview/hwp5-paragraph-before-gap.mjs';
@@ -677,4 +679,118 @@ test('a floating table after the opening HWP section and column marks leaves its
   }
   assert.equal(order({ ...source, text: '\ufffc\ufffc\ufffc가\ufffc' }), flow);
   assert.equal(order({ ...source, paragraphShape: shape }), flow);
+});
+
+test('HWP5 표 앞의 꼬리말이나 쪽 번호가 줄보다 넓은 표를 밀어도 원래 표식과 표 위치를 보존한다', () => {
+  const host = {
+    section: 0,
+    paragraph: 2,
+    text: '\ufffc\ufffc',
+    paragraphShape: {
+      spacingFormat: 'hwp5',
+      alignment: 0,
+      legacySpacingKind: 0,
+      legacySpacing: 160,
+    },
+    structuralAnchors: [{ paragraph: 2, unit: 0, kind: 'footer', control_node: 7 }],
+  };
+  const before = structuredClone(host);
+  const measure = () => ({ width: 0, height: 8 });
+  const gap = lineAboveWideTable(host, 1, 101, 100, measure);
+  assert.equal(gap.kind, 'gap');
+  assert.ok(Math.abs(gap.height - 12.8) < 1e-8);
+  assert.equal(lineAboveWideTable(host, 1, 100, 100, measure), null);
+  assert.equal(lineAboveWideTable(host, 0, 101, 100, measure), null);
+  for (const kind of ['section', 'column', 'bookmark']) {
+    const p = { ...host, structuralAnchors: [{ ...host.structuralAnchors[0], kind }] };
+    assert.equal(leadingTableUnit(p), undefined);
+  }
+  const position = {
+    section: 0,
+    paragraph: 2,
+    kind: 'position',
+    unit: 1,
+    source_unit: 8,
+    current_unit: 8,
+    control_node: 8,
+    attributes: 1280,
+    number: null,
+    symbol: 0,
+    prefix: 0,
+    suffix: 0,
+    dash: 45,
+    extra_bytes: 0,
+    extra_nonzero: false,
+  };
+  const paragraph = {
+    ...host,
+    text: '\ufffc\ufffc\ufffc',
+    structuralAnchors: [{ ...host.structuralAnchors[0], kind: 'column' }],
+    pageControls: [position],
+  };
+  assert.equal(leadingTableUnit(paragraph), 2);
+  const layout = measureInlineTableParagraph(
+    paragraph,
+    [{ tableNode: 9, unit: 2, height: 35, width: 101 }],
+    100,
+    measure,
+    { zeroWidthUnits: [0, 1], allowLineOverflow: true },
+  );
+  assert.equal(layout.state, 'measured', layout.error);
+  assert.deepEqual(
+    layout.rows.map((r) => r.kind),
+    ['gap', 'text'],
+  );
+  assert.equal(layout.rows[1].text, paragraph.text);
+  assert.equal(layout.anchors[0].unit, 2);
+  assert.equal(layout.anchors[0].rowIndex, 1);
+  assert.equal(layout.anchors[0].y, gap.height);
+  assert.equal(paragraph.afterControlUnit, undefined);
+
+  // A 7,502-unit box has only 7,500 usable units, even at the exact box width.
+  const width = 7502 / 75;
+  const part = { unit: 2, width, height: 35 };
+  const projected = measureCreatedTableHost(paragraph, [], width, measure, {
+    sourceTables: [{ ...part, tableNode: 9 }],
+  });
+  assert.equal(projected.state, 'measured', projected.error);
+  assert.equal(projected.anchors[0].lineOrdinal, 1);
+  assert.equal(projected.anchors[0].y, gap.height);
+  assert.equal(projected.rows.map((r) => r.text).join(''), paragraph.text);
+  assert.equal(projected.rows.at(-1).startUnit, 2);
+  const picture = measureCreatedTableHost(paragraph, [], width, measure, {
+    sourcePictures: [{ ...part, pictureNode: 9 }],
+  });
+  assert.equal(picture.state, 'measured', picture.error);
+  assert.equal(picture.lines.length, 1);
+  const generated = measureCreatedTableHost(
+    { ...paragraph, text: paragraph.text.slice(0, 2) },
+    [{ table: { section: 0, hostParagraph: 2, identity: '9', anchorUnit: 2 }, width, height: 35 }],
+    width,
+    measure,
+  );
+  assert.equal(generated.state, 'measured', generated.error);
+  assert.equal(generated.anchors[0].y, 0);
+  for (const patch of [
+    { section: 9 },
+    { paragraph: 1 },
+    { unit: 0 },
+    { unit: 2 },
+    { control_node: 7 },
+    { kind: 'parity' },
+    { kind: 'other' },
+  ])
+    assert.equal(
+      leadingTableUnit({ ...paragraph, pageControls: [{ ...position, ...patch }] }),
+      undefined,
+    );
+  for (const patch of [
+    { tableCell: {} },
+    { text: '가\ufffc' },
+    { textStartUnit: 1 },
+    { text: '\ufffc\ufffc후' },
+    { structuralAnchors: [{ ...host.structuralAnchors[0], unit: 1 }] },
+  ])
+    assert.equal(leadingTableUnit({ ...host, ...patch }), undefined);
+  assert.deepEqual(host, before);
 });

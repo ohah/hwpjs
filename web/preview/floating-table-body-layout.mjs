@@ -1,5 +1,5 @@
 import { ownLineBelowTable } from './own-line-below-table.mjs';
-import { lineAboveWideTable } from './line-above-wide-table.mjs';
+import { leadingTableUnit, lineAboveWideTable } from './line-above-wide-table.mjs';
 import { pageSequenceReference } from './page-sequence-reference.mjs';
 import { columnReferenceBoxes } from './column-reference-boxes.mjs';
 import { measureTableCells } from './table-cell-measurement.mjs';
@@ -507,9 +507,8 @@ export function layoutFloatingTableBody(
     const documentMetrics = usesDocumentFontMetrics(paragraph.paragraphShape?.spacingFormat);
     let unit = 0,
       empty = paragraph.text.length === 0;
-    const pushed = group.find(
-      (item) => item.inline && item.table.anchorUnit === paragraph.afterControlUnit,
-    );
+    const afterControl = leadingTableUnit(paragraph);
+    const pushed = group.find((item) => item.inline && item.table.anchorUnit === afterControl);
     const lineAbove =
       pushed && !paragraph.text.slice(0, pushed.table.anchorUnit).replaceAll('\ufffc', '')
         ? lineAboveWideTable(

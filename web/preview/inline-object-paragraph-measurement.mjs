@@ -8,7 +8,7 @@ import { inlineObjectIdentity } from './inline-object-identity.mjs';
 import { compactTerminalTextFlow } from './terminal-text-flow.mjs';
 import { terminalTextLine } from './terminal-text-flow.mjs';
 import { pageRowFitHeight } from './page-row-extents.mjs';
-import { lineAboveWideTable } from './line-above-wide-table.mjs';
+import { leadingTableUnit, lineAboveWideTable } from './line-above-wide-table.mjs';
 
 // Marks without width may stand before it.
 const opensLine = (row, unit) =>
@@ -239,13 +239,19 @@ export function measureInlineObjectParagraph(
       height: entry.height,
     });
   }
-  const below = byUnit.get(paragraph.afterControlUnit);
+  // Both a direct table and the projected source table of an editable
+  // host reach this point. A picture or a new table has no source table node.
+  const leading =
+    entries.length === 1 && entries[0].tableNode !== undefined
+      ? leadingTableUnit(paragraph)
+      : paragraph.afterControlUnit;
+  const below = byUnit.get(leading);
   const above =
     below && !pictureFlow
-      ? lineAboveWideTable(paragraph, paragraph.afterControlUnit, below.width, width, measure)
+      ? lineAboveWideTable(paragraph, leading, below.width, width, measure)
       : null;
   const firstText = rows.findIndex((row) => row.kind === 'text');
-  if (above && rows.length < maxRows && opensLine(rows[firstText], paragraph.afterControlUnit)) {
+  if (above && rows.length < maxRows && opensLine(rows[firstText], leading)) {
     rows.splice(firstText, 0, { ...above, y: rows[firstText].y });
     for (const row of rows.slice(firstText + 1)) row.y += above.height;
     for (const anchor of anchors) {
