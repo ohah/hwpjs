@@ -371,7 +371,13 @@ function inCellColumn(object) {
   if (!object.inCell || relations?.[1] !== 2) return object;
   const [vertical, , ...alignments] = relations;
   const position = { ...object.source.position, relations: [vertical, 3, ...alignments] };
-  return { ...object, source: { ...object.source, position } };
+  // Remember that this was a column. The paragraph supplies the vertical
+  // anchor, but its left margin is not part of the cell padding.
+  const cellColumnLeft =
+    object.kind === 'pictures' &&
+    alignments[1] === 0 &&
+    object.source.geometry?.width_relative === 4;
+  return { ...object, source: { ...object.source, position, cellColumnLeft } };
 }
 
 function layoutAround(content, selected, measure, maxRows, options) {

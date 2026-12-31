@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { projectFloatingObjectPage } from '../../web/preview/ole-page-projection.mjs';
 import assert from 'node:assert/strict';
 import { inlineEllipseLabels } from '../../web/preview/inline-ellipse-labels.mjs';
 import { updatePageLayoutStatus } from '../../web/preview/page-layout-status.mjs';
@@ -431,6 +432,24 @@ test('a centred cell makes room for an object and centres both together', () => 
       },
     ],
   });
+  const indented = layout(44);
+  indented.rows[0].paragraphReferenceX = 4;
+  const place = (cellColumnLeft) =>
+    projectFloatingObjectPage(
+      {
+        ...object,
+        state: 'located',
+        source: {
+          ...object.source,
+          cellColumnLeft,
+          geometry: { ...object.source.geometry, horizontal_offset: 0xffffffb5 },
+        },
+      },
+      content.paragraphs,
+      indented,
+    ).rectangle;
+  assert.deepEqual(place(true), { x: 9, y: 117, width: 40, height: 40 });
+  assert.deepEqual(place(false), { x: 13, y: 117, width: 40, height: 40 });
   const tables = tablesWithObjectRoom(content, [object], layout(20));
   assert.equal(tables[0].cells[0].height, 3300);
   assert.equal(tablesWithObjectRoom(content, [object], layout(44)), null);

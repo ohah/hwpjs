@@ -61,6 +61,19 @@ export function drawingPageReference(drawing, paragraphs, pageRows) {
         referenceError: reference.error,
       };
     let paragraph = reference.rectangle;
+    // For a lone marker row x is the padded cell edge. Text starts at
+    // x + paragraphReferenceX, which would indent the picture a second time.
+    if (
+      drawing.source.cellColumnLeft &&
+      owner?.tableCell &&
+      owner.tableCell.tableNode === host.tableNode &&
+      owner.tableCell.listNode === host.listNode &&
+      owner.text === '\ufffc' &&
+      host.text === owner.text &&
+      !selected.anchor &&
+      !host.flowParagraphBox
+    )
+      paragraph = { ...paragraph, x: host.x };
     if (selected.anchor) paragraph = { ...paragraph, y: selected.paragraphY };
     // A floating mark alone on the first line of a cell uses the start
     // of the paragraph, including the measured space before its text.
