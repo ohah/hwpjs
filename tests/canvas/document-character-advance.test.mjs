@@ -888,3 +888,51 @@ test('외부 KoPubWorld바탕체 Light는 HCR Batang 대체나 미지정 Light �
   ])
     assert.equal(measure(metadata), 14.88);
 });
+
+test('분류가 고딕인 외부 고딕 HFT의 ASCII는 가변폭이고 한글은 전각이다', () => {
+  const name = '고딕';
+  const font = { face: name, type: 'HFT', isEmbedded: '0' };
+  const xml = {
+    format: 'hwpx',
+    font,
+    substitute: null,
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '0', proportion: '0' },
+  };
+  const bin = { attributes: 0x42, substitute: null, typeInfo: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+  const width = (metadata, text, other = name) => {
+    const fontFaces = ['hangul', 'latin'].map((language, i) => ({
+      language,
+      id: 0,
+      name: i ? other : name,
+    }));
+    const resolve = createMeasuredFontWidth({
+      format: metadata.format ?? 'hwp5',
+      fontFaces,
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      fontFaceMetadata: fontFaces.map((face) => ({ ...face, ...metadata })),
+    });
+    return resolve({ id: 1, height: 1000 }, { text }, 0, 'text', text, '10px serif');
+  };
+  for (const meta of [xml, bin]) {
+    for (const [text, em] of [
+      ['A', 0.654],
+      ['n', 0.595],
+      ['1', 0.55],
+      [' ', 0.5],
+      ['한', 1],
+    ])
+      assert.equal(width(meta, text), 10 * em, text);
+    assert.equal(width(meta, 'n', '명조'), 5);
+    assert.equal(width({ ...meta, defaultName: 'Gothic' }, 'n'), 5);
+    assert.equal(width({ ...meta, substitute: { kind: 1, name: 'Other' } }, 'n'), 5);
+  }
+  for (const m of [
+    { ...xml, font: { ...font, isEmbedded: '1' } },
+    { ...xml, font: { ...font, binaryItemIDRef: 'ref' } },
+    { ...xml, typeInfo: { ...xml.typeInfo, familyType: 'FCAT_UNKNOWN' } },
+    { ...bin, attributes: 0x41 },
+    { ...bin, typeInfo: [2, 0, 1, 0, 0, 0, 0, 0, 0, 0] },
+    { ...bin, typeInfo: null },
+  ])
+    assert.equal(width(m, 'n'), 5);
+});

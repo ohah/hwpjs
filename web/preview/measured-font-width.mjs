@@ -79,6 +79,17 @@ function koPubWorldLight(format, source) {
         info == null;
 }
 
+// In this external Gothic HFT, ASCII is proportional in Viewer.
+// The syllables retain the full square used for the Korean runs.
+function gothicAscii(format, source, text) {
+  if (source?.name !== '고딕' || text.charCodeAt(0) > 0x7f || !externalHft(format, source))
+    return false;
+  const info = source.metadata.typeInfo;
+  return format === 'hwpx'
+    ? info?.familyType === 'FCAT_GOTHIC' && info.weight === '0' && info.proportion === '0'
+    : source.metadata.attributes === 0x42 && info[0] === 2 && info[2] === 0 && info[3] === 0;
+}
+
 const dotumPunctuation = {
   '(': 0.313,
   ')': 0.313,
@@ -349,12 +360,13 @@ export function createMeasuredFontWidth(
       if (/^[.,()]$/.test(text)) return pixels() * 0.32 || null;
       if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
     }
-    // Viewer selects HCRDotum for the external Gothic TTF named Batang.
+    // Viewer uses HCRDotum for these external faces.
     if (
       (source?.name === 'Batang' &&
         shape.italic === false &&
         externalGothicTtf(content.format, source, 0)) ||
-      koPubWorldLight(content.format, source)
+      koPubWorldLight(content.format, source) ||
+      gothicAscii(content.format, source, text)
     ) {
       const em = hcrDotumWidth(text);
       if (em !== null) return pixels() * em || null;
