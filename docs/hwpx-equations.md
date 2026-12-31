@@ -1,5 +1,7 @@
 # HWPX 본문 수식 원문·script 검사
 
+절대 크기 수식의 표시용 `inline_margins`와 두 형식의 공통 검증 조건은 [글자처럼 놓인 수식의 가로 여백](hwp5-equation-rendering.md#글자처럼-놓인-수식의-가로-여백)에서 관리합니다.
+
 `src/hwpx/equation.zig`는 구조 검사에서 선택한 2011 section 트리의 `hp:run` 직접 자식 `hp:equation`만 순서대로 검사합니다. `Document.inspectEquations()`는 트리를 임시로 읽어 보고서를 독립 소유하고, `XmlTrees.inspectEquations()`는 이미 읽은 트리를 재사용합니다. `Document.inspectKnown()`도 같은 검사기를 사용합니다. `Report.deinit()`은 내부 arena와 모든 수식 원문·필드·script 문자열을 해제합니다. 호출자가 문서·ZIP 바이트·XML 트리를 먼저 해제해도 보고서는 유효합니다.
 
 [인라인 수식 출력](host-print.md)에서는 본문 run의 직접 자식 중 문단 기준 왼쪽 위, 양축 오프셋 0, 절대 크기, 바깥 여백 56·56·0·0인 배치를 추가로 인식합니다. 이때 `treatAsChar`가 참이고 `affectLSpacing`이 거짓이며 캡션이 없어야 합니다. 원문과 스타일은 그대로 보존하며 SDK의 기본 위치 조회에는 출력용 표시를 추가하지 않습니다.

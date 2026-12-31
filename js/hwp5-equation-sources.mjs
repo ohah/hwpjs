@@ -1,4 +1,4 @@
-import { validEquationPlace } from './equation-place.mjs';
+import { validEquationPlace, validInlineEquationMargins } from './equation-place.mjs';
 import { validEquationPrintFrame } from './equation-print-frame.mjs';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
@@ -278,9 +278,17 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
         invalid();
       return Object.freeze(
         value.rows.map((row, i) => {
-          keys(row, ['node', 'width', 'height', ...(row?.place === undefined ? [] : ['place'])]);
+          keys(row, [
+            'node',
+            'width',
+            'height',
+            ...(row?.place === undefined ? [] : ['place']),
+            ...(row?.inline_margins === undefined ? [] : ['inline_margins']),
+          ]);
           if (
             (row.place != null && !validEquationPlace(row.place)) ||
+            (row.inline_margins != null &&
+              (row.place != null || !validInlineEquationMargins(row.inline_margins))) ||
             !uint(row.node) ||
             !uint(row.width) ||
             !uint(row.height) ||
@@ -289,6 +297,7 @@ export function createHwp5EquationApi({ wasm, check, output, u32 }) {
             (i > 0 && row.node <= value.rows[i - 1].node)
           )
             invalid();
+          if (row.inline_margins) Object.freeze(row.inline_margins);
           return Object.freeze(row);
         }),
       );

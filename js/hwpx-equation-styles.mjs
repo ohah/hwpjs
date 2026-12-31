@@ -1,3 +1,5 @@
+import { validInlineEquationMargins } from './equation-place.mjs';
+
 export function decodeEquationStyles(bytes) {
   const fail = () => {
     throw new Error('InvalidHwpxEquationStyles');
@@ -38,6 +40,8 @@ export function decodeEquationStyles(bytes) {
     )
       return fail();
     const size = row.source_size;
+    if (row.inline_margins != null && (!size || !validInlineEquationMargins(row.inline_margins)))
+      return fail();
     if (size !== undefined && size !== null) {
       if (
         !size ||

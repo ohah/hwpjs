@@ -158,6 +158,7 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
           // The opaque trailing font record is not inferred from its byte count. Equations are set
           // in this font unless they say otherwise.
           font: 'HYhwpEQ',
+          ...(box?.inline_margins ? { inline_margins: box.inline_margins } : {}),
           source_size: box
             ? {
                 width: String(box.width),

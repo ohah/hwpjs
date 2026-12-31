@@ -1,6 +1,31 @@
 const std = @import("std");
 const t = std.testing;
 const styles = @import("equation_display_styles.zig");
+
+test "equation display styles isolate inline horizontal margins from floats and invalid siblings" {
+    const start = "<p:equation><p:sz width='1425' height='900' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE' protect='0'/>";
+    const position = "<p:pos treatAsChar='1'/>";
+    const pair = "<p:outMargin left='56' right='75' top='0' bottom='0'/>";
+    const end = "<p:script>11pi</p:script></p:equation>";
+    const input = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph'><p:p><p:run>" ++
+        start ++ position ++ pair ++ end ++
+        start ++ "<p:pos treatAsChar='0'/>" ++ pair ++ end ++
+        start ++ position ++ pair ++ pair ++ end ++
+        start ++ position ++ "<p:outMargin left='32768' right='75' top='0' bottom='0'/>" ++ end ++
+        start ++ position ++ "<p:outMargin left='1' right='0' top='1' bottom='0'/>" ++ end ++
+        start ++ position ++ end ++ "</p:run></p:p></s:sec>";
+    var session = try @import("editor_history_test_fixture.zig").open(t.allocator, input, 1);
+    defer session.deinit();
+    var report = try styles.read(t.allocator, &session, 0);
+    defer report.deinit();
+    try t.expectEqual(6, report.rows.len);
+    try t.expectEqual([2]u16{ 56, 75 }, report.rows[0].inline_margins.?);
+    for (report.rows[1..]) |row| {
+        try t.expect(row.inline_margins == null);
+        try t.expectEqualStrings("1425", row.source_size.?.width.?);
+    }
+}
+
 test "equation display styles own original frame and isolate invalid duplicate foreign sizes" {
     const input = "<s:sec xmlns:s='http://www.hancom.co.kr/hwpml/2011/section' xmlns:p='http://www.hancom.co.kr/hwpml/2011/paragraph' xmlns:f='urn:foreign'><p:p><p:run><p:equation font='A'><p:sz width='0010' height='20' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE' protect='0' future='x'/><p:script>x</p:script></p:equation><p:equation><f:sz width='5'/><p:script>y</p:script></p:equation><p:equation><p:sz/><p:sz/><p:script>z</p:script></p:equation><p:equation font='B'><p:sz width='oops'/><p:script>w</p:script></p:equation></p:run></p:p></s:sec>";
     const bytes = try @import("test_formula_fixture.zig").zipWithSection(t.allocator, input);

@@ -144,7 +144,20 @@ pub fn floatingPrintSources(a: std.mem.Allocator, raw: []const u8, version: Vers
 }
 
 /// The size that the object of an equation keeps, where it is given in absolute units.
-pub const Box = struct { node: u32, width: u32, height: u32, place: ?Place = null };
+pub const Box = struct {
+    node: u32,
+    width: u32,
+    height: u32,
+    place: ?Place = null,
+    inline_margins: ?[2]u16 = null,
+};
+
+fn inlineMargins(object: @import("../body/object_common.zig").Properties) ?[2]u16 {
+    const m = object.margins;
+    if (object.flags & 1 == 0 or object.hasCaption() or m[0] < 0 or m[1] < 0 or m[2] != 0 or m[3] != 0) return null;
+    return .{ @intCast(m[0]), @intCast(m[1]) };
+}
+
 /// Where the body holds a formula beside its text (0), between two lines (1), behind the text (2) or in
 /// front of it (3). The relations tell what the
 /// distances are measured from and the sides they go to: down, across, and the two alignments.
@@ -167,9 +180,15 @@ pub fn boxes(a: std.mem.Allocator, raw: []const u8, version: Version, options: O
     errdefer out.deinit(a);
     for (records) |site| {
         const object = @import("../body/object_common.zig").parseControl(tree.nodes[site.control_node].record.value.control_header) catch continue;
-        const absolute = (object.flags >> 15) & 7 == 4 and (object.flags >> 18) & 3 == 2;
+        const absolute = @import("../body/object_common.zig").hasAbsoluteDimensions(object.flags);
         if (!absolute or object.width == 0 or object.height == 0) continue;
-        try out.append(a, .{ .node = std.math.cast(u32, site.equation_node) orelse return error.LimitExceeded, .width = object.width, .height = object.height, .place = place(tree, site.control_node, object) });
+        try out.append(a, .{
+            .node = std.math.cast(u32, site.equation_node) orelse return error.LimitExceeded,
+            .width = object.width,
+            .height = object.height,
+            .place = place(tree, site.control_node, object),
+            .inline_margins = inlineMargins(object),
+        });
     }
     return out.toOwnedSlice(a);
 }

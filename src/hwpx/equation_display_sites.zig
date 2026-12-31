@@ -337,6 +337,20 @@ fn distance(a: std.mem.Allocator, tree: *const Tree, node: usize, name: []const 
     return @bitCast(std.math.cast(u32, value) orelse @as(u32, @bitCast(std.math.cast(i32, value) orelse return error.InvalidEquationPlace)));
 }
 
+/// Horizontal space occupied by an inline equation, independent of its
+/// paragraph host and of the stricter print ownership checks.
+pub fn inlineMargins(a: std.mem.Allocator, tree: *const Tree, equation: usize) !?[2]u16 {
+    const nodes = printChildren(tree, equation) orelse return null;
+    const position = nodes[1] orelse return null;
+    if (nodes[3] == null or ((try fields.optionalUnsigned(a, tree, equation, "groupLevel", 32)) orelse 0) != 0) return null;
+    const inline_flag = try tree.attributeValue(a, position, "", "treatAsChar") orelse return null;
+    if (!try fields.boolean(a, inline_flag, 32)) return null;
+    const frame = try absoluteFrame(a, tree, nodes[0] orelse return null, nodes[2] orelse return null) orelse return null;
+    const m = frame.margins;
+    if (m[0] > std.math.maxInt(i16) or m[1] > std.math.maxInt(i16) or m[2] != 0 or m[3] != 0) return null;
+    return .{ @intCast(m[0]), @intCast(m[1]) };
+}
+
 fn absoluteFrame(a: std.mem.Allocator, tree: *const Tree, size: usize, margins: usize) !?FloatingPrintSource {
     if (!try knownAttributes(a, tree, size, &.{ "width", "height", "widthRelTo", "heightRelTo", "protect" }, true)) return null;
     if (!try attributeEquals(a, tree, size, "widthRelTo", "ABSOLUTE") or

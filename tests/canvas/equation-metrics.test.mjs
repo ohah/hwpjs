@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { decodeEquationStyles } from '../../js/hwpx-equation-styles.mjs';
 import { equationAdvance } from '../../web/preview/equation-font-metrics.mjs';
 import { measureEquationRequests } from '../../web/preview/equation-font-measure.mjs';
 import {
@@ -34,6 +35,25 @@ test('letters and signs are as wide as in the boxes that Hancom Office stored', 
   near(spaced.width, 0.983);
   // A script does not take the sign for one between two operands.
   assert.equal(equationAdvance(request('-', { size: 0.65 }), request('2')).space, 0);
+});
+
+test('도함수와 팩토리얼, 삼각형의 수식 폭으로 저장한 높이를 판별한다', () => {
+  const variable = (text) => request(text, { italic: true });
+  near(width(request('5'), request('!')), 675 / 900);
+  near(width(request('P'), request('′')), 750 / 900);
+  near(width(variable('y'), request('′')) + 0.125, 712 / 900);
+  // f, thin space, prime, two delimiters with their gaps, and x.
+  const w = width(variable('f'), request('′'), variable('x')) + 0.125 + 2 * (0.39 + 0.05);
+  const derivative = {
+    box: { width: w * 12, ascent: 10.62, descent: 1.98 },
+    glyphs: [],
+    rules: [],
+  };
+  const frame = { width: 1987 / 75, height: 15, ascent: 11.7 };
+  const fitted = fitEquationFrame(derivative, frame);
+  assert.equal(fitted.box.ascent + fitted.box.descent, 15);
+  const triangle = width(request('△'), request('ABC', { italic: true })) + 0.25;
+  assert.ok(2100 / 900 / triangle >= 0.75);
 });
 
 test('only the equation fonts of Hancom Office have these widths', () => {
@@ -91,6 +111,58 @@ test('an equation fills the box of the file, and everything in it keeps its plac
       source_size: { ...style.source_size, width_relative_to: 'PAGE' },
     }),
     null,
+  );
+});
+
+test('글자처럼 놓인 수식의 양옆 여백은 줄 폭과 시작점에만 더한다', () => {
+  const style = {
+    node: 0,
+    base_line: '75',
+    base_unit: '900',
+    font: 'HYhwpEQ',
+    text_color: null,
+    line_mode: null,
+    error_name: null,
+    source_size: {
+      node: 2,
+      width: '9000',
+      height: '6000',
+      width_relative_to: 'ABSOLUTE',
+      height_relative_to: 'ABSOLUTE',
+      protect: '0',
+      other_attributes: 0,
+      direct_children: 0,
+    },
+  };
+  const decode = (change) =>
+    decodeEquationStyles(new TextEncoder().encode(JSON.stringify([{ ...style, ...change }])))[0];
+  const raw = { ...layout, curves: layout.paths };
+  const without = fitEquationFrame(raw, storedEquationFrame(decode({})));
+  const withMargins = fitEquationFrame(
+    raw,
+    storedEquationFrame(decode({ inline_margins: [75, 150] })),
+  );
+  assert.deepEqual(withMargins.box, { ...without.box, width: 123 });
+  for (const key of ['glyphs', 'rules', 'rectangles'])
+    assert.deepEqual(
+      withMargins[key],
+      without[key].map((item) => ({ ...item, x: item.x + 1 })),
+    );
+  for (const key of ['paths', 'curves'])
+    assert.deepEqual(
+      withMargins[key][0].points,
+      without[key][0].points.map((p) => ({ ...p, x: p.x + 1 })),
+    );
+  for (const pair of [null, [0, 0]])
+    assert.deepEqual(
+      fitEquationFrame(raw, storedEquationFrame(decode({ inline_margins: pair }))),
+      without,
+    );
+  for (const pair of [[-1, 0], [1], [1, 2, 3], [1, 0.5], [1, 32768], ['1', 0], {}])
+    assert.throws(() => decode({ inline_margins: pair }), /InvalidHwpxEquationStyles/);
+  assert.throws(
+    () => decode({ source_size: null, inline_margins: [1, 1] }),
+    /InvalidHwpxEquationStyles/,
   );
 });
 

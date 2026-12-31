@@ -40,6 +40,32 @@ test "equation query preserves independent wire values and input borrowing" {
     try std.testing.expectEqual(@intFromPtr(raw.items.ptr) + 18, @intFromPtr(p.script.ptr));
 }
 
+test "equation boxes keep horizontal inline margins separate from the native frame" {
+    var raw: std.ArrayList(u8) = .empty;
+    defer raw.deinit(a);
+    const absolute = (4 << 15) | (2 << 18);
+    const flags = [_]u32{ absolute | 1, absolute, absolute | 1, absolute | 1, absolute | 1 | (1 << 29), 1 };
+    for (flags, 0..) |word, i| {
+        var control: [44]u8 = @splat(0);
+        @memcpy(control[0..4], &owner);
+        std.mem.writeInt(u32, control[4..8], word, .little);
+        std.mem.writeInt(u32, control[16..20], 1425, .little);
+        std.mem.writeInt(u32, control[20..24], 900, .little);
+        std.mem.writeInt(i16, control[28..30], if (i == 2) -1 else 56, .little);
+        std.mem.writeInt(i16, control[30..32], 75, .little);
+        std.mem.writeInt(i16, control[34..36], if (i == 3) 1 else 0, .little);
+        try record(&raw, 71, 0, &control);
+        try record(&raw, 88, 1, &payload);
+    }
+    const rows = try query.boxes(a, raw.items, version, .{});
+    defer a.free(rows);
+    try std.testing.expectEqual(5, rows.len);
+    try std.testing.expectEqual(1425, rows[0].width);
+    try std.testing.expectEqual(900, rows[0].height);
+    try std.testing.expectEqual([2]u16{ 56, 75 }, rows[0].inline_margins.?);
+    for (rows[1..]) |row| try std.testing.expect(row.inline_margins == null);
+}
+
 test "equation query explicit layout retains rather than guesses font tail" {
     var raw: std.ArrayList(u8) = .empty;
     defer raw.deinit(a);

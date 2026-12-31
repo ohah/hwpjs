@@ -1,9 +1,11 @@
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { validInlineEquationMargins } from '../../js/equation-place.mjs';
 
 const LIMIT = 4 / 3;
 const WIDEST = 2;
 const UNSEEN = 0.1;
 const close = (ratio, most = LIMIT) => ratio >= 1 / LIMIT && ratio <= most;
+const advance = (frame) => (frame.left ?? 0) + frame.width + (frame.right ?? 0);
 
 // Some revisions leave a second copy of a formula in the same run,
 // with the earlier frame collapsed horizontally. A small frame by
@@ -17,7 +19,7 @@ export function collapsedEquationLayout(first, next) {
   const other = storedEquationFrame(next.sourceStyle);
   if (
     !other ||
-    other.width !== next.layout.box.width ||
+    advance(other) !== next.layout.box.width ||
     other.ascent !== next.layout.box.ascent ||
     !close(other.width / first.layout.box.width) ||
     !first.layout.rules?.length ||
@@ -62,7 +64,12 @@ export function storedEquationFrame(style) {
   if (![width, height, line].every((value) => Number.isInteger(value) && value > 0) || line >= 100)
     return null;
   const pixels = hwpUnitPixels(height);
-  return { width: hwpUnitPixels(width), ascent: (pixels * line) / 100, height: pixels };
+  const frame = { width: hwpUnitPixels(width), ascent: (pixels * line) / 100, height: pixels };
+  if (validInlineEquationMargins(style.inline_margins)) {
+    const [left, right] = style.inline_margins;
+    return { ...frame, left: hwpUnitPixels(left), right: hwpUnitPixels(right) };
+  }
+  return frame;
 }
 
 /**
@@ -86,13 +93,17 @@ export function fitEquationFrame(layout, frame) {
   const heightLimit = layout.curves?.length && close(widthRatio) ? 1.4 : LIMIT;
   if (!close(widthRatio, WIDEST) || !close(down, heightLimit)) return layout;
   const inset = (frame.width - width * across) / 2;
+  // Only the line advance includes the outside margins. Scale the ink
+  // to the original object width and translate it once inside that span.
+  const left = frame.left ?? 0,
+    right = left + frame.width;
   const box = {
     ...layout.box,
-    width: frame.width,
+    width: advance(frame),
     ascent: frame.ascent,
     descent: frame.height - frame.ascent,
   };
-  const moveX = (x) => x * across + (inset > 1e-9 ? inset : 0),
+  const moveX = (x) => left + x * across + (inset > 1e-9 ? inset : 0),
     moveY = (y) => (y + ascent) * down - frame.ascent;
   const within = (value, low, high) => Math.max(low, Math.min(high, value));
   // Canvas validates the sum. Subtracting the start and adding it back can
@@ -107,7 +118,7 @@ export function fitEquationFrame(layout, frame) {
       ...item,
       points: item.points.map((point) => ({
         ...point,
-        x: within(moveX(point.x), half, box.width - half),
+        x: within(moveX(point.x), left + half, right - half),
         y: within(moveY(point.y), half - box.ascent, box.descent - half),
       })),
     };
@@ -127,7 +138,7 @@ export function fitEquationFrame(layout, frame) {
       ...rule,
       x: moveX(rule.x),
       y: moveY(rule.y),
-      width: fittedSpan(moveX(rule.x), rule.width * across, box.width),
+      width: fittedSpan(moveX(rule.x), rule.width * across, right),
     })),
     ...(layout.paths ? { paths: layout.paths.map(stroke) } : {}),
     ...(layout.curves ? { curves: layout.curves.map(stroke) } : {}),
@@ -140,7 +151,7 @@ export function fitEquationFrame(layout, frame) {
               ...rectangle,
               x,
               y,
-              width: fittedSpan(x, rectangle.width * across, box.width),
+              width: fittedSpan(x, rectangle.width * across, right),
               height: fittedSpan(y, moveY(rectangle.y + rectangle.height) - y, box.descent),
             };
           }),

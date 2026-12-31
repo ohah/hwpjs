@@ -23,6 +23,11 @@ const marks = new Map([
   [',', 0.42],
   ['.', 0.28],
   ['·', 0.28],
+  // These signs occupy only part of an em. Giving a prime the full
+  // width can make a derivative miss its stored frame, even in a cell.
+  ['′', 0.2],
+  ['!', 0.27],
+  ['△', 0.6],
   ['|', 0.3],
   [':', 0.652],
 ]);

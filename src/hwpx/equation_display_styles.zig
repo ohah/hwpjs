@@ -11,6 +11,7 @@ pub const Row = struct {
     line_mode: ?[]const u8 = null,
     error_name: ?[]const u8 = null,
     source_size: ?@import("equation_source_size.zig").Size = null,
+    inline_margins: ?[2]u16 = null,
     size_error: ?[]const u8 = null,
 };
 pub const Report = struct {
@@ -50,6 +51,12 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
                 break :blk null;
             },
         };
+        if (row.source_size != null) {
+            row.inline_margins = @import("equation_display_sites.zig").inlineMargins(a, &session.sections[section].tree, site.node) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                else => null,
+            };
+        }
         const box = session.sections[section].equation_scripts.boxOf(site.node) orelse continue;
         row.base_line = try std.fmt.allocPrint(owned, "{d}", .{box.base_line});
         if (row.source_size) |*size| {
