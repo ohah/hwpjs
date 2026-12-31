@@ -138,14 +138,12 @@ test('다단의 단독 인라인 표 아래 숨긴 두 빈 줄은 커서를 보�
     paginateBodyRows(
       rows,
       { ...setting, hide_first_empty_line: hide },
-      flows
-        .slice(0, 4)
-        .map((v) => ({
-          ...v,
-          single_column: false,
-          column_declaration: columns,
-          empty_line_eligible: [1, 2].includes(v.paragraph),
-        })),
+      flows.slice(0, 4).map((v) => ({
+        ...v,
+        single_column: false,
+        column_declaration: columns,
+        empty_line_eligible: [1, 2].includes(v.paragraph),
+      })),
       { columnDeclaration: columns },
     );
   const result = place(true);
