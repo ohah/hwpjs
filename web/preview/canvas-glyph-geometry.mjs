@@ -86,6 +86,13 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
   return paintHorizontalGlyph(ctx, geometry.horizontalScale, x, y, (px, py) => {
     if (geometry.dots) {
       const { count, left, top, size, step, span = size } = geometry.dots;
+      if (geometry.dots.round) {
+        const radius = size / 2;
+        ctx.beginPath();
+        ctx.arc(px + left + radius, py + top + radius, radius, 0, 2 * Math.PI);
+        ctx.fill();
+        return true;
+      }
       for (let i = 0; i < count; i++) ctx.fillRect(px + left + i * step, py + top, span, size);
       return true;
     }

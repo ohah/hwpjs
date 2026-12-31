@@ -1,4 +1,5 @@
 import { createCharacterFontSource, externalHft } from './character-font-display.mjs';
+import { externalGothicTtf } from './measured-font-width.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
 import { compositionAt } from './character-composition-content.mjs';
 import { compositionPlan } from './character-composition-paint.mjs';
@@ -52,6 +53,36 @@ export function createHancomLineSymbol(content) {
       const size = canvasFontSize(resolveFont(paragraph, unit, kind));
       return size && paragraph.text.startsWith(text, unit)
         ? { width: size.pixels, composed: { em: size.pixels, syllable } }
+        : null;
+    }
+    // U+F09F can occur in the text itself, outside the bullet definition.
+    // The Viewer prints a Wingdings dot with a 0.458 em advance here.
+    if (code === 0xf09f && text === '\uf09f' && (paragraph.tableCell || paragraph.drawingText)) {
+      const shape = resolveShape(paragraph, unit, kind);
+      if (shape?.bold !== false || shape.italic !== false) return null;
+      const source = sourceAt(shape.id, paragraph.text, unit);
+      if (
+        source?.language !== 'other' ||
+        !(
+          (source.name === '한컴돋움' && externalGothicTtf(content.format, source, 0)) ||
+          (hancomSymbolFont(content.format, source, '한양신명조') &&
+            externalHft(content.format, source))
+        )
+      )
+        return null;
+      const em = canvasFontSize(resolveFont(paragraph, unit, kind))?.pixels;
+      return em
+        ? {
+            width: em * 0.458,
+            dots: {
+              round: true,
+              count: 1,
+              step: 0,
+              left: em * 0.084,
+              top: em * 0.345,
+              size: em * 0.29,
+            },
+          }
         : null;
     }
     // Wingdings 0xA0 is a small filled square in the printed line.

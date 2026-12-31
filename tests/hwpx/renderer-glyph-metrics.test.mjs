@@ -780,3 +780,44 @@ test('the Wingdings separator in an external HFT run paints one square at its so
   meta.substitute = { name: 'other' };
   assert.equal(glyph().dots, undefined);
 });
+
+test('셀과 글상자 안의 U+F09F는 외부 한양신명조와 한컴돋움에서 원문을 유지하며 작은 점으로 그린다', async () => {
+  const { canvasGlyphGeometry, paintCanvasGlyph } =
+    await import('../../web/preview/canvas-glyph-geometry.mjs');
+  const { c, p } = hancomSymbolFixture(0xf09f);
+  const metadata = c.fontFaceMetadata[0];
+  const make = () =>
+    canvasGlyphGeometry(context(), createTextStyle(c, '10pt serif'), p, 0, 'text', p.text);
+  assert.equal(make().dots, undefined);
+  p.tableCell = { rowSpan: 1, columnSpan: 1 };
+  Object.assign(metadata, {
+    attributes: 0x42,
+    typeInfo: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    defaultName: null,
+  });
+  assert.equal(make().dots.round, true);
+  delete p.tableCell;
+  p.drawingText = { drawingNode: 10, listNode: 11 };
+  c.fontFaces[0].name = '한컴돋움';
+  Object.assign(metadata, { attributes: 0x41, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] });
+  const dot = make();
+  assert.equal(dot.paintText, undefined);
+  const arcs = [];
+  const ctx = {
+    beginPath() {},
+    arc(...args) {
+      arcs.push(args);
+    },
+    fill() {
+      arcs.push('fill');
+    },
+  };
+  assert.ok(paintCanvasGlyph(ctx, dot, 0, 0, () => assert.fail('used fallback glyph')));
+  assert.equal(arcs.length, 2);
+  assert.equal(arcs[1], 'fill');
+  assert.ok(Math.abs(arcs[0][2] - (40 / 3) * 0.145) < 1e-9);
+  assert.ok(Math.abs(dot.width - (40 / 3) * 0.458) < 1e-9);
+  metadata.substitute = { name: 'other' };
+  assert.equal(make().dots, undefined);
+  assert.equal(p.text, '\uf09f');
+});
