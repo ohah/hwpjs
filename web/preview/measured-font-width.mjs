@@ -50,6 +50,35 @@ function koPubFallback(format, { name, metadata }) {
   );
 }
 
+// Mac Viewer prints this external Light face in HCRDotum, even in
+// documents which nominate HCR Batang as the substitute.
+function koPubWorldLight(format, source) {
+  if (source?.name !== 'KoPubWorld바탕체 Light') return false;
+  const metadata = source.metadata;
+  if (!metadata || metadata.defaultName) return false;
+  const { font, typeInfo: info, substitute } = metadata;
+  if (format === 'hwpx') {
+    const external = (face) =>
+      face?.type === 'TTF' && ['0', 'false'].includes(face.isEmbedded) && !face.binaryItemIDRef;
+    if (metadata.format !== format || font?.face !== source.name || !external(font)) return false;
+    return substitute === null
+      ? info?.familyType === 'FCAT_UNKNOWN' && info.weight === '3' && info.proportion === '0'
+      : substitute?.face === 'HCR Batang' && external(substitute) && info == null;
+  }
+  if (format !== 'hwp5') return false;
+  return substitute === null
+    ? metadata.attributes === 0x41 &&
+        Array.isArray(info) &&
+        info.length === 10 &&
+        info[0] === 0 &&
+        info[2] === 3 &&
+        info[3] === 0
+    : metadata.attributes === 0x81 &&
+        substitute?.kind === 1 &&
+        substitute.name === 'HCR Batang' &&
+        info == null;
+}
+
 const dotumPunctuation = {
   '(': 0.313,
   ')': 0.313,
@@ -322,9 +351,10 @@ export function createMeasuredFontWidth(
     }
     // Viewer selects HCRDotum for the external Gothic TTF named Batang.
     if (
-      source?.name === 'Batang' &&
-      shape.italic === false &&
-      externalGothicTtf(content.format, source, 0)
+      (source?.name === 'Batang' &&
+        shape.italic === false &&
+        externalGothicTtf(content.format, source, 0)) ||
+      koPubWorldLight(content.format, source)
     ) {
       const em = hcrDotumWidth(text);
       if (em !== null) return pixels() * em || null;

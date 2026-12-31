@@ -834,3 +834,57 @@ test('unclassified Hanyang TTF fallback widths distinguish body Gothic from tabl
       }
     }
 });
+
+test('외부 KoPubWorld바탕체 Light는 HCR Batang 대체나 미지정 Light 분류에서 인쇄 폭을 쓴다', () => {
+  const name = 'KoPubWorld바탕체 Light';
+  const font = { face: name, type: 'TTF', isEmbedded: '0' };
+  const substitute = { ...font, face: 'HCR Batang' };
+  const info = { familyType: 'FCAT_UNKNOWN', weight: '3', proportion: '0' };
+  const typeInfo = [0, 0, 3, 0, 0, 0, 0, 0, 0, 0];
+  const xml = { format: 'hwpx', font, substitute, typeInfo: null };
+  const binary = { attributes: 0x81, substitute: { kind: 1, name: 'HCR Batang' }, typeInfo: null };
+  const measure = (metadata, text = '한', family = name) => {
+    const fontFaces = ['hangul', 'latin', 'symbol', 'other'].map((language) => ({
+      language,
+      id: 0,
+      name: family,
+    }));
+    const resolve = createMeasuredFontWidth({
+      format: metadata.format ?? 'hwp5',
+      fontFaces,
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      fontFaceMetadata: fontFaces.map((face) => ({ ...face, ...metadata })),
+    });
+    return resolve({ id: 1, height: 1200 }, { text }, 0, 'text', text, '16px serif');
+  };
+  for (const metadata of [
+    xml,
+    binary,
+    { ...xml, substitute: null, typeInfo: info },
+    { attributes: 0x41, substitute: null, typeInfo },
+  ]) {
+    for (const [text, em] of [
+      ['한', 0.97],
+      ['A', 0.654],
+      ['n', 0.595],
+      ['.', 0.27],
+      [' ', 0.5],
+      ['1', 0.55],
+    ])
+      assert.equal(measure(metadata, text), 16 * em, text);
+    assert.equal(measure({ ...metadata, defaultName: 'Other' }), 14.88);
+    assert.equal(measure(metadata, '한', 'KoPubWorld바탕체_Pro Light'), 14.88);
+  }
+  for (const metadata of [
+    { ...xml, font: { ...font, isEmbedded: '1' } },
+    { ...xml, substitute: { ...substitute, binaryItemIDRef: 'img' } },
+    { ...xml, substitute: { ...substitute, face: '한컴바탕' } },
+    { ...xml, substitute: null, typeInfo: { ...info, weight: '5' } },
+    { ...xml, substitute: null, typeInfo: null },
+    { ...binary, attributes: 0xc1, typeInfo },
+    { ...binary, substitute: { kind: 0, name: 'HCR Batang' } },
+    { attributes: 0x41, substitute: null, typeInfo: typeInfo.slice(0, 9) },
+    { attributes: 0x41, substitute: null, typeInfo: [2, ...typeInfo.slice(1)] },
+  ])
+    assert.equal(measure(metadata), 14.88);
+});
