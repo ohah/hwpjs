@@ -29,6 +29,7 @@ import {
   createMeasuredFontWidth,
   externalGothicTtf,
   malgunListGlyph,
+  usesGulimCheFallback,
   usesKoPubDotum,
 } from './measured-font-width.mjs';
 import { createFontLineHeight } from './font-line-height.mjs';
@@ -197,18 +198,25 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     const shape = shapeAt(paragraph, unit, 'text');
     if (!shape || text !== paragraph.text?.[unit]) return null;
     const glyph = glyphSource(paragraph, unit, 'text');
-    if (text === '∙' && malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text))
+    if (
+      (text === '∙' && malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text)) ||
+      (/^[가-힣]$/.test(text) &&
+        usesGulimCheFallback(content.format, sourceAt(shape.id, glyph.text, glyph.unit)))
+    )
       return {
         width,
         advance: metrics.characterAdvance(shape.id, glyph.text, glyph.unit, width),
         fitGlyph: true,
       };
     // Keep the printed letter width when a cell is measured again to fit the saved table height.
-    if (
-      /^[A-Za-z]$/.test(text) &&
-      usesKoPubDotum(content.format, sourceAt(shape.id, glyph.text, glyph.unit))
-    )
-      return { width, advance: metrics.characterAdvance(shape.id, glyph.text, glyph.unit, width) };
+    if (/^[A-Za-z]$/.test(text)) {
+      const source = sourceAt(shape.id, glyph.text, glyph.unit);
+      if (usesKoPubDotum(content.format, source) || usesGulimCheFallback(content.format, source))
+        return {
+          width,
+          advance: metrics.characterAdvance(shape.id, glyph.text, glyph.unit, width),
+        };
+    }
     return hftCellSpacing(content.format, sourceAt, metrics, shape, glyph, width);
   };
   resolve.characterAdvance = (paragraph, unit, kind, width) => {

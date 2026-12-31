@@ -579,22 +579,19 @@ test('대체 글꼴이 없는 외부 KoPub돋움체의 한글과 영문을 인�
   assert.equal(width('hwp5', { ...hwp5, attributes: 193 }, '한'), 13.92);
 });
 
-test('저장 높이에 표를 맞출 때 실측한 KoPub돋움체 영문의 폭과 자간을 지킨다', () => {
-  const face = { language: 'latin', id: 0, name: 'KoPub돋움체 Light' };
+function cellMeasure(face, metadata, { text = 'P', height = 1200, ratio = 98, spacing = -5 } = {}) {
   const content = {
-    format: 'hwp5',
-    characterShapes: [{ id: 0, height: 1200, bold: false, italic: false }],
+    format: metadata.format ?? 'hwp5',
+    characterShapes: [{ id: 0, height, bold: false, italic: false }],
     characterFontReferences: [{ id: 0, fontIds: Array(7).fill(0) }],
     fontFaces: [face],
-    fontFaceMetadata: [
-      { ...face, attributes: 0x41, substitute: null, typeInfo: [2, 0, 6, 3, 2, 1, 1, 2, 1, 1] },
-    ],
+    fontFaceMetadata: [{ ...face, substitute: null, ...metadata }],
     characterFontMetrics: [
       {
         id: 0,
         values: {
-          ratio: Array(7).fill(98),
-          spacing: Array(7).fill(-5),
+          ratio: Array(7).fill(ratio),
+          spacing: Array(7).fill(spacing),
           relativeSize: Array(7).fill(100),
           offset: Array(7).fill(0),
         },
@@ -605,15 +602,68 @@ test('저장 높이에 표를 맞출 때 실측한 KoPub돋움체 영문의 폭�
     measureText: () => ({ width: 7, actualBoundingBoxAscent: 12, actualBoundingBoxDescent: 2 }),
   };
   const measure = createPreviewTextMeasure(context, createTextStyle(content, '16px serif'));
-  const p = { text: 'P', characterRanges: [{ start: 0, end: 1, charShapeId: 0 }] };
-  const cell = measure('P', { ...p, tableCell: true }, 0, 'text');
+  const p = { text, characterRanges: [{ start: 0, end: 1, charShapeId: 0 }] };
+
+  return {
+    cell: measure(text, { ...p, tableCell: true }, 0, 'text'),
+    body: measure(text, p, 0, 'text'),
+  };
+}
+
+test('저장 높이에 표를 맞출 때 실측한 KoPub돋움체 영문의 폭과 자간을 지킨다', () => {
+  const face = { language: 'latin', id: 0, name: 'KoPub돋움체 Light' };
+  const { cell, body } = cellMeasure(face, {
+    attributes: 0x41,
+    typeInfo: [2, 0, 6, 3, 2, 1, 1, 2, 1, 1],
+  });
   assert.equal(cell.fitGlyph, true);
   assert.ok(Math.abs(cell.width - 16 * 0.66 * 0.98) < 1e-9);
   assert.ok(Math.abs(cell.advance - cell.width * 0.95) < 1e-9);
-  const body = measure('P', p, 0, 'text');
   assert.equal(body.fitGlyph, undefined);
   assert.equal(body.width, cell.width);
   assert.equal(body.advance, cell.advance);
+});
+
+test('굴림체의 외부 고정폭 TTF는 한컴 인쇄의 영문 폭을 저장 높이 보정에서도 유지한다', () => {
+  const face = { language: 'latin', id: 0, name: '굴림체' };
+  const hwpx = {
+    format: 'hwpx',
+    font: { face: face.name, type: 'TTF', isEmbedded: '0' },
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '9' },
+  };
+  const hwp5 = { attributes: 0x41, typeInfo: [2, 0, 6, 9, 0, 1, 1, 1, 1, 1] };
+  for (const metadata of [hwpx, hwp5]) {
+    const { cell, body } = cellMeasure(face, metadata);
+    assert.equal(cell.fitGlyph, true);
+    assert.equal(body.fitGlyph, undefined);
+    assert.equal(cell.width, body.width);
+    assert.ok(Math.abs(cell.width * 75 - 776) < 1e-7);
+    assert.ok(Math.abs(cell.advance - cell.width * 0.95) < 1e-7);
+  }
+  for (const meta of [
+    { ...hwpx, substitute: { face: 'Other' } },
+    { ...hwpx, font: { ...hwpx.font, isEmbedded: '1' } },
+    { ...hwp5, typeInfo: [2, 0, 6, 4, 2, 2, 2, 2, 2, 4] },
+  ])
+    assert.equal(cellMeasure(face, meta).cell.fitGlyph, undefined);
+});
+
+test('굴림체 셀은 음수 자간에서도 끝 글자의 인쇄 폭을 확보한다', () => {
+  const face = { language: 'hangul', id: 0, name: '굴림체' };
+  const metadata = { attributes: 0x41, typeInfo: [2, 0, 6, 9, 0, 1, 1, 1, 1, 1] };
+  for (const spacing of [0, -10]) {
+    const { body, cell } = cellMeasure(face, metadata, {
+      text: '차',
+      height: 1000,
+      ratio: 100,
+      spacing,
+    });
+    assert.ok(Math.abs(body.width * 75 - 970) < 1e-6);
+    assert.ok(Math.abs(cell.width * 75 - 972) < 1e-6);
+    assert.equal(cell.fitGlyph, true);
+    assert.ok(Math.abs((cell.advance ?? cell.width) * 75 - 972 * (1 + spacing / 100)) < 1e-6);
+    if (!spacing) assert.ok(7 * cell.width * 75 > 6792);
+  }
 });
 
 test('맑은 고딕 표 셀에서 목록의 첫 점과 한글은 같은 폭을 쓰고 표 높이 보정으로 좁히지 않는다', () => {

@@ -294,6 +294,10 @@ function plainHanyangTtf(format, source) {
   );
 }
 
+// Mac Viewer substitutes HCRDotum for this external fixed-pitch face.
+export const usesGulimCheFallback = (format, source) =>
+  source?.name === '굴림체' && externalGothicTtf(format, source, 9, 6);
+
 export const yoonGothicCell = (format, source) =>
   source?.name === '한컴 윤고딕 230' && externalGothicTtf(format, source, 3, 6);
 
@@ -378,6 +382,7 @@ export function createMeasuredFontWidth(
       return pixels() * hcrDotumWidth(text) || null;
     if (
       (source?.name === '한컴 고딕' && externalGothicTtf(content.format, source, 0, 5)) ||
+      usesGulimCheFallback(content.format, source) ||
       (paragraph.tableCell && yoonGothicCell(content.format, source)) ||
       (paragraph.tableCell &&
         source?.name === '한컴산뜻돋움' &&
@@ -391,6 +396,17 @@ export function createMeasuredFontWidth(
           glyph?.text ?? paragraph.text,
           glyph?.unit ?? unit,
         );
+        // The last syllable of an uncompressed GulimChe cell occupies
+        // its whole ink width, rounded to the nearest four HWP units.
+        if (
+          paragraph.tableCell &&
+          scale === 1 &&
+          /^[가-힣]$/.test(text) &&
+          usesGulimCheFallback(content.format, source)
+        ) {
+          const steps = Math.round((width * 75) / 4 + 1e-8);
+          if (steps > 0) return (steps * 4) / 75;
+        }
         // A compressed TTF run uses whole four-unit steps after scaling.
         // The caller applies horizontal scale to the returned advance once.
         if (scale < 1) {
