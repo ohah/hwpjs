@@ -603,8 +603,8 @@ jobs:
             --import ./packages/vanilla/tests/non-text-history-renderer-hook.mjs \
             --test --test-concurrency=1 --test-timeout=50000 \
             --test-reporter=tap "$@" 2>&1 | tee "$RUNNER_TEMP/equation-source-owner.tap"
-          grep -Eq '^# tests 42$' "$RUNNER_TEMP/equation-source-owner.tap"
-          grep -Eq '^# pass 42$' "$RUNNER_TEMP/equation-source-owner.tap"
+          grep -Eq '^# tests 43$' "$RUNNER_TEMP/equation-source-owner.tap"
+          grep -Eq '^# pass 43$' "$RUNNER_TEMP/equation-source-owner.tap"
           grep -Eq '^# fail 0$' "$RUNNER_TEMP/equation-source-owner.tap"
           grep -Eq '^# skipped 0$' "$RUNNER_TEMP/equation-source-owner.tap"
       - name: Test Native EOF caret reference through the controlled Canvas route
