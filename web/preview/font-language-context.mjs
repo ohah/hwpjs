@@ -24,6 +24,7 @@ const neutral = (character) => {
   if (plainLanguage(character) !== null) return false;
   const code = character.codePointAt(0);
   return (
+    code === 0xfffc ||
     /\p{Mark}/u.test(character) ||
     code <= 0x20 ||
     (code >= 0x21 && code <= 0x2f) ||
@@ -43,6 +44,9 @@ export function createFontLanguageResolver() {
   return (text, unit) => {
     if (typeof text !== 'string' || !Number.isInteger(unit) || unit < 0 || unit >= text.length)
       return null;
+    // The control itself uses the symbol slot, but it contributes no
+    // language to adjacent punctuation (e.g. section and column controls).
+    if (text[unit] === '\ufffc') return 5;
     if (text !== previousText) {
       previousText = text;
       initial = null;

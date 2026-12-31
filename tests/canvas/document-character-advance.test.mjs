@@ -9,8 +9,67 @@ import { createMeasuredFontWidth } from '../../web/preview/measured-font-width.m
 import { hftCellSpacing } from '../../web/preview/hft-cell-spacing.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
 import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
+import { createFontLanguageResolver } from '../../web/preview/font-language-context.mjs';
 
 const font = (name, metadata) => ({ name, metadata });
+
+test('제어 표식 자체는 기호이고 옆 구두점은 실제 글자의 언어를 잇는다', () => {
+  const at = createFontLanguageResolver();
+  for (const [text, expected] of [
+    ['\ufffc\ufffc[별지]', [5, 5, 0, 0, 0, 0]],
+    ['\ufffc(AB)', [5, 1, 1, 1, 1]],
+    ['A\ufffc.한\ufffc,', [1, 5, 1, 0, 5, 0]],
+    ['\ufffc...', [5, 1, 1, 1]],
+    [' \ufffc ', [0, 5, 0]],
+    ['★\ufffc[가]', [5, 5, 5, 0, 0]],
+    ['𠀀\ufffc\u0301,', [2, 2, 5, 2, 2]],
+  ]) {
+    for (const units of [expected.keys(), [...expected.keys()].reverse()])
+      for (const unit of units) assert.equal(at(text, unit), expected[unit], text);
+    assert.equal(at(text, text.length), null);
+  }
+});
+
+test('숨은 구역·단 표식 앞뒤에서 첫 괄호의 글꼴과 크기·장평·자간 조회가 두 형식에서 같다', () => {
+  for (const format of ['hwp5', 'hwpx']) {
+    const style = createTextStyle(
+      {
+        format,
+        fontFaces: [
+          { language: 'hangul', id: 0, name: '본문' },
+          { language: 'symbol', id: 1, name: '기호' },
+        ],
+        characterFontReferences: [{ id: 9, fontIds: [0, null, null, null, null, 1, null] }],
+        characterShapes: [{ id: 9, height: 1200 }],
+        characterFontMetrics: [
+          {
+            id: 9,
+            values: {
+              ratio: [90, 100, 100, 100, 100, 150, 100],
+              relativeSize: [80, 100, 100, 100, 100, 120, 100],
+              spacing: [10, 0, 0, 0, 0, -10, 0],
+              offset: [0, 0, 0, 0, 0, 0, 0],
+            },
+          },
+        ],
+      },
+      '16px sans-serif',
+      { projectionMemo: true },
+    );
+    const paragraph = (text) => ({
+      text,
+      characterRanges: [{ start: 0, end: text.length, charShapeId: 9 }],
+    });
+    const visible = paragraph('[별지]');
+    const prefixed = paragraph('\ufffc\ufffc[별지]');
+    assert.equal(style(prefixed, 0), '12pt "기호", sans-serif');
+    assert.equal(style(prefixed, 2), '9.6pt "본문", sans-serif');
+    assert.equal(style.letterKey(prefixed, 2), style.letterKey(visible, 0));
+    assert.equal(style.horizontalScale(prefixed, 2), 0.9);
+    assert.equal(style.characterAdvance(prefixed, 2, 'text', 10), 11);
+    assert.equal(style(prefixed, 2), style(visible, 0));
+  }
+});
 
 test('Haansoft Dotum uses a full em for Hangul without overriding other faces or scripts', () => {
   const source = font('Haansoft Dotum');
