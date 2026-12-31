@@ -122,13 +122,14 @@ export function planCellPageCuts(
       };
   }
   const fragments = [];
-  // Only a single body row taller than a page has no alternative row
-  // boundary to keep. Repeated headers are planned apart from that row.
+  // A tall single row has no alternative row boundary. In a fixed grid
+  // measured without merged text, staggered lines in neighbouring cells
+  // can also be settled independently before restoring the merged cells.
   const splitCells =
     !variable &&
     !cuts.length &&
-    seams?.edges.length === 2 &&
-    seams.edges[1] - seams.edges[0] > capacity;
+    (seams?.fixedRowsApart === true ||
+      (seams?.edges.length === 2 && seams.edges[1] - seams.edges[0] > capacity));
   let overlapCut;
   const containingBand = (point) => {
     let low = 0,

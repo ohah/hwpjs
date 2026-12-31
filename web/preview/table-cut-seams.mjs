@@ -29,7 +29,15 @@ export function tableCutSeams(table, measured, originY, padding, outer) {
   const inner = splitRowMargins(table, measured, padding);
   const edges = [Math.min(...measured.grid.cells.map((box) => box.y)) - originY];
   for (const height of measured.grid.rows) edges.push(edges.at(-1) + height);
-  return { edges, inner, outer, room: table.pagination?.no_adjust ? FIXED_ROOM : ROW_ROOM };
+  const fixed = table.pagination?.no_adjust === true;
+  return {
+    edges,
+    inner,
+    outer,
+    room: fixed ? FIXED_ROOM : ROW_ROOM,
+    // The merged text will be placed and checked again against these cuts.
+    ...(fixed && measured.rowsApart === true && { fixedRowsApart: true }),
+  };
 }
 
 const NEAR = 1e-6;

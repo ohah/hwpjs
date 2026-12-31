@@ -1008,7 +1008,49 @@ test('서로 어긋나는 두 칸의 줄은 쪽 아래 여백 앞에서 각각 �
   assert.deepEqual(source, before);
 });
 
-test('한 쪽보다 긴 단일 행의 자동 분할만 겹친 줄을 칸별로 나눠 본다', () => {
+test('병합 셀의 글을 뺀 고정 높이 표는 옆 칸의 줄이 겹쳐도 들어가는 줄까지 남긴다', () => {
+  const source = oneRow([1, 1, 1]);
+  const { table, measured } = source;
+  table.pagination = { page_break: 'cell', no_adjust: true };
+  table.rows = 2;
+  table.cells[2].rowSpan = 2;
+  const grid = measured.grid;
+  grid.rows = [36, 100];
+  grid.height = 140;
+  for (const box of grid.cells) box.height = box.listNode === 3 ? 136 : 36;
+  for (const col of [0, 1]) {
+    const listNode = 4 + col;
+    table.cells.push({ ...table.cells[col], listNode, row: 1, paragraphs: [listNode] });
+    grid.cells.push({ ...grid.cells[col], listNode, y: 38, height: 100 });
+    const rows = Array.from({ length: 4 }, (_, i) => ({
+      ...measured.flows.get(col + 1).rows[0],
+      paragraph: listNode,
+      text: String(i),
+      y: 2 + i * 20 + col * 10,
+      height: 14,
+      textHeight: 14,
+    }));
+    measured.flows.set(listNode, { rows, height: rows.at(-1).y + 14 });
+  }
+  const before = structuredClone(source);
+  const plan = cuts(source, 103);
+  assert.equal(plan.state, 'planned', plan.error);
+  assert.equal(plan.fragments.length, 2);
+  const cut = plan.fragments[0].end;
+  near(cut, 103 - 5 - 2 / 75);
+  const flows = plan.measured.flows;
+  assert.deepEqual(flows.get(3).rows, before.measured.flows.get(3).rows);
+  near(flows.get(4).rows[2].y, 42);
+  near(41 + flows.get(5).rows[2].y, cut);
+  for (const k of [4, 5])
+    assert.deepEqual(
+      flows.get(k).rows.map((r) => r.text),
+      ['0', '1', '2', '3'],
+    );
+  assert.deepEqual(source, before);
+});
+
+test('한 쪽보다 긴 단일 행의 자동 분할은 가변 용량과 강제 경계를 존중한다', () => {
   const seams = {
     edges: [2, 214],
     inner: [{ top: 3, bottom: 3 }],
