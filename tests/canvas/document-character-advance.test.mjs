@@ -24,6 +24,75 @@ test('Haansoft Dotum uses a full em for Hangul without overriding other faces or
   );
 });
 
+test('외부 돋움과 바탕을 함께 쓴 9pt 미주 참조와 미주 번호는 각각의 인쇄 폭을 쓴다', () => {
+  const batang = 'Haansoft Batang';
+  const dotum = 'Haansoft Dotum';
+  for (const format of ['hwpx', 'hwp5']) {
+    const measure = (name, embedded = false) => {
+      const fontFaces = [name, batang].map((name, index) => ({
+        name,
+        id: 0,
+        language: index ? 'latin' : 'hangul',
+      }));
+      return createMeasuredFontWidth({
+        format,
+        fontFaces,
+        characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+        fontFaceMetadata: fontFaces.map((face) => ({
+          ...face,
+          substitute: null,
+          ...(format === 'hwpx'
+            ? {
+                format,
+                font: { face: face.name, type: 'TTF', isEmbedded: embedded ? '1' : '0' },
+                typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+              }
+            : {
+                attributes: 0x61,
+                defaultName: face.name,
+                typeInfo: [2, 3, 6, 0, 0, 1, 1, 1, 1, 1],
+              }),
+        })),
+      });
+    };
+    const shape = { id: 1, height: 900, bold: true, italic: false };
+    const mark = {
+      unit: 0,
+      kind: format === 'hwpx' ? 'note-reference' : 'hwp5-note-reference',
+      source: {
+        values: { type_known: true, num: 27 },
+        format: { type_known: true, supscript: false, raw: ['DIGIT', '', '문', '）'] },
+      },
+    };
+    const host = { text: '\ufffc양수', automaticNumbers: [mark] };
+    const body = { text: ' 답', automaticNumberPrefixes: [mark] };
+    const ref = measure(dotum);
+    assert.ok(
+      Math.abs(ref(shape, host, 0, 'text', '문27）', '6.3pt serif') * 75 - 676 * 3.07) < 1e-6,
+    );
+    assert.ok(
+      Math.abs(
+        measure(batang)(shape, body, 0, 'number-prefix', '문27）', '9pt serif') - 12 * 3.04,
+      ) < 1e-6,
+    );
+    assert.equal(ref(shape, { text: '때,' }, 1, 'text', ',', '9pt serif'), 12 * 0.32);
+    assert.equal(ref(shape, { text: '은?' }, 1, 'text', '?', '9pt serif'), 12 * 0.55);
+    assert.equal(ref(shape, { text: '문27）' }, 0, 'text', '문27）', '6.3pt serif'), null);
+    if (format === 'hwp5') {
+      const inline = (kind) => ({
+        text: '\ufffc 답',
+        automaticNumbers: [{ unit: 0, source: mark.source, hwp5Source: { kind } }],
+      });
+      const width = (kind) =>
+        measure(batang)(shape, inline(kind), 0, 'text', '문27）', '9pt serif');
+      assert.ok(Math.abs(width(2) - 12 * 3.04) < 1e-6);
+      assert.equal(width(0), null);
+    }
+    if (format === 'hwpx')
+      assert.equal(measure(dotum, true)(shape, host, 0, 'text', '문27）', '6.3pt serif'), null);
+  }
+});
+
 test('Hangul fills the square of its font and a space takes half of it', () => {
   for (const [name, expected] of [
     ['바탕', 1],
@@ -781,50 +850,70 @@ test('외부 바탕체를 쓴 표 셀의 한글, 반각 가운뎃점, 쉼표는 
   assert.equal(width('hwp5', { ...hwp5, attributes: 97, defaultName: 'BatangChe' }, '한'), 16);
 });
 
-test('문서에 내장되지 않은 바탕 일반체와 굵은 본문의 한글 폭을 구분한다', () => {
-  const name = '바탕';
-  const metadata = {
-    hwpx: {
-      format: 'hwpx',
-      font: { face: name, type: 'TTF', isEmbedded: '0' },
-      typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
-    },
-    hwp5: { attributes: 65, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] },
-  };
-  for (const [format, meta] of Object.entries(metadata)) {
-    const width = (text, { bold = false, italic = false, tableCell = false, ...rest } = {}) => {
-      const fontFaces = ['hangul', 'latin'].map((language) => ({ language, id: 0, name }));
-      const measure = createMeasuredFontWidth({
-        format,
-        fontFaces,
-        characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
-        fontFaceMetadata: fontFaces.map((f) => ({ ...f, substitute: null, ...meta, ...rest })),
-      });
-      return measure(
-        { id: 1, height: 1200, bold, italic },
-        { text, tableCell },
-        0,
-        'text',
-        text,
-        '16px serif',
-      );
+for (const name of ['바탕', 'Haansoft Batang'])
+  test(`문서에 내장되지 않은 ${name} 일반체와 굵은 본문의 한글 폭을 구분한다`, () => {
+    const metadata = {
+      hwpx: {
+        format: 'hwpx',
+        font: { face: name, type: 'TTF', isEmbedded: '0' },
+        typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+      },
+      hwp5: { attributes: 65, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] },
     };
-    for (const bold of [true, false]) {
-      assert.equal(width('다', { bold }), 16 * 0.97);
-      assert.equal(width('.', { bold }), 16 * 0.32);
-      assert.equal(width('3', { bold }), 16 * 0.55);
+    for (const [format, meta] of Object.entries(metadata)) {
+      const width = (text, { bold = false, italic = false, tableCell = false, ...rest } = {}) => {
+        const fontFaces = ['hangul', 'latin'].map((language) => ({ language, id: 0, name }));
+        const measure = createMeasuredFontWidth({
+          format,
+          fontFaces,
+          characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+          fontFaceMetadata: fontFaces.map((f) => ({ ...f, substitute: null, ...meta, ...rest })),
+        });
+        return measure(
+          { id: 1, height: 1200, bold, italic },
+          { text, tableCell },
+          0,
+          'text',
+          text,
+          '16px serif',
+        );
+      };
+      for (const bold of [true, false]) {
+        assert.equal(width('다', { bold }), 16 * 0.97);
+        assert.equal(width('.', { bold }), 16 * 0.32);
+        for (const mark of '(),') assert.equal(width(mark, { bold }), 16 * 0.32);
+        assert.equal(width('3', { bold }), 16 * 0.55);
+      }
+      if (name === '바탕') {
+        assert.deepEqual(
+          [...'RMS'].map((c) => width(c)),
+          [0.66, 0.839, 0.627].map((em) => 16 * em),
+        );
+        assert.notEqual(width('R', { bold: true }), 16 * 0.66);
+        assert.notEqual(width('M', { tableCell: true }), 16 * 0.839);
+      }
+      for (const opts of [
+        { tableCell: true },
+        { italic: true },
+        { substitute: {} },
+        { typeInfo: null },
+      ])
+        assert.equal(width('다', opts), 16);
+      if (format === 'hwpx')
+        assert.equal(width('다', { font: { ...meta.font, isEmbedded: '1' } }), 16);
+      if (format === 'hwp5' && name === 'Haansoft Batang') {
+        const named = {
+          attributes: 0x61,
+          defaultName: name,
+          typeInfo: [2, 3, 6, 0, 0, 1, 1, 1, 1, 1],
+        };
+        assert.equal(width('확', named), 16 * 0.97);
+        assert.equal(width('(', named), 16 * 0.32);
+        assert.equal(width('확', { ...named, defaultName: 'Batang' }), 16);
+        assert.equal(width('확', { ...named, substitute: {} }), 16);
+      }
     }
-    for (const opts of [
-      { tableCell: true },
-      { italic: true },
-      { substitute: {} },
-      { typeInfo: null },
-    ])
-      assert.equal(width('다', opts), 16);
-    if (format === 'hwpx')
-      assert.equal(width('다', { font: { ...meta.font, isEmbedded: '1' } }), 16);
-  }
-});
+  });
 
 test('unclassified Hanyang TTF fallback widths distinguish body Gothic from table text', () => {
   const measure = (format, name, extra = {}) => {

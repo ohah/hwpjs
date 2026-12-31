@@ -55,6 +55,9 @@ export function textMeasurement(value) {
     height,
     ...(value?.fitGlyph === true ? { fitGlyph: true } : {}),
     ...(value?.wrapSpace === true ? { wrapSpace: true } : {}),
+    ...(Number.isSafeInteger(value?.inlineEquationUnit)
+      ? { inlineEquationUnit: value.inlineEquationUnit }
+      : {}),
     ...(advance === undefined ? {} : { advance }),
     ...(basis === undefined ? {} : { spacingBasisHeight: basis }),
   };

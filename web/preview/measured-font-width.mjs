@@ -10,13 +10,18 @@ import {
   batangCellWidth,
   dotumNumericMarks,
   dotumPunctuation,
+  hcrBatangWidth,
   hcrDotumWidth,
   humanMyeongjoWidth,
   externalBatangPair,
   humanBatang,
 } from './hft-cell-spacing.mjs';
 import { HFT_ASCII_METRICS } from './hft-ascii-metrics.mjs';
-import { automaticNumberSource } from './automatic-number-text.mjs';
+import {
+  automaticNumberSource,
+  isNoteReference,
+  storedAutomaticNumberText,
+} from './automatic-number-text.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
 import { canvasFontSize } from './canvas-font-size.mjs';
 
@@ -216,7 +221,9 @@ export function externalGothicTtf(format, { name, metadata }, proportion, weight
         info[1] === 3 &&
         ((proportion === 0 &&
           (((name === '바탕' || name === 'Batang') && defaultName === 'Batang') ||
-            (name === '한컴바탕' && defaultName === 'Haansoft Batang'))) ||
+            ((name === '한컴바탕' || name === 'Haansoft Batang') &&
+              defaultName === 'Haansoft Batang') ||
+            (name === 'Haansoft Dotum' && defaultName === name))) ||
           (name === '함초롬돋움' &&
             defaultName === 'HCR Dotum' &&
             proportion === 4 &&
@@ -292,6 +299,10 @@ export function createMeasuredFontWidth(
   metrics = createCharacterFontMetricDisplay(content),
 ) {
   const { sourceAt, usesBatang } = createCharacterFontLookup(content);
+  const haansoft = (id, script, face) => {
+    const source = sourceAt(id, script, 0);
+    return source?.name === face && externalGothicTtf(content.format, source, 0);
+  };
   // The number of a note or of the page is shown in the place of its mark.
   const numberWidth = (shape, text, cssFont) => {
     let em = 0;
@@ -305,6 +316,33 @@ export function createMeasuredFontWidth(
     return canvasFontSize(css)?.pixels * em || null;
   };
   return (shape, paragraph, unit, kind, text, cssFont, glyph) => {
+    // In this 9 pt pair the reference uses three quarters of the body
+    // em on a four-unit grid. The retained number in the note is full size.
+    if (
+      shape?.height === 900 &&
+      shape.bold === true &&
+      shape.italic === false &&
+      !paragraph?.tableCell &&
+      !paragraph?.drawingText &&
+      /^[가-힣][0-9]+）$/.test(text) &&
+      storedAutomaticNumberText(automaticNumberSource(paragraph, unit, kind)) === text &&
+      haansoft(shape.id, '0', 'Haansoft Batang')
+    ) {
+      const digits = (text.length - 2) * 0.55;
+      if (isNoteReference(paragraph, unit, kind) && haansoft(shape.id, '가', 'Haansoft Dotum')) {
+        const em = Math.round((shape.height * 0.75) / 4) * 4;
+        return (em / 75) * (1 + digits + 0.97);
+      }
+      // HWP5 retains the endnote number (kind 2) as a text control,
+      // whereas HWPX can expose it as a separate paragraph prefix.
+      const noteNumber =
+        kind === 'number-prefix' ||
+        (content.format === 'hwp5' &&
+          kind === 'text' &&
+          paragraph.automaticNumbers?.some((n) => n.unit === unit && n.hwp5Source?.kind === 2));
+      if (noteNumber && haansoft(shape.id, '가', 'Haansoft Batang'))
+        return (shape.height / 75) * (0.97 * 2 + digits);
+    }
     // The boxed and circled numbers that Hancom Office keeps in a plane of its own fill a square.
     if (/^[\u{f0000}-\u{ffffd}]$/u.test(text) && paragraph?.text?.startsWith(text, unit))
       return numberWidth(shape, '①', cssFont);
@@ -330,6 +368,19 @@ export function createMeasuredFontWidth(
     const pixels = () =>
       canvasFontSize(typeof cssFont === 'function' ? cssFont() : cssFont)?.pixels;
     const source = sourceAt(shape.id, glyph?.text ?? paragraph.text, glyph?.unit ?? unit);
+    // The punctuation inherits Hangul for editing but prints in HCRBatang.
+    if (
+      source?.name === 'Haansoft Dotum' &&
+      shape.height === 900 &&
+      shape.bold === true &&
+      shape.italic === false &&
+      !paragraph.tableCell &&
+      !paragraph.drawingText &&
+      /^[.,?]$/.test(text) &&
+      externalGothicTtf(content.format, source, 0) &&
+      haansoft(shape.id, '0', 'Haansoft Batang')
+    )
+      return pixels() * (text === '?' ? 0.55 : 0.32) || null;
     if (
       (paragraph.tableCell || (!paragraph.drawingText && source?.name === '한양중고딕')) &&
       shape.bold === false &&
@@ -345,10 +396,12 @@ export function createMeasuredFontWidth(
     if (
       !paragraph.tableCell &&
       !paragraph.drawingText &&
-      source?.name === '바탕' &&
+      (source?.name === '바탕' || source?.name === 'Haansoft Batang') &&
       shape.italic === false &&
       externalGothicTtf(content.format, source, 0)
     ) {
+      if (source.name === '바탕' && shape.bold === false && /^[A-Z]$/.test(text))
+        return pixels() * hcrBatangWidth(text) || null;
       if (/^[가-힣]$/.test(text)) return pixels() * 0.97 || null;
       if (/^[.,()]$/.test(text)) return pixels() * 0.32 || null;
       if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;

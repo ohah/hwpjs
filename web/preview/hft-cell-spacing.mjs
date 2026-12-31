@@ -229,7 +229,7 @@ export function bodyMyeongjo(format, source, shape) {
   );
 }
 
-function myeongjoWidth(ch) {
+export function hcrBatangWidth(ch) {
   if (/^[가-힣]$/.test(ch)) return 0.97;
   const code = ch.charCodeAt(0);
   if (ch.length !== 1 || code < 32 || code > 126) return null;
@@ -245,7 +245,7 @@ function myeongjoWidth(ch) {
 // A slash between two Hangul letters inherits their language.
 export function batangBodyWidth(format, sourceAt, source, shape, ch) {
   if (bodyMyeongjo(format, source, shape) || bodySinmyeongjo(format, sourceAt, source, shape))
-    return myeongjoWidth(ch);
+    return hcrBatangWidth(ch);
   if (
     shape.italic === false &&
     typeof shape.bold === 'boolean' &&

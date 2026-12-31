@@ -19,6 +19,9 @@ export function equationTextMeasure(measure) {
     return paint
       ? {
           ...measured,
+          ...(!paint.layout.hidden && paint.layout.box.width > 0
+            ? { inlineEquationUnit: unit }
+            : {}),
           width: paint.layout.box.width,
           height: Math.max(measured.height, paint.layout.box.ascent + paint.layout.box.descent),
         }

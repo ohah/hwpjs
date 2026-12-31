@@ -24,7 +24,7 @@ const paragraph = (text, lineBreak) => ({
 // The three places that break lines have to agree on every one of them.
 function lines(text, characters, lineBreak, measureRun = measure, alignment = 1) {
   const p = paragraph(text, lineBreak),
-    width = (Math.ceil((characters * 750) / 4) * 4) / 75;
+    width = (Math.ceil((characters * 750) / 4 - 1e-9) * 4) / 75;
   p.paragraphShape.alignment = alignment;
   const whole = layoutContent({ format: 'hwpx', paragraphs: [p] }, width, measureRun, 100, {
     documentBody: true,
@@ -47,6 +47,39 @@ function lines(text, characters, lineBreak, measureRun = measure, alignment = 1)
   assert.deepEqual(regions, whole, text);
   return whole;
 }
+
+test('어절 단위에서는 줄 끝 수식과 바로 뒤의 한글을 같은 줄로 보낸다', () => {
+  const equation = (s, paragraph, unit) => ({
+    ...measure(s),
+    ...(['◇', '\ufffc'].includes(s)
+      ? { inlineEquationUnit: typeof paragraph === 'number' ? paragraph : unit }
+      : {}),
+  });
+  const text = '합은 \ufffc이다.';
+  assert.deepEqual(lines(text, 5, words, equation), ['합은 ', '\ufffc이다.']);
+  assert.deepEqual(lines(text, 5, letters, equation), ['합은 \ufffc이', '다.']);
+  assert.deepEqual(lines(text, 5, words), ['합은 \ufffc', '이다.']);
+  assert.deepEqual(lines('합은 \ufffc 이다.', 5, words, equation), ['합은 \ufffc ', '이다.']);
+  assert.deepEqual(lines('\ufffc가나다라마', 3, words, equation), ['\ufffc가나', '다라마']);
+});
+
+test('공백을 좁혀 수식 어절을 마칠 때 앞 글자와 개체의 전진 폭은 4단위로 센다', () => {
+  const text = '\ufffc, \ufffc일 때, \ufffc은 \ufffc의 약수 중 \ufffc을 제외하면 되므로 \ufffc개';
+  const spans = [2328, 450, 525, 900, 450, 3339];
+  const measured = (s, p, unit) => {
+    const at = typeof p === 'number' ? p : unit;
+    if (s === '◇' || s === '\ufffc') {
+      const index = text.slice(0, at).split('\ufffc').length - 1;
+      return { width: (spans[index] + 112) / 75, height: 12, inlineEquationUnit: at };
+    }
+    return { width: (s === ' ' ? 450 : s === ',' ? 288 : 873) / 75, height: 12 };
+  };
+  const fit = { ...words, condense: 20 };
+  assert.deepEqual(lines(text, 26788 / 750, fit, measured), [text]);
+  const split = [text.slice(0, -2), '\ufffc개'];
+  assert.deepEqual(lines(text, 26784 / 750, fit, measured), split);
+  assert.deepEqual(lines(text, 26788 / 750, words, measured), split);
+});
 
 test('a line ends at any syllable, or only between words, as the paragraph says', () => {
   const text = '우리나라 최초로 발사체';

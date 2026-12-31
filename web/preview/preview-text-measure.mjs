@@ -78,14 +78,17 @@ export function createPreviewTextMeasure(
     const equation = atom ? equationPaintAt(paragraph, unit) : null;
     if (equation && floatingEquationFrame(paragraph, equation))
       return { width: 0, height: fontAt.fontHeight(paragraph, unit, kind) };
-    if (equation)
-      return objectSize(
+    if (equation) {
+      const size = objectSize(
         equation,
         equation.layout.box.width,
         equation.layout.box.ascent + equation.layout.box.descent,
         paragraph,
         unit,
       );
+      if (!equation.layout.hidden && size.width > 0) size.inlineEquationUnit = unit;
+      return size;
+    }
     const dutmal = atom ? dutmalAt(paragraph, unit) : null;
     if (dutmal) {
       const plan = dutmalPaintPlan(
