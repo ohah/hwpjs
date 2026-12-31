@@ -111,6 +111,8 @@ pub const entries = [_]Entry{
     symbol("land", "∧", .operator),
     symbol("uplus", "⊎", .operator),
     symbol("circ", "∘", .operator),
+    // The Viewer prints CDOT as U+22C5 in the denominator of a fraction.
+    .{ .name = "cdot", .glyph = "⋅", .role = .operator, .basis = .observed_alias },
     symbol("bullet", "•", .operator),
     symbol("ast", "∗", .operator),
     symbol("star", "★", .operator),

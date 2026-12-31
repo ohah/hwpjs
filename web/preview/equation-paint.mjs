@@ -1,4 +1,5 @@
 import { configureEquationText, equationFont } from './equation-font-measure.mjs';
+import { fillPageText } from './page-text-layer.mjs';
 
 /** Paint only a complete native layout. Coordinates are logical CSS pixels. */
 export function paintEquation(ctx, plan, layout, family, x, baseline, containsInk) {
@@ -176,12 +177,12 @@ export function paintEquation(ctx, plan, layout, family, x, baseline, containsIn
     for (const glyph of glyphs) {
       ctx.font = glyph.font;
       const { left, scale } = place(glyph);
-      if (scale === 1) ctx.fillText(glyph.text, left, baseline + glyph.baseline);
+      if (scale === 1) fillPageText(ctx, glyph.text, left, baseline + glyph.baseline);
       else {
         ctx.save();
         ctx.translate(left, baseline + glyph.baseline);
         ctx.scale(scale, 1);
-        ctx.fillText(glyph.text, 0, 0);
+        fillPageText(ctx, glyph.text, 0, 0);
         ctx.restore();
       }
     }

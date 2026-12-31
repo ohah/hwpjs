@@ -5,6 +5,55 @@ const WIDEST = 2;
 const UNSEEN = 0.1;
 const close = (ratio, most = LIMIT) => ratio >= 1 / LIMIT && ratio <= most;
 
+// Some revisions leave a second copy of a formula in the same run,
+// with the earlier frame collapsed horizontally. A small frame by
+// itself can also belong to an edited script, which must stay visible.
+export function collapsedEquationLayout(first, next) {
+  if (!first || first.unit + 1 !== next.unit || first.layout.hidden || next.layout.hidden)
+    return null;
+  const frame = storedEquationFrame(first.sourceStyle);
+  if (!frame || frame.width >= first.layout.box.width * UNSEEN || frame.width >= frame.height)
+    return null;
+  const other = storedEquationFrame(next.sourceStyle);
+  if (
+    !other ||
+    other.width !== next.layout.box.width ||
+    other.ascent !== next.layout.box.ascent ||
+    !close(other.width / first.layout.box.width) ||
+    !first.layout.rules?.length ||
+    first.layout.rules.length !== next.layout.rules?.length
+  )
+    return null;
+  const a = first.plan.requests;
+  const b = next.plan.requests;
+  const equal = a.findIndex((item) => item.text === '=');
+  if (equal < 1 || a[0].text !== b[0]?.text || b[equal]?.text !== '=') return null;
+  // Matching the left-hand variable alone can hide a different equation.
+  // The source can spell a multiplication dot as a literal or a command.
+  const right = (requests) =>
+    requests
+      .slice(equal + 1)
+      .map((item) => item.text)
+      .join('')
+      .replaceAll('․', '⋅');
+  const expression = right(a);
+  if (!expression || expression !== right(b)) return null;
+  return hiddenLayout(first.layout, frame);
+}
+
+function hiddenLayout(layout, frame) {
+  return {
+    ...layout,
+    box: {
+      ...layout.box,
+      width: frame.width,
+      ascent: frame.ascent,
+      descent: frame.height - frame.ascent,
+    },
+    hidden: true,
+  };
+}
+
 /** The box that the file keeps for an equation, or null when it does not give one in absolute units. */
 export function storedEquationFrame(style) {
   const size = style?.source_size;
@@ -29,17 +78,7 @@ export function fitEquationFrame(layout, frame) {
   if (!frame || !(width > 0) || !(ascent > 0) || !(ascent + descent > 0)) return layout;
   const across = Math.min(LIMIT, frame.width / width),
     down = frame.height / (ascent + descent);
-  if (down < UNSEEN)
-    return {
-      ...layout,
-      box: {
-        ...layout.box,
-        width: frame.width,
-        ascent: frame.ascent,
-        descent: frame.height - frame.ascent,
-      },
-      hidden: true,
-    };
+  if (down < UNSEEN) return hiddenLayout(layout, frame);
   // A scripted integral can be taller than its measured curve by up to 40%.
   // Only allow that extra height when the width fits without relying on the
   // wider, centred fallback. A frame from a previous script can still be stale.

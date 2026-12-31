@@ -3,6 +3,19 @@ const t = std.testing;
 const symbols = @import("symbols.zig");
 const commands = @import("commands.zig");
 const parser = @import("parser.zig");
+test "equation symbols allow CDOT in a fraction without matching longer identifiers" {
+    const source = "P over {g CDOT △}";
+    var tree = try parser.parse(t.allocator, source, .{});
+    defer tree.deinit();
+    var plan = try @import("measurement_plan.zig").build(t.allocator, &tree, .{ .size = 12, .script_scale = 0.65, .fraction_scale = 1 });
+    defer plan.deinit();
+    try t.expect(plan.ready());
+    try t.expectEqual(@as(usize, 4), plan.requests.len);
+    const dot = plan.requests[2];
+    try t.expectEqualStrings("⋅", dot.text);
+    try t.expectEqualStrings("CDOT", source[dot.source_start..dot.source_end]);
+    try t.expect(commands.prefix("cdotproduct") == null);
+}
 test "equation symbols distinguish Greek and arrow case without changing source spellings" {
     for (symbols.entries, 0..) |entry, index| {
         try t.expectEqualStrings(entry.glyph, symbols.lookup(entry.name).?.glyph);
@@ -29,7 +42,7 @@ test "equation symbols distinguish Greek and arrow case without changing source 
     try t.expect(commands.prefix("alphabet") == null);
 }
 test "equation symbols parser preserves token bytes while resolving glyph and role" {
-    const source = "alpha Alpha rarrow RARROW timesm x<=y cap CUP";
+    const source = "alpha Alpha rarrow RARROW timesm x<=y cap CUP g CDOT h cdot j cdots";
     var tree = try parser.parse(t.allocator, source, .{});
     defer tree.deinit();
     try t.expectEqualStrings(source, tree.source);
@@ -41,12 +54,12 @@ test "equation symbols parser preserves token bytes while resolving glyph and ro
         try t.expectEqualStrings(value.token.value, tree.source[value.token.start..value.token.end]);
         try glyphs.append(t.allocator, value.glyph);
     };
-    const expected = [_][]const u8{ "α", "Α", "→", "⇒", "×", "≤", "∩", "∪" };
+    const expected = [_][]const u8{ "α", "Α", "→", "⇒", "×", "≤", "∩", "∪", "⋅", "⋅", "⋯" };
     try t.expectEqual(expected.len, glyphs.items.len);
     for (expected, glyphs.items) |wanted, observed| try t.expectEqualStrings(wanted, observed);
-    try t.checkAllAllocationFailures(t.allocator, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(a: std.mem.Allocator) !void {
-            var parsed = try parser.parse(a, "{alpha+beta} over {Gamma times 2}", .{});
+            var parsed = try parser.parse(a, "{alpha+beta} over {Gamma times 2 CDOT x}", .{});
             defer parsed.deinit();
         }
     }.run, .{});

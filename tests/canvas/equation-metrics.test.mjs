@@ -2,8 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { equationAdvance } from '../../web/preview/equation-font-metrics.mjs';
 import { measureEquationRequests } from '../../web/preview/equation-font-measure.mjs';
-import { fitEquationFrame, storedEquationFrame } from '../../web/preview/equation-frame.mjs';
+import {
+  collapsedEquationLayout,
+  fitEquationFrame,
+  storedEquationFrame,
+} from '../../web/preview/equation-frame.mjs';
 import { paintEquation } from '../../web/preview/equation-paint.mjs';
+import { recordPageText } from '../../web/preview/page-text-layer.mjs';
 
 const request = (text, { italic = false, size = 1, role = 'symbol' } = {}) => ({
   text,
@@ -87,6 +92,45 @@ test('an equation fills the box of the file, and everything in it keeps its plac
     }),
     null,
   );
+});
+
+test('서로 이어진 두 분수식에서 납작해진 앞 틀의 크기와 양쪽 원문을 유지한다', () => {
+  const formula = (unit, width) => ({
+    unit,
+    sourceStyle: {
+      base_line: '70',
+      source_size: {
+        width_relative_to: 'ABSOLUTE',
+        height_relative_to: 'ABSOLUTE',
+        width,
+        height: 1500,
+      },
+    },
+    plan: { requests: ['g', 'x', '=', 'P', '․△'].map((text) => ({ text })) },
+    layout: { box: { width: 100, ascent: 14, descent: 6 }, rules: [{}] },
+  });
+  const first = formula(3, 336),
+    next = formula(4, 7500);
+  next.plan.requests.splice(4, 1, { text: '⋅' }, { text: '△' });
+  const saved = structuredClone([first, next]);
+  const fitted = collapsedEquationLayout(first, next);
+  assert.equal(fitted.hidden, true);
+  near(fitted.box.width, 336 / 75);
+  assert.deepEqual([first, next], saved);
+  assert.equal(
+    fitEquationFrame(first.layout, storedEquationFrame(first.sourceStyle)),
+    first.layout,
+  );
+  for (const later of [
+    formula(5, 7500),
+    formula(4, 336),
+    { ...next, layout: { ...next.layout, hidden: true } },
+    { ...next, layout: { ...next.layout, rules: [] } },
+    { ...next, plan: { requests: ['g', 'x', '=', 'Q', '․△'].map((text) => ({ text })) } },
+    { ...next, plan: { requests: [{ text: 'z' }, { text: 'x' }, { text: '=' }] } },
+  ])
+    assert.equal(collapsedEquationLayout(first, later), null);
+  assert.equal(collapsedEquationLayout(formula(3, 750), next), null);
 });
 
 test('a tall integral fits a taller source frame only when the widths also agree', () => {
@@ -179,4 +223,62 @@ test('a letter of another font is centred in the room of its own', () => {
     ['−', 0, 0],
   ]);
   assert.deepEqual(one({ x: 10 }), [['−', 15, 50]]);
+});
+
+test('수식의 표시 문자와 첨자 위치를 인쇄 PDF에 기록하고 숨은 수식은 제외한다', () => {
+  const stack = [];
+  let matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  const painted = [];
+  const ctx = {
+    getTransform: () => matrix,
+    save: () => stack.push({ ...matrix }),
+    restore: () => {
+      matrix = stack.pop();
+    },
+    translate(x, y) {
+      matrix.e += x;
+      matrix.f += y;
+    },
+    scale(x) {
+      matrix.a *= x;
+    },
+    fillText: (text) => painted.push(text),
+    measureText: (text) => ({ width: 10 * text.length }),
+  };
+  const layer = recordPageText(ctx);
+  const plan = {
+    ready: true,
+    blockers: [],
+    requests: [request('Q', { size: 10 }), request('-', { size: 10 }), request('12', { size: 8 })],
+  };
+  const formula = {
+    box: { width: 60, ascent: 10, descent: 6 },
+    glyphs: [
+      { request: 0, x: 0, baseline: 0 },
+      { request: 1, x: 12, baseline: 0, width: 11, space: 0 },
+      { request: 2, x: 25, baseline: 4 },
+    ],
+    rules: [],
+  };
+  const draw = (value) => paintEquation(ctx, plan, value, 'HYhwpEQ', 20, 50);
+  draw({ ...formula, hidden: true });
+  assert.throws(
+    () => draw({ ...formula, glyphs: formula.glyphs.slice(0, 2) }),
+    /InvalidEquationPaintPlan/,
+  );
+  assert.deepEqual(layer.runs(), []);
+  draw(formula);
+  assert.deepEqual(painted, ['Q', '−', '12']);
+  assert.deepEqual(
+    layer.runs().map((run) => run.letters.map((l) => l.text).join('')),
+    painted,
+  );
+  assert.deepEqual(
+    layer.runs().map((run) => run.matrix),
+    [
+      [1, 0, 0, 1, 20, 41.5],
+      [1.1, 0, 0, 1, 32, 41.5],
+      [1, 0, 0, 1, 45, 47.2],
+    ],
+  );
 });

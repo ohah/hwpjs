@@ -1,6 +1,10 @@
 import { measureEquationRequests } from './equation-font-measure.mjs';
 import { equationDisplayStyle } from './equation-display-style.mjs';
-import { fitEquationFrame, storedEquationFrame } from './equation-frame.mjs';
+import {
+  collapsedEquationLayout,
+  fitEquationFrame,
+  storedEquationFrame,
+} from './equation-frame.mjs';
 
 // In em, from the same boxes as the widths of the letters in equation-font-metrics.mjs. A fraction of
 // two digits is 2.3 high with its bar 0.37 above the baseline.
@@ -207,6 +211,16 @@ export function attachEquationRendering(
         content.equationPaintErrors.push({ section, node, error: error.message });
       }
     }
+  for (const paragraph of content.paragraphs) {
+    const paints = paragraph.equationPaint;
+    if (paints.length < 2 || paragraph.floatingEquationFrames?.length) continue;
+    // Check the successor first. Never suppress two frames in a row.
+    for (let i = paints.length - 1; i > 0; i--) {
+      const first = paints[i - 1];
+      const layout = collapsedEquationLayout(first, paints[i]);
+      if (layout) first.layout = layout;
+    }
+  }
   return content;
 }
 
