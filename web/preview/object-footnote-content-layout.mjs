@@ -2,6 +2,7 @@ import { measureNoteBodies } from './note-body-measurement.mjs';
 import { contentNotePagePolicy } from './content-note-page-policy.mjs';
 import { noteSeparatorGeometry } from './note-separator-geometry.mjs';
 import { createFootnoteColumnReservation } from './footnote-column-reservation.mjs';
+import { tableHostFootnotes } from './footnote-reference-rows.mjs';
 import { projectBodyFootnotes } from './body-footnote-projection.mjs';
 import { pageReferenceBoxes } from './page-reference-boxes.mjs';
 import { pageParagraphCoverage } from './page-paragraph-coverage.mjs';
@@ -177,7 +178,8 @@ export function layoutObjectFootnoteContent(content, measure, maxRows, layoutBod
   if (policy && policy.state !== 'selected') return policy;
   const separator = policy ? noteSeparatorGeometry(policy, reference.boxes.page.width) : null;
   if (separator && separator.state !== 'selected') return separator;
-  const reservedNotes = footnotes.map((note) => {
+  const pageNotes = tableHostFootnotes(content, footnotes);
+  const reservedNotes = pageNotes.map((note) => {
     const alias = drawingOwners.owners.get(`${note.section}:${note.hostParagraph}`);
     return alias ? { ...note, ...alias } : note;
   });
@@ -276,7 +278,7 @@ export function layoutObjectFootnoteContent(content, measure, maxRows, layoutBod
       return fail('UnresolvedDrawingNoteReferencePage');
   }
   const projected = footnotes.length
-    ? projectBodyFootnotes(body, footnotes, policy, separator, maxRows)
+    ? projectBodyFootnotes(body, pageNotes, policy, separator, maxRows)
     : {
         state: 'projected',
         rows: [],

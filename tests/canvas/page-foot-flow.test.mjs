@@ -5,6 +5,7 @@ import { paginateBodyRows } from '../../web/preview/page-row-flow.mjs';
 import { tableDeferral } from '../../web/preview/own-line-below-table.mjs';
 import { resolveComponentWrapReservations } from '../../web/preview/component-wrap-reservations.mjs';
 import { createFootnoteColumnReservation } from '../../web/preview/footnote-column-reservation.mjs';
+import { tableHostFootnotes } from '../../web/preview/footnote-reference-rows.mjs';
 import { documentTextPageFitHeight } from '../../web/preview/document-text-page-fit.mjs';
 import { numberMarks } from '../../web/preview/automatic-number-text.mjs';
 import { bodyPageOccupiedBottom } from '../../web/preview/body-footnote-projection.mjs';
@@ -262,6 +263,99 @@ test('an object that does not fit moves to the next page alone', () => {
   const far = resolve(70, [boxes(0), boxes(1)]);
   assert.deepEqual([far.pageOrdinal, far.rectangle.y, far.deferred], [1, 120, true]);
   assert.equal(resolve(70, [boxes(0)]).deferred, undefined, 'no page to go to');
+});
+
+test('셀 안에서 나뉘는 한 열 표의 제목 각주는 마지막 셀의 끝줄에서 예약한다', () => {
+  const note = Object.freeze({
+    kind: 'footnote',
+    section: 0,
+    noteNode: 8,
+    hostParagraph: 1,
+    anchorUnit: 1,
+    width: 500,
+    height: 10,
+    rows: [line(9, 10, 0)],
+  });
+  const table = {
+    section: 0,
+    hostParagraph: 1,
+    tableNode: 4,
+    columns: 1,
+    rows: 2,
+    pagination: { page_break: 'cell' },
+    sourceGeometry: {
+      geometry: { treat_as_character: false },
+      text_wrap: 1,
+      vertical_relative: 2,
+      flow_with_text: true,
+      allow_overlap: false,
+    },
+    cells: [0, 1].map((row) => ({
+      row,
+      column: 0,
+      rowSpan: 1,
+      columnSpan: 1,
+      listNode: 5 + row,
+      paragraphs: [row + 2],
+    })),
+  };
+  const title = { ...line(1), text: '표\uFFFC', endUnit: 2, pageOrdinal: 0, columnOrdinal: 0 };
+  const last = {
+    ...line(3),
+    tableCell: { tableNode: 4, listNode: 6 },
+    pageOrdinal: 1,
+    columnOrdinal: 0,
+  };
+  const content = { tables: [table], paragraphs: [title, last] };
+  const policy = {
+    state: 'selected',
+    kind: 'footnote',
+    section: 0,
+    aboveLine: 4,
+    belowLine: 2,
+    betweenNotes: 3,
+  };
+  for (const text of ['', '두줄']) {
+    const end = { ...last, text, startUnit: Math.max(0, text.length - 1), endUnit: text.length };
+    const notes = tableHostFootnotes({ ...content, paragraphs: [title, end] }, [note]);
+    const reserve = createFootnoteColumnReservation(notes, policy, 0, { split: true });
+    const first = [title, ...(text ? [{ ...last, pageOrdinal: 0 }] : [])];
+    const final = {
+      kind: 'gap',
+      section: 0,
+      cellFragment: 1,
+      cellTableNode: 4,
+      cellReferenceRows: [end],
+    };
+    const before = {
+      column: { x: 0, y: 0, width: 500, height: 100 },
+      pageOrdinal: 0,
+      columnOrdinal: 0,
+      placedRows: first,
+    };
+    assert.equal(reserve.columnBottom({ kind: 'gap' }, before), 100);
+    assert.equal(reserve.columnBottom(final, { ...before, pageOrdinal: 1 }), 84);
+    const rows = [...first, end];
+    assert.deepEqual(reserve.areaFor(rows, 0).placed, []);
+    assert.deepEqual(
+      reserve.areaFor(rows, 1).placed.map((n) => n.noteNode),
+      [8],
+    );
+    assert.equal(note.hostParagraph, 1);
+  }
+  const prior = { ...note, hostParagraph: 0 };
+  assert.equal(tableHostFootnotes(content, [prior])[0], prior);
+  for (const tables of [
+    [table, table],
+    [{ ...table, columns: 2 }],
+    [{ ...table, parentTableNode: 0 }],
+    [{ ...table, cells: [table.cells[0], { ...table.cells[1], sourceMargin: { header: true } }] }],
+    [{ ...table, cells: [table.cells[0], { ...table.cells[1], rowSpan: 2 }] }],
+    [{ ...table, pagination: { page_break: 'none' } }],
+    [{ ...table, sourceGeometry: {} }],
+  ])
+    assert.equal(tableHostFootnotes({ ...content, tables }, [note])[0], note);
+  assert.equal(tableHostFootnotes({ ...content, paragraphs: [title] }, [note])[0], note);
 });
 
 test('a line stays where it is although its note goes on at the foot of the next page', () => {
