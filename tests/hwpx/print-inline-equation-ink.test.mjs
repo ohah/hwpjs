@@ -164,14 +164,29 @@ const edits = [
   ['bmatrix{1&2#3&4} + dmatrix{2&1#1&2}', '1 2 3 4 + 2 1 1 2', 0, 8],
   ['dot x + ddot y + hat z', 'x + y + z', 0, 0, 0, 8],
   ['bold x + rm y + BOX{㈎} + BOX{1 over 2}', 'x + y + ㈎ + 1 2', 1, 0, 0, 8],
-  ['x atop y', 'x y'],
+  [
+    'x atop y + 2x overa^2 + dy overdx + rmbarOD + BARX + bar{F primeF}',
+    'x y + 2 x a 2 + dy dx + OD + X + F ′ F',
+    2,
+    0,
+    0,
+    3,
+  ],
   ['"넓이" = pi r^2 + piover7', '넓이 = π r 2 + π 7', 1],
   ['lim _{x -> 0} sin x over x', 'lim x → 0 sin x x', 1],
   ['LEFT VERT x RIGHT VERT', 'x', 0, 4],
   ['root {4} of {root 3 of {x over y}}', 'x y 3 4', 1, 0, 2],
-  ['matrix{1&2#3&4}', '1 2 3 4'],
+  [
+    'matrix{1&2#3&4} + LADDER{ 2 & 12 & 18 # 3 & 6 & 9 # 2 & 3 & }',
+    '1 2 3 4 + 2 12 18 3 6 9 2 3',
+    0,
+    3,
+  ],
   ['log a + exp t + LEFT ( m, sigmaRIGHT )', 'log a + exp t + m , σ', 0, 0, 0, 2],
-  ['prod _{i=1} ^{n} x _{i} + it _{5} rm SMALLPROD it _{it 2}', '∏ i = 1 n x i + ∏ 5 2'],
+  [
+    'sum_k=1 ^6 + prod _{i=1} ^{n} x _{i} + it _{5} rm SMALLPROD it _{it 2}',
+    '∑ k = 1 6 + ∏ i = 1 n x i + ∏ 5 2',
+  ],
   ['A subseteq B cap C CUP D SMALLINTER E + 4 cdot3', 'A ⊆ B ∩ C ∪ D ∩ E + 4 ⋅ 3'],
   ['dyad a + tilde b', 'a + b', 0, 0, 0, 6],
   ['한글 + α {}^{1)}', '한글 + α 1 )'],
@@ -240,11 +255,33 @@ for (const format of ['hwp5', 'hwpx'])
         );
       }
       assert.deepEqual(paints[13].plan.inline_print_ink.glyph_order, [2, 3, 1, 0]);
+      const ladder = paints[14].layout;
+      const [upper, lower, divider] = ladder.rectangles;
+      assert.ok(upper.width > upper.height && lower.width > lower.height);
+      assert.ok(divider.width < divider.height && upper.y < lower.y);
+      assert.equal(upper.x, divider.x);
+      assert.equal(lower.x, divider.x);
+      const [first, , , second, , , bottomLeft, bottomRight] = ladder.glyphs.slice(5);
+      assert.ok(first.baseline < second.baseline && second.baseline < bottomLeft.baseline);
+      assert.ok(first.x < divider.x && second.x < divider.x);
+      assert.ok(
+        divider.x < bottomLeft.x &&
+          bottomLeft.x < bottomRight.x &&
+          bottomLeft.baseline === bottomRight.baseline,
+      );
+      const [sum, index, equals, start, end] = paints[16].layout.glyphs;
+      assert.ok(end.baseline < sum.baseline && sum.baseline < index.baseline);
+      assert.equal(index.baseline, equals.baseline);
+      assert.equal(index.baseline, start.baseline);
       const [product, left, right] = paints[16].layout.glyphs.slice(-3);
       assert.ok(left.x < product.x && product.x < right.x);
       assert.ok(left.baseline > product.baseline && right.baseline > product.baseline);
       assert.equal(paints[16].plan.inline_print_ink.resolved_font_scopes, 2);
       assert.ok(paints[2].layout.glyphs[1].baseline > paints[2].layout.glyphs[2].baseline);
+      const compact = paints[9].layout.glyphs;
+      assert.equal(compact[3].baseline, compact[4].baseline);
+      assert.ok(compact[4].baseline < compact[5].baseline);
+      assert.ok(compact[8].baseline < compact[9].baseline);
       const annotation = paints[19];
       assert.deepEqual(
         annotation.plan.requests
@@ -273,6 +310,7 @@ for (const format of ['hwp5', 'hwpx'])
         (p) => (p[10].plan.requests[0].text = '\u0000넓'),
         (p) => p[19].plan.requests[0].source_end--,
         (p) => p[6].layout.rectangles.pop(),
+        (p) => p[14].layout.rectangles.shift(),
         (p) => p[7].layout.curves.pop(),
         (p) => p[13].layout.paths.pop(),
       ]) {

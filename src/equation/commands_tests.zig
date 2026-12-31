@@ -138,3 +138,81 @@ test "equation command parser connects aliases glued fractions and explicit unim
         }
     }.run, .{});
 }
+
+test "equation compact line accents and adjacent primes only bind short point labels" {
+    const source = "rmbarOD + BARX + bar{F primeF}";
+    var tree = try parser.parse(t.allocator, source, .{});
+    defer tree.deinit();
+    var plan = try @import("measurement_plan.zig").build(t.allocator, &tree, .{ .size = 12, .script_scale = 0.65, .fraction_scale = 1 });
+    defer plan.deinit();
+    try t.expect(plan.ready());
+    const labels = [_][]const u8{ "OD", "+", "X", "+", "F", "′", "F" };
+    const spans = [_][]const u8{ "OD", "+", "X", "+", "F", "prime", "F" };
+    try t.expectEqual(labels.len, plan.requests.len);
+    for (plan.requests, labels, spans) |request, label, span| {
+        try t.expectEqualStrings(label, request.text);
+        try t.expectEqualStrings(span, source[request.source_start..request.source_end]);
+    }
+    var accents: usize = 0;
+    for (tree.nodes) |node| if (node.data == .decoration) {
+        accents += 1;
+    };
+    try t.expectEqual(@as(usize, 3), accents);
+    for ([_][]const u8{ "barrier", "barcode", "barABC", "barA2", "barIN", "primeFactor", "primer" }) |word| try t.expect(commands.prefix(word) == null);
+}
+
+test "equation joined variable fractions preserve coefficient, scripts, boundaries and token budgets" {
+    const source = "2x overa^2 + y^2 overb ^2 + dy overdx + 4 overc + LEFT (x overy RIGHT )";
+    var tree = try parser.parse(t.allocator, source, .{});
+    defer tree.deinit();
+    const numerators = [_][]const u8{ "2x", "y^2", "dy", "4", "x" };
+    const denominators = [_][]const u8{ "a^2", "b ^2", "dx", "c", "y" };
+    var count: usize = 0;
+    for (tree.nodes) |node| if (node.data == .fraction) {
+        const pair = node.data.fraction;
+        const top = tree.nodes[pair.top];
+        const bottom = tree.nodes[pair.bottom];
+        try t.expect(count < numerators.len);
+        try t.expectEqualStrings(numerators[count], source[top.start..top.end]);
+        try t.expectEqualStrings(denominators[count], source[bottom.start..bottom.end]);
+        count += 1;
+    };
+    try t.expectEqual(numerators.len, count);
+    try t.expectEqualStrings(source, tree.source);
+    for ([_][]const u8{ "overa", "x overlap", "x overdx", "name overa", "xovera", "x overabc", "x \"overa\"", "x overline{a}", "x + overa", "x overa1" }) |value| {
+        var untouched = try parser.parse(t.allocator, value, .{});
+        defer untouched.deinit();
+        for (untouched.nodes) |node| try t.expect(node.data != .fraction);
+    }
+    try t.expectError(error.EquationTokenLimitExceeded, parser.parse(t.allocator, "x overa", .{ .lexical = .{ .max_tokens = 2 } }));
+    try t.expectError(error.EquationEdgeLimitExceeded, parser.parse(t.allocator, "2x overa", .{ .max_edges = 2 }));
+}
+
+test "equation summation binds an adjacent simple lower equality only before the upper limit" {
+    const source = "sum_k=1 ^6 (k+1)^2 - SUM_i=12 ^{n} i";
+    var tree = try parser.parse(t.allocator, source, .{});
+    defer tree.deinit();
+    var seen: usize = 0;
+    for (tree.nodes) |node| {
+        if (node.data != .scripts) continue;
+        const scripts = node.data.scripts;
+        const base = tree.nodes[scripts.base];
+        if (base.data != .command or base.data.command.family != .big_operator) continue;
+        try t.expect(scripts.sup != null);
+        const lower = tree.nodes[scripts.sub.?];
+        try t.expectEqualStrings(if (seen == 0) "k=1" else "i=12", source[lower.start..lower.end]);
+        try t.expectEqual(@as(usize, 3), lower.data.row.len);
+        seen += 1;
+    }
+    try t.expectEqual(@as(usize, 2), seen);
+    for ([_][]const u8{ "sum_k = 1 ^6", "sum_k=1", "sum_k=1^6", "sum_k=a ^6", "x_k=1 ^6", "sum_{k}=1 ^6" }) |input| {
+        var other = try parser.parse(t.allocator, input, .{});
+        defer other.deinit();
+        for (other.nodes) |item| if (item.data == .scripts) {
+            const sub = item.data.scripts.sub orelse continue;
+            try t.expect(other.nodes[sub].data != .row);
+        };
+    }
+    try t.expectError(error.EquationDelimiterScanLimitExceeded, parser.parse(t.allocator, "sum_k=1 ^6", .{ .max_scan_steps = 1 }));
+    try t.expectError(error.EquationTokenLimitExceeded, parser.parse(t.allocator, "sum_k=1 ^6", .{ .lexical = .{ .max_tokens = 6 } }));
+}

@@ -22,6 +22,22 @@ pub const Stream = struct {
             return;
         }
     }
+    // 분자가 확인된 행에서만 붙인 분모를 다음 토큰으로 다시 읽습니다.
+    pub fn splitVariableFraction(self: *Stream, token: *lexical.Token, differential: bool) bool {
+        if (token.kind != .identifier or !token.space_before) return false;
+        const word = token.value;
+        const n = "over".len;
+        const denominator_len: usize = if (differential) 2 else 1;
+        if (word.len != n + denominator_len) return false;
+        if (!std.ascii.eqlIgnoreCase(word[0..n], "over") or !std.ascii.isLower(word[word.len - 1])) return false;
+        if (differential and word[n] != 'd') return false;
+        self.pending_identifier_end = token.end;
+        token.value = word[0..n];
+        token.end = token.start + n;
+        self.lexer.offset = token.end;
+        return true;
+    }
+
     pub fn next(self: *Stream) !lexical.Token {
         var candidate = self.lexer;
         var pending = self.pending_identifier_end;

@@ -98,6 +98,12 @@ test "equation print inventory counts ink before accepting any host geometry" {
         .{ .src = "dot x + ddot y + hat z + dyad w", .expected = .{ 0, 0, 0, 13 } },
         .{ .src = "LEFT ( x atop y RIGHT ) + LEFT [ x RIGHT ] + LEFT VERT x RIGHT VERT", .expected = .{ 0, 10, 0, 2 } },
         .{ .src = "ladder{1&2#3&4}", .expected = null },
+        .{ .src = "LADDER{ 2 & 12 & 18 # 3 & 6 & 9 # 2 & 3 & }", .expected = .{ 0, 3, 0, 0 } },
+        .{ .src = "ladder{2&6#3&} + a over b", .expected = .{ 1, 2, 0, 0 } },
+        .{ .src = "ladder{1&2#3}", .expected = null },
+        .{ .src = "ladder{1&}", .expected = null },
+        .{ .src = "ladder{1#}", .expected = null },
+        .{ .src = "sladder{2&6#3&}", .expected = null },
     }) |c| {
         const input = try std.json.Stringify.valueAlloc(t.allocator, .{ .operation = "measure", .source = c.src, .size = 16, .script_scale = 0.7, .fraction_scale = 0.9, .allow_unclosed_groups = true }, .{});
         defer t.allocator.free(input);

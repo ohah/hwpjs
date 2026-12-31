@@ -173,6 +173,7 @@ const Parser = struct {
                     continue;
                 }
             }
+            try self.joinVariableFraction(&children);
             if (self.command(.fraction) or self.command(.atop)) {
                 if (children.items.len == 0) return error.MissingEquationOperand;
                 const atop = self.command(.atop);
@@ -190,6 +191,30 @@ const Parser = struct {
         self.resolveSpacedRelations(children.items);
         const range = try self.appendChildren(children.items);
         return self.add(start, self.current.start, .{ .row = range });
+    }
+    // 수와 한 글자 변수 또는 그 거듭제곱, dy overdx 꼴만 허용합니다.
+    fn joinVariableFraction(self: *Parser, children: *std.ArrayList(usize)) !void {
+        if (children.items.len == 0 or self.current.kind != .identifier or !self.current.space_before) return;
+        const last = children.items.len - 1;
+        const top = self.nodes.items[children.items[last]];
+        const base = switch (top.data) {
+            .scripts => |scripts| if (scripts.side == .right and scripts.sup != null and scripts.sub == null) self.nodes.items[scripts.base].data else return,
+            else => top.data,
+        };
+        if (base != .literal) return;
+        const token = base.literal;
+        const variable = token.kind == .identifier and token.value.len == 1;
+        const differential = token.kind == .identifier and token.value.len == 2 and token.value[0] == 'd' and std.ascii.isLower(token.value[1]) and top.data == .literal;
+        if (!variable and !differential and token.kind != .number) return;
+        if (!self.lexer.splitVariableFraction(&self.current, differential)) return;
+
+        // 2x overa^2에서 붙여 쓴 계수는 분자 안에 둡니다.
+        if (!variable or last == 0) return;
+        const coefficient = self.nodes.items[children.items[last - 1]];
+        if (coefficient.end != top.start or coefficient.data != .literal or coefficient.data.literal.kind != .number) return;
+        const range = try self.appendChildren(children.items[last - 1 ..]);
+        children.items[last - 1] = try self.add(coefficient.start, top.end, .{ .row = range });
+        _ = children.pop();
     }
     fn relationOperand(self: *const Parser, index: usize, left: bool) bool {
         const data = self.nodes.items[index].data;
@@ -339,6 +364,24 @@ const Parser = struct {
         const base = try self.primary(level);
         return self.postfix(base, level);
     }
+    // sum_k=1 ^6에서 공백 앞의 등식 전체가 합의 하한입니다.
+    // 일반적인 아래첨자와 등식은 기존대로 독립적으로 읽습니다.
+    fn sumLowerLimit(self: *Parser, base: usize, index: usize, level: usize) anyerror!usize {
+        if (self.current.kind != .symbol or !std.mem.eql(u8, self.current.value, "=") or self.current.space_before) return index;
+        const op = self.nodes.items[base].data;
+        if (op != .command or op.command.family != .big_operator or !std.ascii.eqlIgnoreCase(op.command.token.value, "sum")) return index;
+        const variable = self.nodes.items[index];
+        if (variable.data != .literal or variable.data.literal.kind != .identifier or variable.data.literal.value.len != 1) return index;
+        var lookahead = self.lexer;
+        const number = try self.scanNext(&lookahead);
+        if (number.kind != .number or number.space_before) return index;
+        const upper = try self.scanNext(&lookahead);
+        if (upper.kind != .superscript or !upper.space_before) return index;
+        const equals = try self.primary(level);
+        const value = try self.primary(level);
+        const row_value = try self.appendChildren(&.{ index, equals, value });
+        return self.add(variable.start, number.end, .{ .row = row_value });
+    }
     fn postfix(self: *Parser, base: usize, level: usize) anyerror!usize {
         var scripts: ast.Scripts = .{ .base = base };
         var end = self.nodes.items[base].end;
@@ -353,7 +396,8 @@ const Parser = struct {
             scripts.side = side;
             if (if (sub) scripts.sub != null else scripts.sup != null) return error.DuplicateEquationScript;
             try self.advance();
-            const value = try self.primary(level + 1);
+            var value = try self.primary(level + 1);
+            if (sub and !left and scripts.sup == null) value = try self.sumLowerLimit(scripts.base, value, level + 1);
             if (sub) scripts.sub = value else scripts.sup = value;
             end = self.nodes.items[value].end;
         }

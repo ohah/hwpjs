@@ -105,6 +105,21 @@ pub fn prefix(word: []const u8) ?Command {
 /// Internal semantic-stream fast path: caller already proved the whole word ASCII alphanumeric.
 pub fn prefixAsciiWord(word: []const u8) ?Command {
     if (lookup(word)) |command| return command;
+    // 붙여 쓴 선분 이름과 프라임 뒤의 점 이름만 분리합니다.
+    // 일반 단어와 명령으로도 읽히는 접미어는 원래 토큰을 유지합니다.
+    const label_commands = [_]struct { name: []const u8, max_letters: usize }{
+        .{ .name = "bar", .max_letters = 2 },
+        .{ .name = "prime", .max_letters = 1 },
+    };
+    for (label_commands) |cmd| {
+        const n = cmd.name.len;
+        if (word.len <= n or word.len > n + cmd.max_letters) continue;
+        if (!std.ascii.eqlIgnoreCase(word[0..n], cmd.name)) continue;
+        const suffix = word[n..];
+        for (suffix) |byte| {
+            if (!std.ascii.isUpper(byte)) break;
+        } else if (lookup(suffix) == null) return lookup(cmd.name);
+    }
     // 그리스 문자 이름의 대소문자를 유지하고 숫자 분모가 있는 경우만 분리합니다.
     for (symbols.greek) |letter| {
         const n = letter.name.len;

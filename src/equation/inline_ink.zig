@@ -25,6 +25,25 @@ pub const Ink = struct {
     }
 };
 
+// A valid ladder has a rule after each division and one vertical divider.
+// The last operand row shifts right by one column, into the trailing empty cell.
+fn ladderRules(tree: *const Tree, rows: @import("ast.zig").Row) ?usize {
+    if (rows.len < 2 or rows.start > tree.children.len or rows.len > tree.children.len - rows.start) return null;
+    var columns: ?usize = null;
+    for (tree.children[rows.start..][0..rows.len], 0..) |id, i| {
+        if (id >= tree.nodes.len or tree.nodes[id].data != .row) return null;
+        const cells = tree.nodes[id].data.row;
+        if (cells.len < 2 or cells.start > tree.children.len or cells.len > tree.children.len - cells.start) return null;
+        if (cells.len != (columns orelse cells.len)) return null;
+        columns = cells.len;
+        if (i + 1 == rows.len) {
+            const tail = tree.children[cells.start + cells.len - 1];
+            if (tail >= id or tree.nodes[tail].data != .row or tree.nodes[tail].data.row.len != 0) return null;
+        }
+    }
+    return rows.len;
+}
+
 pub fn inventory(tree: *const Tree, plan: *const Plan) ?Ink {
     if (!plan.ready() or plan.requests.len == 0 or plan.recovered_open_groups != 0 or tree.nodes.len > 65536) return null;
     // A ready plan has already linked each font carrier to an operand.
@@ -65,7 +84,8 @@ pub fn inventory(tree: *const Tree, plan: *const Plan) ?Ink {
                 .bmatrix => ink.rectangles += 6,
                 .dmatrix => ink.rectangles += 2,
                 .cases => ink.side(.braces),
-                .ladder, .sladder => return null,
+                .ladder => ink.rectangles += ladderRules(tree, grid.rows) orelse return null,
+                .sladder => return null,
             }
         },
         .delimited => |pair| {
