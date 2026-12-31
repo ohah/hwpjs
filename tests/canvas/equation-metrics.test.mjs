@@ -162,6 +162,14 @@ test('글자처럼 놓인 수식의 양옆 여백은 줄 폭과 시작점에만 
       /InvalidHwpxEquationStyles/,
     );
   assert.throws(() => decode({ affect_line_spacing: true }), /InvalidHwpxEquationStyles/);
+  for (const value of [false, true, undefined, null])
+    assert.equal(decode({ inline_margins: [0, 0], empty_version: value }).empty_version, value);
+  for (const value of [0, 1, '', 'true', {}, []])
+    assert.throws(
+      () => decode({ inline_margins: [0, 0], empty_version: value }),
+      /InvalidHwpxEquationStyles/,
+    );
+  assert.throws(() => decode({ empty_version: true }), /InvalidHwpxEquationStyles/);
   const without = fitEquationFrame(raw, storedEquationFrame(decode({})));
   const withMargins = fitEquationFrame(
     raw,

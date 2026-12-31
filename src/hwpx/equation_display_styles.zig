@@ -13,6 +13,7 @@ pub const Row = struct {
     source_size: ?@import("equation_source_size.zig").Size = null,
     inline_margins: ?[2]u16 = null,
     affect_line_spacing: ?bool = null,
+    empty_version: ?bool = null,
     size_error: ?[]const u8 = null,
 };
 pub const Report = struct {
@@ -59,6 +60,7 @@ pub fn read(a: std.mem.Allocator, session: *const editor.Session, section: usize
             };
             if (frame) |inline_frame| {
                 row.inline_margins = inline_frame.margins;
+                if (values.get(.version)) |version| row.empty_version = version.len == 0;
                 row.affect_line_spacing = inline_frame.affect_line_spacing;
             }
         }

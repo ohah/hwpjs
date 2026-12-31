@@ -3,7 +3,8 @@ const t = std.testing;
 const styles = @import("equation_display_styles.zig");
 
 test "equation display styles isolate inline horizontal margins from floats and invalid siblings" {
-    const start = "<p:equation><p:sz width='1425' height='900' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE' protect='0'/>";
+    const size = "<p:sz width='1425' height='900' widthRelTo='ABSOLUTE' heightRelTo='ABSOLUTE' protect='0'/>";
+    const start = "<p:equation>" ++ size;
     const position = "<p:pos treatAsChar='1'/>";
     const pair = "<p:outMargin left='56' right='75' top='0' bottom='0'/>";
     const end = "<p:script>11pi</p:script></p:equation>";
@@ -14,8 +15,8 @@ test "equation display styles isolate inline horizontal margins from floats and 
         start ++ position ++ "<p:outMargin left='32768' right='75' top='0' bottom='0'/>" ++ end ++
         start ++ position ++ "<p:outMargin left='1' right='0' top='1' bottom='0'/>" ++ end ++
         start ++ position ++ end ++
-        start ++ "<p:pos treatAsChar='true' affectLSpacing='true'/>" ++ pair ++ end ++
-        start ++ "<p:pos treatAsChar='1' affectLSpacing='0'/>" ++ pair ++ end ++
+        "<p:equation version=''>" ++ size ++ "<p:pos treatAsChar='true' affectLSpacing='true'/>" ++ pair ++ end ++
+        "<p:equation version='Equation Version 60'>" ++ size ++ "<p:pos treatAsChar='1' affectLSpacing='0'/>" ++ pair ++ end ++
         start ++ "<p:pos treatAsChar='1' affectLSpacing='2'/>" ++ pair ++ end ++ "</p:run></p:p></s:sec>";
     var session = try @import("editor_history_test_fixture.zig").open(t.allocator, input, 1);
     defer session.deinit();
@@ -24,6 +25,9 @@ test "equation display styles isolate inline horizontal margins from floats and 
     try t.expectEqual(9, report.rows.len);
     try t.expectEqual([2]u16{ 56, 75 }, report.rows[0].inline_margins.?);
     try t.expect(report.rows[0].affect_line_spacing == null);
+    try t.expect(report.rows[0].empty_version == null);
+    try t.expectEqual(true, report.rows[6].empty_version.?);
+    try t.expectEqual(false, report.rows[7].empty_version.?);
     try t.expectEqual(true, report.rows[6].affect_line_spacing.?);
     try t.expectEqual(false, report.rows[7].affect_line_spacing.?);
     try t.expect(report.rows[8].affect_line_spacing == null);

@@ -1,5 +1,6 @@
 import { measureEquationRequests } from './equation-font-measure.mjs';
 import { equationDisplayStyle } from './equation-display-style.mjs';
+import { emptyVersionMeasurements, EQUATION_ASCENT } from './equation-font-metrics.mjs';
 import {
   collapsedEquationLayout,
   fitEquationFrame,
@@ -32,11 +33,11 @@ function hostContext() {
   return context;
 }
 /** What an equation measures, in pixels, before it is put into the box of the file. */
-function layoutPlannedEquation(editor, value, cached, family, getContext) {
+function layoutPlannedEquation(editor, value, cached, family, getContext, compact = false) {
   const { plan } = cached;
   // Keep the label and source range actually handed to the font
   // measurer. Equal-length commands can have different ink.
-  if (plan.inline_print_ink)
+  if (!compact && plan.inline_print_ink)
     cached.measuredLabels = plan.requests.map(
       ({ node, text, role, source_start: start, source_end: end }) => ({
         node,
@@ -46,7 +47,10 @@ function layoutPlannedEquation(editor, value, cached, family, getContext) {
         end,
       }),
     );
-  const values = measureEquationRequests(getContext(), plan.requests, family);
+  const values = compact
+    ? emptyVersionMeasurements(plan.requests)
+    : measureEquationRequests(getContext(), plan.requests, family);
+  if (!values) return null;
   const layoutOptions = { ...options };
   if (plan.script_edges === true)
     layoutOptions.script = {
@@ -58,6 +62,10 @@ function layoutPlannedEquation(editor, value, cached, family, getContext) {
   if (plan.grid_layout === true) layoutOptions.grid = grid;
   if (plan.pile_layout === true) layoutOptions.grid = { ...grid, minimum_row_height: 1 };
   if (plan.matrix_delimiters === true) layoutOptions.delimiters = delimiters;
+  if (compact && !cached.layout.rules.length)
+    layoutOptions.script = { ...layoutOptions.script, gap: 0.14 };
+  if (compact && layoutOptions.delimiters)
+    layoutOptions.delimiters = { ...delimiters, width: 0.25 };
   if (plan.decoration_layout === true) layoutOptions.decoration = decoration;
   if (plan.integral_layout === true) layoutOptions.integral = integral;
   if (plan.limit_layout === true) layoutOptions.limit = limit;
@@ -71,6 +79,51 @@ function layoutPlannedEquation(editor, value, cached, family, getContext) {
         ? glyph
         : { ...glyph, width: value.box.width, space: value.space };
     }),
+  };
+}
+
+// An exponent on a tall closing parenthesis starts at its upper end.
+// Ordinary exponents and subscripts retain their own baseline.
+function fitEmptyVersion(layout, frame, plan) {
+  // The printed ink occupies five sixths of the stored height. The
+  // line still reserves the full frame, including its original baseline.
+  const ink = fitEquationFrame(layout, {
+    ...frame,
+    left: frame.left + 1.2,
+    width: layout.box.width,
+    height: (frame.height * 5) / 6,
+    ascent: (frame.ascent * 5) / 6 - (layout.rules.length ? 0.3 : -0.4),
+  });
+  if (ink === layout || ink.hidden) return null;
+  const fitted = {
+    ...ink,
+    box: { ...ink.box, ascent: frame.ascent, descent: frame.height - frame.ascent },
+  };
+  if (!fitted.curves?.length) return fitted;
+  const last = fitted.glyphs.at(-1);
+  if (!last || !fitted.rules.length) return fitted;
+  const size = plan.requests[last.request].size;
+  const right = fitted.curves.at(-1).points;
+  const top = Math.min(...right.map((p) => p.y));
+  const gap = last.x - Math.max(...right.map((p) => p.x));
+  if (
+    last.baseline >= 0 ||
+    gap < 0 ||
+    gap > size * 0.2 ||
+    size >= plan.requests[0].size ||
+    top >= -size * 1.5
+  )
+    return fitted;
+  return {
+    ...fitted,
+    glyphs: fitted.glyphs.map((g) =>
+      g !== last
+        ? g
+        : {
+            ...g,
+            baseline: Math.max(-fitted.box.ascent + size * EQUATION_ASCENT, top + size * 0.55),
+          },
+    ),
   };
 }
 
@@ -120,6 +173,7 @@ export function attachEquationRendering(
   const snapshots = new Map();
   const styles = new Map();
   const layouts = new Map();
+  const remeasured = new Map();
   for (const paragraph of content.paragraphs)
     for (const anchor of paragraph.equations ?? []) {
       const { section } = paragraph,
@@ -203,7 +257,8 @@ export function attachEquationRendering(
         requests += plan.requests.length;
         if (requests > 65536) throw new Error('EquationPreviewLimitExceeded');
         cached.layout ??= layoutPlannedEquation(editor, row.value, cached, family, getContext);
-        paragraph.equationPaint.push({
+        const frame = storedEquationFrame(style);
+        const paint = {
           node,
           unit,
           family,
@@ -215,9 +270,39 @@ export function attachEquationRendering(
           // A floating equation is put into its frame where it is placed.
           layout: paragraph.floatingEquationFrames?.some((frame) => frame.node === node)
             ? cached.layout
-            : fitEquationFrame(cached.layout, storedEquationFrame(style)),
+            : fitEquationFrame(cached.layout, frame),
           ...(cached.measuredLabels ? { measuredLabels: cached.measuredLabels } : {}),
-        });
+        };
+        // With an explicit empty version the Viewer remeasures
+        // the width at the equation's base size, even if the stored width
+        // has been halved. Keep the original for detecting collapsed pairs.
+        if (
+          style?.empty_version === true &&
+          frame?.left !== undefined &&
+          style.base_unit === '900' &&
+          family === 'HYhwpEQ' &&
+          !paragraph.floatingEquationFrames?.length &&
+          !cached.layout.recovered_delimiter &&
+          !cached.layout.recovered_open_groups &&
+          !cached.layout.rectangles?.length &&
+          !cached.layout.paths?.length &&
+          !/[#&]/.test(row.value) &&
+          frame.width >= cached.layout.box.width * 0.1 &&
+          !paint.layout.hidden
+        ) {
+          if (cached.compact === undefined)
+            cached.compact = layoutPlannedEquation(
+              editor,
+              row.value,
+              cached,
+              family,
+              getContext,
+              true,
+            );
+          const fitted = cached.compact && fitEmptyVersion(cached.compact, frame, plan);
+          if (fitted) remeasured.set(paint, fitted);
+        }
+        paragraph.equationPaint.push(paint);
         if (plan.recovered_delimiter)
           content.equationPaintWarnings.push({
             section,
@@ -248,6 +333,7 @@ export function attachEquationRendering(
       if (layout) first.layout = layout;
     }
   }
+  for (const [paint, layout] of remeasured) if (!paint.layout.hidden) paint.layout = layout;
   return content;
 }
 

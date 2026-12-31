@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { equationRoom, equationBoxWithin } from '../web/preview/equation-room.mjs';
 import { createReaderRuntime } from '../web/preview/reader-runtime.mjs';
+import { attachEquationRendering } from '../web/preview/equation-render-content.mjs';
+import { createHwpxEditor } from '../js/hwpx-editor.mjs';
 
 const wasmModule = await WebAssembly.compile(
   readFileSync(process.env.HWPJS_TEST_WASM ?? 'zig-out/bin/hwpjs.wasm'),
@@ -40,6 +42,74 @@ const boxOf = ({ sourceStyle }) => [
   Number(sourceStyle.source_size.height),
   Number(sourceStyle.base_line),
 ];
+
+test('빈 버전의 인라인 수식만 실측 폭을 쓰고 같은 식의 저장 상자와 기준선은 분리한다', async (t) => {
+  const editor = await createHwpxEditor(wasmModule);
+  editor.open(new Uint8Array(latex('latex.hwpx')));
+  t.after(() => editor.close());
+  const size = {
+    width_relative_to: 'ABSOLUTE',
+    height_relative_to: 'ABSOLUTE',
+    width: '10825',
+    height: '2232',
+  };
+  const style = {
+    source_size: size,
+    font: 'HYhwpEQ',
+    base_unit: '900',
+    base_line: '69',
+    inline_margins: [56, 56],
+  };
+  const version = { empty_version: true };
+  const styles = [
+    { ...version, text_color: '#234567' },
+    { empty_version: false },
+    {},
+    { ...version, source_size: { ...size, width: '5412' } },
+    { ...version, inline_margins: null },
+    { ...version, base_unit: '1000' },
+    { ...version, source_size: { ...size, height: '32' } },
+  ].map((values, node) => ({ node, ...style, ...values }));
+  const equations = styles.map(({ node }) => ({ node, unit: node }));
+  const content = { paragraphs: [{ section: 0, equations }] };
+  const value = 'A_L = {(165+L)} over 245 left( L over 80 right)^0.4';
+  attachEquationRendering(
+    {
+      measureEquation: editor.measureEquation,
+      layoutEquation: editor.layoutEquation,
+      equationStyles: () => styles,
+      equationScripts: () => ({
+        rows: equations.map(({ node }) => ({ source: { node, issue: null }, value })),
+      }),
+    },
+    content,
+    true,
+    () => context,
+    true,
+  );
+  assert.deepEqual(content.equationPaintErrors, []);
+  const [compact, current, missing, half, noMargins, larger, hidden] =
+    content.paragraphs[0].equationPaint;
+  assert.equal(compact.color, '#234567');
+  assert.equal(half.color, null);
+  assert.deepEqual(compact.layout, half.layout);
+  assert.deepEqual(current.layout, missing.layout);
+  const { box, glyphs, curves, rules } = compact.layout;
+  assert.ok(box.width < current.layout.box.width * 0.75);
+  assert.ok(Math.abs(current.layout.box.width * 75 - (10825 + 112)) < 1e-8);
+  assert.ok(Math.abs(noMargins.layout.box.width * 75 - 10825) < 1e-8);
+  assert.equal(larger.layout.box.width, current.layout.box.width);
+  assert.equal(box.ascent, current.layout.box.ascent);
+  assert.equal(box.descent, current.layout.box.descent);
+  assert.equal(rules.length, 2);
+  assert.equal(curves.length, 2);
+  const exponent = glyphs.at(-1);
+  const end = curves.at(-1).points;
+  assert.ok(exponent.x >= Math.max(...end.map((p) => p.x)));
+  assert.ok(exponent.baseline < glyphs[0].baseline - 7);
+  assert.ok(exponent.baseline >= -box.ascent);
+  assert.equal(hidden.layout.hidden, true);
+});
 
 for (const [format, name] of [
   ['hwpx', 'latex.hwpx'],

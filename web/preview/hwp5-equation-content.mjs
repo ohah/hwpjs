@@ -159,6 +159,9 @@ export function attachHwp5EquationRendering(editor, content, getContext) {
           // in this font unless they say otherwise.
           font: 'HYhwpEQ',
           ...(box?.inline_margins ? { inline_margins: box.inline_margins } : {}),
+          ...(box?.inline_margins && source.decoding?.version === 'exact'
+            ? { empty_version: source.version === '' }
+            : {}),
           ...(box?.affect_line_spacing != null
             ? { affect_line_spacing: box.affect_line_spacing }
             : {}),

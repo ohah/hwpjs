@@ -68,3 +68,64 @@ export function equationAdvance(request, previous) {
 
 // The line of an equation is one em high, whatever its letters show.
 export const EQUATION_ASCENT = 0.86;
+
+// Empty-version inline equations in the Viewer use narrower letters and
+// include the operator's side bearings in its advance. Measured at 9 pt.
+const oldUpper = [
+  563, 497, 550, 577, 497, 497, 550, 577, 243, 243, 537, 483, 670, 590, 577, 483, 563, 537, 497,
+  523, 577, 563, 750, 563, 563, 510,
+];
+const oldLower = [
+  457, 470, 443, 470, 430, 283, 443, 510, 230, 230, 457, 217, 697, 497, 443, 457, 443, 377, 390,
+  283, 497, 443, 577, 417, 430, 377,
+];
+const oldMarks = new Map([
+  ['.', 250],
+  ['+', 500],
+  ['-', 500],
+  ['=', 500],
+  ['(', 300],
+  [')', 300],
+  ['/', 430],
+  ['⋅', 760],
+  ['․', 760],
+  ['△', 760],
+]);
+
+function emptyVersionAdvance(request) {
+  if (request.style.bold || !request.text) return null;
+  let units = 0;
+  for (const ch of request.text) {
+    const code = ch.charCodeAt(0);
+    const width =
+      oldUpper[code - 65] ??
+      oldLower[code - 97] ??
+      (code >= 48 && code <= 57 ? 430 : oldMarks.get(ch));
+    if (!width) return null;
+    units += width;
+  }
+  return (units / 1000) * request.size;
+}
+
+// Only use this set as a whole. The normal pass has already checked the
+// inputs and canvas metrics. Do not measure a shared plan a second time.
+export function emptyVersionMeasurements(requests) {
+  const values = [];
+  for (const [request, item] of requests.entries()) {
+    let width = emptyVersionAdvance(item);
+    if (width === null) return null;
+    const next = requests[request + 1];
+    // A group starting another italic operand keeps a small separation,
+    // as in ( M { C } ). A subscript inherits the gap of its base instead.
+    if (
+      next?.role === 'identifier' &&
+      next.size === item.size &&
+      next.source_start > item.source_end &&
+      (item.text === '(' || item.role === 'identifier')
+    )
+      width += item.size * 0.16;
+    const ascent = item.size * EQUATION_ASCENT;
+    values.push({ request, box: { width, ascent, descent: item.size - ascent }, space: 0 });
+  }
+  return values;
+}

@@ -42,11 +42,8 @@ export function decodeEquationStyles(bytes) {
     const size = row.source_size;
     if (row.inline_margins != null && (!size || !validInlineEquationMargins(row.inline_margins)))
       return fail();
-    if (
-      row.affect_line_spacing != null &&
-      (typeof row.affect_line_spacing !== 'boolean' || row.inline_margins == null)
-    )
-      return fail();
+    for (const flag of [row.affect_line_spacing, row.empty_version])
+      if (flag != null && (typeof flag !== 'boolean' || row.inline_margins == null)) return fail();
     if (size !== undefined && size !== null) {
       if (
         !size ||
