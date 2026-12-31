@@ -761,7 +761,12 @@ test('굴림체의 외부 고정폭 TTF는 한컴 인쇄의 영문 폭을 저장
     typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '9' },
   };
   const hwp5 = { attributes: 0x41, typeInfo: [2, 0, 6, 9, 0, 1, 1, 1, 1, 1] };
-  for (const metadata of [hwpx, hwp5]) {
+  const named = {
+    attributes: 0x61,
+    typeInfo: [2, 11, 6, 9, 0, 1, 1, 1, 1, 1],
+    defaultName: 'GulimChe',
+  };
+  for (const metadata of [hwpx, hwp5, named]) {
     const { cell, body } = cellMeasure(face, metadata);
     assert.equal(cell.fitGlyph, true);
     assert.equal(body.fitGlyph, undefined);
@@ -773,6 +778,11 @@ test('굴림체의 외부 고정폭 TTF는 한컴 인쇄의 영문 폭을 저장
     { ...hwpx, substitute: { face: 'Other' } },
     { ...hwpx, font: { ...hwpx.font, isEmbedded: '1' } },
     { ...hwp5, typeInfo: [2, 0, 6, 4, 2, 2, 2, 2, 2, 4] },
+    { ...named, defaultName: 'Gulim' },
+    { ...named, attributes: 0xe1 },
+    { ...named, substitute: { name: '바탕' } },
+    { ...named, typeInfo: [2, 11, 6, 4, 2, 2, 2, 2, 2, 4] },
+    { ...named, typeInfo: [2, 3, 6, 9, 0, 1, 1, 1, 1, 1] },
   ])
     assert.equal(cellMeasure(face, meta).cell.fitGlyph, undefined);
 });
