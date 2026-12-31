@@ -4,7 +4,9 @@ import {
   innerTableHeader,
   nestedHeaderAtCut,
   replayNestedHeaders,
+  splitBelowNestedHeader,
 } from '../../web/preview/nested-table-headers.mjs';
+import { nestedItemPageSlice } from '../../web/preview/nested-item-page-slice.mjs';
 
 function pageSplit() {
   const table = {
@@ -80,6 +82,52 @@ test('a second-level table reserves one header band and keeps the original cells
   });
   assert.deepEqual(projected, copy);
 });
+test('반복 머리글 아래의 본문 행은 모든 열의 글자를 보존할 수 있는 줄 경계에서 나눈다', () => {
+  const { item, child, measured } = pageSplit();
+  const box = child.boxes[2],
+    first = child.rows[2];
+  const second = { ...first, y: 58, height: 6, textHeight: 6, textTop: 0 };
+  first.height = 7;
+  item.lines.push(second);
+  item.insets = { bottom: 1 };
+  const title = nestedHeaderAtCut(item, measured);
+  const split = splitBelowNestedHeader(item, title, 61);
+  assert.equal(split.start, 58);
+  assert.equal(split.first, box.listNode);
+  assert.deepEqual([...split.cells], [box]);
+  const other = { ...second, y: 55, listNode: 33 };
+  item.lines.push(other);
+  assert.equal(splitBelowNestedHeader(item, title, 61), null);
+  item.lines.pop();
+  assert.equal(splitBelowNestedHeader(item, title, 53), null);
+  box.divides = true;
+  assert.equal(splitBelowNestedHeader(item, title, 61), null);
+});
+
+test('다음 쪽의 이어진 셀 한 개만 반복 머리글의 기준이 된다', () => {
+  const { plan, projected } = pageSplit();
+  const ticket = plan.flows.get(1).nestedHeaderGaps[0];
+  ticket.fromSplit = true;
+  const box = projected.boxes[2];
+  assert.equal(replayNestedHeaders(plan, projected, 1, 12).error, 'InvalidRepeatedTableHeader');
+  const part = nestedItemPageSlice({ ...box, height: 36, afterHeader: 28 }, 48, 58, 96);
+  assert.deepEqual(part, { y: 76, height: 8, continuesBefore: true, continuesAfter: false });
+  Object.assign(box, part, { y: part.y + 72 });
+  projected.boxes.push({
+    ...projected.boxes[1],
+    listNode: ticket.first,
+    y: 48,
+    height: 10,
+    continuesAfter: true,
+  });
+  const result = replayNestedHeaders(plan, projected, 1, 12);
+  assert.equal(result.state, 'placed', result.error);
+  assert.equal(result.boxes[0].y + result.boxes[0].height, box.y);
+  assert.equal(result.rows[0].editable, false);
+  projected.boxes.push({ ...box });
+  assert.equal(replayNestedHeaders(plan, projected, 1, 12).error, 'InvalidRepeatedTableHeader');
+});
+
 test('title selection rejects an unrelated object, divided rows and a cut directly after the title', () => {
   const { source, child, item, measured } = pageSplit();
   for (const start of [12, 30, 44, 47, 49, 93])

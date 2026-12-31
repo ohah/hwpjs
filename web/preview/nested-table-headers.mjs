@@ -1,4 +1,5 @@
 import { selectRepeatedTableHeader } from './table-repeated-header.mjs';
+import { tableCellRowInk } from './table-cell-band.mjs';
 
 const near = 1e-6;
 
@@ -63,6 +64,31 @@ export function nestedHeaderAtCut(item, measured) {
   return { ...inner, first: first.listNode };
 }
 
+// Inside the first body row being carried, find a common break between
+// letters in all columns. The interline space below the letters may straddle it.
+export function splitBelowNestedHeader(item, header, limit) {
+  const body = item.lines.filter(
+    (line) => line.tableNode === header.tableNode && !header.cells.has(line.listNode),
+  );
+  const text = body.filter((line) => line.kind === 'text').sort((a, b) => b.y - a.y);
+  let start = limit - item.insets.bottom;
+  for (const line of text) {
+    if (line.y < start - near && line.y + tableCellRowInk(line) > start + near) start = line.y;
+  }
+  if (
+    !(start > item.start + near) ||
+    !text.some((line) => line.y >= item.start - near && line.y < start - near)
+  )
+    return null;
+  const cells = body.filter(
+    (line) => !line.kind && line.y < start - near && line.y + line.height > start + near,
+  );
+  if (!cells.length || cells.some((box) => box.divides)) return null;
+  const owners = new Set(cells.map((box) => box.listNode));
+  if (!text.some((line) => line.y >= start - near && owners.has(line.listNode))) return null;
+  return { start, cells: new Set(cells), first: cells[0].listNode };
+}
+
 // Copy from the canonical page after all physical page and column offsets
 // are known. The copies never enter the editable text or the cell index.
 export function replayNestedHeaders(measured, projected, maxRows, maxInspections) {
@@ -77,7 +103,9 @@ export function replayNestedHeaders(measured, projected, maxRows, maxInspections
       const own = (v) => v.tableNode === gap.tableNode;
       const header = (v) => own(v) && gap.cells.has(v.listNode);
       const cells = projected.boxes.filter(header);
-      const matches = projected.boxes.filter((v) => own(v) && v.listNode === gap.first);
+      const matches = projected.boxes.filter(
+        (v) => own(v) && v.listNode === gap.first && (!gap.fromSplit || v.continuesBefore),
+      );
       if (
         !cells.length ||
         cells.length !== gap.cells.size ||

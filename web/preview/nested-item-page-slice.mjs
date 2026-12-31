@@ -7,7 +7,10 @@ import { rowTextHeight, rowTextTop } from './row-geometry.mjs';
  */
 export function nestedItemPageSlice(item, top, start, end) {
   const bottom = top + item.height,
-    y = Math.max(top, start),
+    y =
+      top < start && item.afterHeader
+        ? Math.max(top + item.afterHeader, start)
+        : Math.max(top, start),
     height = Math.min(bottom, end) - y;
   if (height <= 0) return null;
   if (!Object.hasOwn(item, 'kind'))

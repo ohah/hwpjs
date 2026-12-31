@@ -1,4 +1,4 @@
-import { nestedHeaderAtCut } from './nested-table-headers.mjs';
+import { nestedHeaderAtCut, splitBelowNestedHeader } from './nested-table-headers.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
 import { resolveTablePadding } from './table-source-insets.mjs';
 import { tableCellInsets } from './table-insets.mjs';
@@ -113,6 +113,8 @@ function divideAt(flow, { table, measured }, at, repeat) {
     table.cells.length === 1 &&
     here.length === 1 &&
     nestedHeaderAtCut(here[0], measured);
+  const continuation = header ? splitBelowNestedHeader(here[0], header, limit) : null;
+  if (continuation) here[0].start = continuation.start;
   const next = at + above + (header?.height ?? 0);
   if (whole && row === 0) return null;
   const shifts = new Map(),
@@ -156,6 +158,13 @@ function divideAt(flow, { table, measured }, at, repeat) {
     if (owner === undefined) return item.y >= end - NEAR ? { ...item, y: item.y + growth } : item;
     if (moved.has(owner)) return { ...item, y: item.y + growth };
     const behind = shifts.get(owner);
+    if (continuation?.cells.has(item))
+      return {
+        ...item,
+        divides: true,
+        height: item.height + behind.shift,
+        afterHeader: continuation.start + behind.shift - item.y,
+      };
     return behind && item.y >= behind.start ? { ...item, y: item.y + behind.shift } : item;
   };
   return {
@@ -169,7 +178,12 @@ function divideAt(flow, { table, measured }, at, repeat) {
       table.tableNode,
       edges.map((edge, index) => (index > row || (whole && index === row) ? edge + growth : edge)),
     ),
-    ...(header && { nestedHeaderGaps: [...(flow.nestedHeaderGaps ?? []), header] }),
+    ...(header && {
+      nestedHeaderGaps: [
+        ...(flow.nestedHeaderGaps ?? []),
+        continuation ? { ...header, first: continuation.first, fromSplit: true } : header,
+      ],
+    }),
     dividedAt: [...(flow.dividedAt ?? []), at],
   };
 }
