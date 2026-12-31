@@ -4,6 +4,8 @@ import { bodyRowSources } from '../../web/preview/body-row-sources.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { paginateReservedPictureRows } from '../../web/preview/reserved-picture-page-flow.mjs';
+import { paginatePictureDocumentFlow } from '../../web/preview/picture-document-flow.mjs';
+import { previewPictureLayers } from '../../web/preview/picture-layers.mjs';
 import { pictureTextMeasure } from '../../web/preview/picture-text-measurement.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { pageParagraphCoverage } from '../../web/preview/page-paragraph-coverage.mjs';
@@ -63,6 +65,107 @@ function fixture(wrap = 0) {
   }));
   return { paragraphs, picture, rows, setting, flows, measure };
 }
+
+function paperPicture({
+  host = '\ufffc',
+  height = 22400,
+  relations = [0, 0, 0, 0],
+  textFlow = 2,
+  ...options
+} = {}) {
+  const { picture, setting, measure, flows } = fixture();
+  // With eight 28px rows above the host, its top is exactly 3/4 of a 22400-unit body.
+  setting.height = height;
+  Object.assign(picture.geometry, { width: 9000, height: 9750, horizontalOffset: 0 });
+  picture.position.relations = relations;
+  picture.flow.textFlow = textFlow;
+  const paragraphs = ['가'.repeat(190), host, '나'.repeat(100)].map((text, paragraph) => ({
+    section: 0,
+    paragraph,
+    text,
+    editable: true,
+  }));
+  const result = paginatePictureDocumentFlow(
+    paragraphs,
+    setting,
+    [picture],
+    measure,
+    [...flows, { ...flows[1], paragraph: 2 }],
+    options,
+  );
+  return { ...result, content: { pictures: [picture], paragraphs } };
+}
+
+test('a paper picture displaced by its own wrap leaves one full line before the page turn', () => {
+  const result = paperPicture();
+  assert.equal(result.state, 'paginated', result.error);
+  assert.equal(result.pages.length, 2);
+  const [reservation] = result.pictureReservations;
+  assert.equal(reservation.pageOrdinal, 1);
+  assert.equal(reservation.deferredFromPreviousPage, true);
+  assert.equal(reservation.rectangle.y, result.pages[1].paper.y);
+  assert.equal(result.rows.find((r) => r.paragraph === 1).pageOrdinal, 0);
+  const body = result.rows.filter((r) => r.paragraph === 2);
+  assert.deepEqual(
+    body.slice(0, 2).map((r) => [r.pageOrdinal, r.startUnit, r.endUnit, r.x]),
+    [
+      [0, 0, 25, 20],
+      [1, 25, 35, 140],
+    ],
+  );
+  assert.equal(body.map((r) => r.text).join(''), '나'.repeat(100));
+  assert.equal(
+    paperPicture({ height: 22404, maxIterations: 2 }).error,
+    'PictureFlowConvergenceLimit',
+  );
+});
+
+test('the three-quarter boundary includes text after the anchor and excludes screen gaps', () => {
+  for (const textFlow of [0, 1, 2, 3]) {
+    const result = paperPicture({ host: '\ufffc문자', textFlow, gap: 113, y: 88 });
+    assert.equal(result.state, 'paginated', result.error);
+    const host = result.rows.find((r) => r.paragraph === 1);
+    assert.equal(host.text, '\ufffc문자');
+    assert.equal(host.pageOrdinal, 0);
+    assert.equal(result.pictureReservations[0].rectangle.y, result.pages[1].paper.y);
+    assert.equal(result.pictureReservations[0].deferredFromPreviousPage, true);
+  }
+});
+
+test('an earlier anchor, a page reference or an explicit minimum keeps the picture with its host', () => {
+  for (const options of [
+    { height: 22404 },
+    { relations: [1, 1, 0, 0] },
+    { minimumRowPage: (row) => (row.paragraph === 1 ? 1 : 0) },
+  ]) {
+    const result = paperPicture(options);
+    assert.equal(result.state, 'paginated', result.error);
+    assert.equal(result.rows.find((r) => r.paragraph === 1).pageOrdinal, 1);
+    assert.equal(result.pictureReservations[0].pageOrdinal, 1);
+    assert.equal(result.pictureReservations[0].deferredFromPreviousPage, undefined);
+  }
+});
+
+test('a picture that leaves no room on the left stays on the first page when its anchor moves', () => {
+  const result = paperPicture({ height: 22404, textFlow: 1 });
+  assert.equal(result.state, 'paginated', result.error);
+  const [picture] = result.content.pictures;
+  picture.transform = { identity: true };
+  picture.crop = { clip: [0, picture.geometry.width, 0, picture.geometry.height] };
+  const anchor = result.rows.find((r) => r.paragraph === 1);
+  assert.equal(anchor.pageOrdinal, 1);
+  const paint = (rows) =>
+    previewPictureLayers(
+      result.content,
+      { ...result, rows, flowPictures: result.pictureReservations },
+      200,
+    ).front;
+  assert.deepEqual(
+    paint(result.rows).map(({ pageOrdinal, y }) => [pageOrdinal, y]),
+    [[0, result.pages[0].paper.y]],
+  );
+  assert.equal(paint(result.rows.filter((row) => row !== anchor)).length, 0);
+});
 
 test('reserved pagination converges with square fragments and preserves preceding table identity', () => {
   const f = fixture(),

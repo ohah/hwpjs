@@ -106,6 +106,7 @@ export function previewPictureLayers(content, layout, columnWidth) {
       const anchorCell = stackedCellAnchor(layout, paragraph, flowed);
       const anchorPage =
         anchorCell?.pageOrdinal ??
+        flowed?.anchorPageOrdinal ??
         (flowed?.deferredFromPreviousPage === true ? flowed.pageOrdinal - 1 : flowed?.pageOrdinal);
       const anchorColumn = anchorCell ? anchorCell.columnOrdinal : flowed?.columnOrdinal;
       const rows = layout.rows

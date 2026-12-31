@@ -116,6 +116,8 @@
 
 - [부동 그림 전용 문단의 비도색 앵커·예약 높이](floating-picture-anchor-only-flow.md)
 
+- [종이 기준 그림과 표식 줄의 쪽 나눔](paper-square-picture-flow.md)
+
 - [범위 밖 오른쪽 리더 탭의 현재 프레임 배치](right-leader-tab-frame.md)
 
 - [셀 마지막 문단 아래 간격과 원본/PDF 페이지 대조](cell-terminal-paragraph-spacing.md)
