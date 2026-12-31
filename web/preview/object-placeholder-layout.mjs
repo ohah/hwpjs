@@ -507,9 +507,19 @@ function layoutAround(content, selected, measure, maxRows, options) {
       (inlineItem(object)
         ? inlineRectangle(object, layout.rows)
         : projectFloatingObjectPage({ ...object, state: 'located' }, body.paragraphs, anchored));
-    return place?.rectangle
-      ? { object, rectangle: place.rectangle, pageOrdinal: place.pageOrdinal }
-      : { object, rectangle: null };
+    if (!place?.rectangle) return { object, rectangle: null };
+    // A deferred reservation with a destination column stayed on its sheet.
+    // Otherwise the object alone crossed the page, leaving its source mark behind.
+    return {
+      object,
+      rectangle: place.rectangle,
+      pageOrdinal: place.pageOrdinal,
+      ...(place.deferred === true &&
+        place.flow &&
+        !place.flow.column && {
+          deferredFromPreviousPage: true,
+        }),
+    };
   });
   const captions = placedCaptionRows(places, layout.rows);
   if (captions.length) layout = { ...layout, rows: [...layout.rows, ...captions] };

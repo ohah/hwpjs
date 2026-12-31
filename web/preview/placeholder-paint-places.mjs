@@ -34,7 +34,7 @@ export function placePlaceholderPaint(content, layout, places) {
   const known = places.filter((place) => place.rectangle);
   if (!known.length) return layout;
   const flowPictures = [];
-  for (const { object, rectangle, pageOrdinal } of known) {
+  for (const { object, rectangle, pageOrdinal, deferredFromPreviousPage } of known) {
     const picture = content.pictures?.find(
       (item) => item.section === object.section && item.pictureNode === object.node,
     );
@@ -43,6 +43,7 @@ export function placePlaceholderPaint(content, layout, places) {
       section: object.section,
       pictureNode: object.node,
       pageOrdinal,
+      ...(deferredFromPreviousPage && { deferredFromPreviousPage }),
       rectangle,
       flow: picture.flow,
       paragraph: picture.paragraph,

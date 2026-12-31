@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { placePlaceholderPaint } from '../../web/preview/placeholder-paint-places.mjs';
+import { previewPictureLayers } from '../../web/preview/picture-layers.mjs';
 import { rowLeft } from '../../web/preview/row-geometry.mjs';
 import assert from 'node:assert/strict';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
@@ -454,6 +455,59 @@ test('a picture that the strict layout refuses keeps its image, its caption and 
   const member = { section: 0, anchorUnit: null, owner: picture.owner };
   layers.front = [{ picture: member }];
   assert.equal(undrawnObjectPlaceholders(result, painted(layers)).length, 0);
+});
+
+test('그림만 다음 쪽이나 옆 단으로 넘어가도 원래 표식을 확인하고 지정된 위치에 한 번 그린다', () => {
+  for (const column of [false, true]) {
+    const picture = { ...captionedPicture(), caption: null, transform: { identity: true } };
+    picture.geometry.verticalOffset = 10500;
+    const content = document(['\ufffc', ...Array(21).fill('본문')], {
+      pictures: [picture],
+      pageSettings: [
+        {
+          ...setting,
+          height: 15000,
+          margin: { ...setting.margin, top: 0, bottom: 0, header: 0, footer: 0 },
+        },
+      ],
+    });
+    if (column) {
+      const columns = {
+        count: 2,
+        kind: 'newspaper',
+        ambiguous: false,
+        direction: 'left',
+        same_size: true,
+        gap: 1500,
+      };
+      for (const flow of content.paragraphFlows)
+        Object.assign(flow, { column_declaration: columns, single_column: false });
+    }
+    const before = structuredClone(content);
+    const result = layout(content);
+    const host = textRow(result, 0);
+    const [item] = result.flowPictures;
+    assert.equal(host.pageOrdinal, 0);
+    assert.equal(item.pageOrdinal, column ? 0 : 1);
+    const box = column ? result.pages[0].columns[1] : result.pages[1].page;
+    assert.equal(item.rectangle.x, box.x);
+    assert.equal(item.rectangle.y, box.y);
+    const layers = previewPictureLayers(content, result, 700);
+    assert.equal(layers.front.length, 1);
+    assert.equal(layers.behind.length, 0);
+    assert.equal(layers.front[0].picture.pictureNode, picture.pictureNode);
+    assert.equal(layers.front[0].y, box.y);
+    const drawn = paintedObjectKeys(result, {
+      lines: null,
+      pictures: layers,
+      shapes: [],
+      inlinePictures: new Map(),
+    });
+    assert.deepEqual(undrawnObjectPlaceholders(result, drawn), []);
+    assert.deepEqual(content, before);
+    const rows = result.rows.filter((row) => row !== host);
+    assert.equal(previewPictureLayers(content, { ...result, rows }, 700).front.length, 0);
+  }
 });
 
 test('a group that holds nothing but lines brings its own place', () => {
