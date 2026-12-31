@@ -11566,10 +11566,10 @@ var init_old_hangul_glyph = __esmMin((() => {
 }));
 // ../../web/preview/page-text-layer.mjs
 /** Draws text and tells the layer of the canvas about it. */
-function fillPageText(ctx, text, x, y, most) {
+function fillPageText(ctx, text, x, y, most, copy = text) {
 	if (most === void 0) ctx.fillText(text, x, y);
 	else ctx.fillText(text, x, y, most);
-	layers.get(ctx)?.drawn(text, x, y, most);
+	layers.get(ctx)?.drawn(text, x, y, most, copy);
 }
 var layers;
 var init_page_text_layer = __esmMin((() => {
