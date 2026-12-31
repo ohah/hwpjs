@@ -113,6 +113,8 @@ export function recordPageText(ctx) {
       if (!own) return;
       const put = (px, py) => [own.a * px + own.c * py, own.b * px + own.d * py];
       for (const one of others) {
+        if (letters + one.letters.length > MAX_LETTERS) break;
+        letters += one.letters.length;
         const [a, b, c, d, e, f] = one.matrix;
         const right = put(a * scaleX, b * scaleY),
           down = put(c * scaleX, d * scaleY),

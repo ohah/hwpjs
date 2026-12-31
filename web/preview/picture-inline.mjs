@@ -1,3 +1,5 @@
+import { pageTextLayer } from './page-text-layer.mjs';
+import { metafileLabels, sampleMetafile } from './wmf-picture.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
 import { pictureCropRect } from './picture-crop-geometry.mjs';
 import { picturePaintPlan } from './picture-paint-plan.mjs';
@@ -74,14 +76,24 @@ export function paintInlinePicture(
     return paintPictureShadow(ctx, bitmap, item, x, y, source, border, shadow);
   const { opacity = 1 } = item.picture;
   const { globalAlpha } = ctx;
+  const labels = metafileLabels(bitmap);
+  const whole =
+    labels &&
+    source.x === 0 &&
+    source.y === 0 &&
+    source.width === bitmap.width &&
+    source.height === bitmap.height &&
+    item.width > 0 &&
+    item.height > 0;
+  const image = whole ? sampleMetafile(bitmap, ctx, item.width, item.height) : bitmap;
   if (opacity < 1) ctx.globalAlpha = globalAlpha * opacity;
   try {
     ctx.drawImage(
-      bitmap,
+      image,
       source.x,
       source.y,
-      source.width,
-      source.height,
+      whole ? image.width : source.width,
+      whole ? image.height : source.height,
       x,
       y,
       item.width,
@@ -90,6 +102,8 @@ export function paintInlinePicture(
   } finally {
     if (opacity < 1) ctx.globalAlpha = globalAlpha;
   }
+  if (whole && opacity > 0 && globalAlpha > 0)
+    pageTextLayer(ctx)?.place(labels, x, y, item.width / bitmap.width, item.height / bitmap.height);
   paintPictureBorder(ctx, border, item, x, y);
   return true;
 }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pictureCropSourceOptions } from '../../web/preview/picture-crop-source.mjs';
-import { decodeWmf, isWmf } from '../../web/preview/wmf-picture.mjs';
+import { paintInlinePicture } from '../../web/preview/picture-inline.mjs';
+import { recordPageText } from '../../web/preview/page-text-layer.mjs';
+import { decodeWmf, isWmf, sampleMetafile } from '../../web/preview/wmf-picture.mjs';
 
 /** A metafile with a window of 200 by 100 and the given records. */
 function wmf(...records) {
@@ -74,4 +76,70 @@ test('a damaged metafile is refused and other pictures are left alone', async ()
   const bytes = wmf([0x041b, 50, 100, 10, 20]);
   await assert.rejects(decodeWmf(bytes.slice(0, -10), player().options), /InvalidWmfRecord/);
   assert.equal(isWmf(new Uint8Array(40)), false);
+});
+
+test('WMF의 마지막 한글 문자 출력은 그림의 위치와 배율을 따라 인쇄 문자로 한 번만 남는다', async () => {
+  const font = [0x02fb, -10, 0, 0, 0, 400, 0, 0x8100, 0, 0, 0];
+  const letter = [0x0a32, 20, 10, 2, 0, 0xe7a8, 10, 0];
+  const draw = async (extra = [], clip = [0, 15000, 0, 15000], opacity = 1) => {
+    const { options } = player();
+    const bitmap = await decodeWmf(
+      wmf(font, [0x012d, 0], [0x0102, 1], letter, letter, ...extra),
+      options,
+    );
+    const ctx = {
+      globalAlpha: 1,
+      imageSmoothingQuality: 'low',
+      getTransform: () => ({ a: 2, b: 0, c: 0, d: 3, e: 10, f: 20 }),
+      drawImage() {},
+    };
+    const layer = recordPageText(ctx);
+    const picture = {
+      opacity,
+      crop: { clip, imageDimensions: [null, null] },
+      source: { border_width: 0, border_attributes: 0 },
+      tailSource: { effects_flags: 0 },
+    };
+    const item = { picture, width: 100, height: 25 };
+    assert.equal(paintInlinePicture(ctx, bitmap, item, 50, 60), true);
+    assert.equal(ctx.globalAlpha, 1);
+    assert.equal(ctx.imageSmoothingQuality, 'low');
+    return layer.runs();
+  };
+  const runs = await draw();
+  assert.equal(runs.length, 1);
+  assert.deepEqual(runs[0].letters, [{ text: '①', x: 0, width: 80 }]);
+  assert.deepEqual(runs[0].matrix, [0.125, 0, 0, 0.09375, 120, 215]);
+  assert.deepEqual(await draw([], [0, 7500, 0, 15000]), []);
+  assert.deepEqual(await draw([], undefined, 0), []);
+  assert.deepEqual(await draw([[0x041b, 50, 100, 10, 0]]), []);
+  assert.deepEqual(await draw([[0x0102, 2], letter]), []);
+});
+
+test('작은 WMF의 가는 선을 단계별로 축소하고 확대하면 원본을 사용한다', async () => {
+  const { options, calls } = player();
+  const bitmap = await decodeWmf(
+    wmf(
+      [0x0325, 2, 0, 10, 200, 10],
+      [0x02fb, -10, 0, 0, 0, 400, 0, 0x8100, 0, 0, 0],
+      [0x012d, 0],
+      [0x0102, 1],
+      [0x0a32, 20, 10, 2, 0, 0xe7a8, 10, 0],
+    ),
+    options,
+  );
+  const ctx = { getTransform: () => ({ a: 0, b: 2, c: -2, d: 0 }) };
+  const small = sampleMetafile(bitmap, ctx, 75, 40);
+  assert.deepEqual([small.width, small.height], [200, 100]);
+  assert.equal(sampleMetafile(bitmap, ctx, 75, 40), small);
+  assert.equal(sampleMetafile(bitmap, ctx, 800, 400), bitmap);
+  assert.equal(sampleMetafile(bitmap, { ...ctx, imageSmoothingEnabled: false }, 75, 40), bitmap);
+  assert.deepEqual(
+    calls.filter(([key]) => key === 'drawImage').map((row) => row.slice(-2)),
+    [
+      [800, 400],
+      [400, 200],
+      [200, 100],
+    ],
+  );
 });

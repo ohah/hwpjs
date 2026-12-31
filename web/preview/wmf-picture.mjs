@@ -1,6 +1,44 @@
 // Plays a Windows Metafile (MS-WMF) on a canvas. Records that draw nothing are skipped.
 import { quoteCssFontFamily } from './character-font-display.mjs';
 
+// Retain only the final, unobscured pass of labels in bitmap coordinates.
+const diagrams = new WeakMap();
+const LABEL_LIMIT = 4096;
+export const metafileLabels = (bitmap) => diagrams.get(bitmap)?.runs;
+
+// A single bilinear sample can miss a thin line completely. Halve each
+// dimension until each output pixel covers at most two source pixels.
+// Keep each level with its original, so zooming in never blurs the source.
+export function sampleMetafile(bitmap, ctx, width, height) {
+  const drawing = diagrams.get(bitmap);
+  const matrix = drawing && ctx.getTransform?.();
+  if (!matrix || ctx.imageSmoothingEnabled === false) return bitmap;
+  const targetWidth = width * Math.hypot(matrix.a, matrix.b);
+  const targetHeight = height * Math.hypot(matrix.c, matrix.d);
+  if (!(targetWidth > 0 && targetHeight > 0)) return bitmap;
+  let image = bitmap;
+  let level = 0;
+  while (
+    image.width > 2 * targetWidth &&
+    image.height > 2 * targetHeight &&
+    image.width >= 2 &&
+    image.height >= 2
+  ) {
+    if (!drawing.levels[level]) {
+      const surface = drawing.createSurface(
+        Math.round(image.width / 2),
+        Math.round(image.height / 2),
+      );
+      const paint = surface.getContext('2d');
+      if (!paint) break;
+      paint.drawImage(image, 0, 0, surface.width, surface.height);
+      drawing.levels.push(surface);
+    }
+    image = drawing.levels[level++];
+  }
+  return image;
+}
+
 const PLACEABLE = 0x9ac6cdd7;
 const LONG_SIDE = 1600;
 const RECORD_LIMIT = 200_000;
@@ -129,6 +167,12 @@ export async function decodeWmf(bytes, { createSurface, decodeBitmap }) {
   const ctx = surface.getContext('2d');
   if (!ctx) throw new Error('CanvasUnavailable');
 
+  const runs = new Map();
+  let countLabels = 0;
+  const forgetLabels = () => {
+    runs.clear();
+    countLabels = 0;
+  };
   let state = initialState();
   state.window = { ...frame };
   const saved = [];
@@ -224,6 +268,7 @@ export async function decodeWmf(bytes, { createSurface, decodeBitmap }) {
   };
   const shape = (path, { fill = true, stroke = true } = {}) =>
     draw(() => {
+      forgetLabels();
       ctx.beginPath();
       path();
       if (fill) fillPath();
@@ -254,6 +299,7 @@ export async function decodeWmf(bytes, { createSurface, decodeBitmap }) {
   };
   /** Paints a target with a raster operation. `source` draws the source over a whole target. */
   const operate = (operation, target, source = null) => {
+    forgetLabels();
     const code = (operation >>> 16) & 255;
     // These copy one input, so the canvas keeps their edges smooth.
     if (code === 0xcc) return source && draw(() => source(ctx, target));
@@ -358,7 +404,7 @@ export async function decodeWmf(bytes, { createSurface, decodeBitmap }) {
         if (advances) for (let i = 0; i < size2; i++) step += advances[index + i] ?? 0;
         index += size2;
         const wide = advances ? lengthX(step) : ctx.measureText(letter).width * stretch;
-        letters.push({ letter, x: total });
+        letters.push({ letter, x: total, width: wide });
         total += wide;
       }
       const horizontal = state.align & 6;
@@ -378,6 +424,38 @@ export async function decodeWmf(bytes, { createSurface, decodeBitmap }) {
         if (stretch !== 1) ctx.scale(stretch, 1);
         ctx.fillText(item.letter, 0, 0);
         ctx.restore();
+      }
+      // A second pass can redraw the same label. Never export cropped
+      // characters, opaque backgrounds or unsupported character sets.
+      if (state.opaque || options & 2) forgetLabels();
+      const x0 = px(left) + shift;
+      const y0 = py(base) + drop - size * 0.86;
+      if (
+        !state.opaque &&
+        !options &&
+        !state.clip &&
+        !font.angle &&
+        font.charset === 129 &&
+        size > 0 &&
+        total > 0 &&
+        x0 >= 0 &&
+        y0 >= 0 &&
+        x0 + total <= width &&
+        y0 + size <= height &&
+        countLabels + letters.length <= LABEL_LIMIT &&
+        letters.every(
+          ({ letter, width }) =>
+            width > 0 && letter >= ' ' && !/[\u007f\ufffb-\ufffd\ufeff]/u.test(letter),
+        )
+      ) {
+        const key = x0 + ',' + y0;
+        countLabels += letters.length - (runs.get(key)?.letters.length ?? 0);
+        runs.set(key, {
+          matrix: [1, 0, 0, 1, x0, y0],
+          height: size,
+          width: total,
+          letters: letters.map(({ letter, x, width }) => ({ text: letter, x, width })),
+        });
       }
       const rule = Math.max(1, size / 16);
       if (font.underline) ctx.fillRect(shift, drop + size * 0.1, total, rule);
@@ -643,6 +721,7 @@ export async function decodeWmf(bytes, { createSurface, decodeBitmap }) {
   }
   for (const object of objects) object?.value?.image?.close?.();
   const bitmap = surface.transferToImageBitmap();
+  if (runs.size) diagrams.set(bitmap, { runs: [...runs.values()], createSurface, levels: [] });
   bitmap[clipReference] = 15000;
   return bitmap;
 }
