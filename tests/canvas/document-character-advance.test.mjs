@@ -985,3 +985,45 @@ test('한컴 고딕 외부 TTF에서 장평을 적용한 뒤 4 단위로 내리�
   ])
     assert.equal(measure(meta)('한'), 20 * 0.84);
 });
+
+test('외부 맑은 고딕의 본문 숫자와 숫자 사이 쉼표는 표 안의 폭 및 일반 문장 부호와 구분한다', () => {
+  const name = '맑은 고딕';
+  const font = { face: name, type: 'TTF', isEmbedded: '0' };
+  const hwpx = {
+    format: 'hwpx',
+    font,
+    substitute: null,
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '5', proportion: '3' },
+  };
+  const hwp5 = { attributes: 0x41, typeInfo: [2, 0, 5, 3, 2, 0, 0, 2, 0, 4], substitute: null };
+  const measure = (meta, extra = {}) => {
+    const fontFaces = ['hangul', 'latin', 'other', 'symbol'].map((language) => ({
+      language,
+      id: 0,
+      name,
+    }));
+    const width = createMeasuredFontWidth({
+      format: meta.format ?? 'hwp5',
+      fontFaces,
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      fontFaceMetadata: fontFaces.map((face) => ({ ...face, ...meta })),
+    });
+    return (text, unit) =>
+      width({ id: 1, height: 1200 }, { text, ...extra }, unit, 'text', text[unit], '16px serif');
+  };
+  for (const meta of [hwpx, hwp5]) {
+    const value = measure(meta);
+    assert.equal(value('3,591', 0), 16 * 0.55);
+    assert.equal(value('3,591', 1), 16 * 0.258);
+    assert.equal(value('기준, 2', 2), 16 * 0.18);
+    assert.equal(value('1,', 1), 16 * 0.18);
+    assert.equal(value(',1', 0), 16 * 0.18);
+    for (const extra of [{ tableCell: {} }, { drawingText: {} }]) {
+      assert.equal(measure(meta, extra)('3,591', 1), 16 * 0.18);
+      assert.equal(measure(meta, extra)('3,591', 0), 16 * 0.54);
+    }
+    assert.equal(measure({ ...meta, defaultName: 'Other' })('5', 0), 16 * 0.54);
+    assert.equal(measure({ ...meta, substitute: { kind: 1, name: 'Other' } })('5', 0), 16 * 0.54);
+  }
+  assert.equal(measure({ ...hwpx, font: { ...font, isEmbedded: '1' } })('5', 0), 16 * 0.54);
+});

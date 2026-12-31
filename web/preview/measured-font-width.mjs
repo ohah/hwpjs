@@ -360,6 +360,19 @@ export function createMeasuredFontWidth(
       if (/^[.,()]$/.test(text)) return pixels() * 0.32 || null;
       if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
     }
+    // In body text, the external Malgun numeric runs use HCRDotum.
+    // A comma in prose retains the punctuation metrics of its own run.
+    if (
+      !paragraph.tableCell &&
+      !paragraph.drawingText &&
+      source?.name === '맑은 고딕' &&
+      (/^[0-9]$/.test(text) ||
+        (text === ',' &&
+          /[0-9]/.test(paragraph.text[unit - 1]) &&
+          /[0-9]/.test(paragraph.text[unit + 1]))) &&
+      malgunFace(content.format, source)
+    )
+      return pixels() * hcrDotumWidth(text) || null;
     if (source?.name === '한컴 고딕' && externalGothicTtf(content.format, source, 0, 5)) {
       const em = text === ' ' ? 0.5 : hcrDotumWidth(text);
       if (em !== null) {
