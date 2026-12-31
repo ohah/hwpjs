@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { portableHwpxDiagnostics } from '../../tools/hwpx-corpus-files.mjs';
+import { assertWorkerRestored as assertRestored } from './worker-reopen-projection.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHwpxReader } from '../../js/hwpx.mjs';
 import { displayHwpxContent } from '../../web/preview/hwpx-content.mjs';
@@ -210,13 +212,6 @@ test('HWPX Worker edits text and replaces selected controls with undoable object
   const enabled = await send({ kind: 'enable' });
   assert.equal(enabled.error, undefined);
   assert.deepEqual(enabled.content.paragraphs, loaded.content.paragraphs);
-  const assertRestored = (actual, expected) => {
-    // An undo or redo has a fresh picture revision. Compare all the content it names.
-    const { pictureStamp: stamp, ...content } = actual;
-    const { pictureStamp: previous, ...original } = expected;
-    assert(Number.isSafeInteger(stamp) && stamp > previous);
-    assert.deepEqual(content, original);
-  };
   assert.equal((await send({ kind: 'enable' })).historyAvailable, true);
   assert.equal((await send({ kind: 'undo' })).changed, false);
   const edited = await send({
@@ -555,11 +550,7 @@ test('HWPX Worker edits text and replaces selected controls with undoable object
     '67.5',
   );
   // Parser-specific samples have only part of the metadata of an editable document.
-  const parts = new Map([
-    ['src/testing/fixtures/portable-five/background.hwpx', 'MissingStyleAttribute'],
-    ['src/testing/fixtures/portable-five/chart.hwpx', 'MissingReferenceList'],
-    ['src/testing/fixtures/portable-five/runless.hwpx', 'MissingParagraphShapeReference'],
-  ]);
+  const parts = portableHwpxDiagnostics();
   let readable = 0,
     encrypted = 0,
     fieldCount = 0;
@@ -567,16 +558,16 @@ test('HWPX Worker edits text and replaces selected controls with undoable object
     const legacy = paths.filter((p) =>
       p.startsWith('legacy/rust/crates/hwp-core/tests/fixtures/'),
     ).length;
+    const expected = parts.check(path, original);
     const result = await send({ kind: 'load', format: 'hwpx', bytes: original });
     if (paths.some((p) => p.endsWith('/password-12345.hwpx'))) {
       assert.equal(result.error, 'EncryptedDocument');
       encrypted += legacy;
       assert.equal((await send({ kind: 'save' })).error, 'EditorNotOpen');
-    } else if (parts.has(path)) {
-      assert.equal(result.error, parts.get(path), path);
+    } else if (expected) {
+      assert.equal(result.error, expected, path);
       assert.equal(result.content, undefined);
       assert.deepEqual(Buffer.from((await send({ kind: 'save' })).bytes), original, path);
-      parts.delete(path);
     } else {
       assert.equal(result.error, undefined, path);
       readable += legacy;
@@ -588,7 +579,7 @@ test('HWPX Worker edits text and replaces selected controls with undoable object
     }
   }
   // Preserve the counts of the original 45 fixture paths while testing every unique file.
-  assert.equal(parts.size, 0);
+  assert.equal(parts.count(), 3);
   assert.equal(readable, 44);
   assert.equal(encrypted, 1);
   assert.equal(fieldCount, 7);

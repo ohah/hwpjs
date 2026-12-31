@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { trackedHwpxFiles } from '../../tools/hwpx-corpus-files.mjs';
+import { portableHwpxDiagnostics, trackedHwpxFiles } from '../../tools/hwpx-corpus-files.mjs';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from '../../tools/oracle-process.mjs';
 import { workerReopenProjection } from './worker-reopen-projection.mjs';
@@ -36,6 +37,10 @@ test('actual Worker advertises all HWPX channels and edits every anchor and fiel
   await import(`../../web/preview/reader-worker.mjs?fixture-channels=${Date.now()}`);
   const paths = trackedHwpxFiles();
   assert(paths.length > 0);
+  const partial = portableHwpxDiagnostics();
+  const editedFiles = new Map();
+  const legacy = { paragraphs: 0, plain: 0, anchor: 0, field: 0, result: 0 };
+  let loaded = 0;
   const totals = {
     paragraphs: 0,
     plain: 0,
@@ -77,7 +82,13 @@ test('actual Worker advertises all HWPX channels and edits every anchor and fiel
     const reply = replies.shift();
     assert.equal(reply.origin, path);
     assert.deepEqual(source, before);
-    if (path.endsWith('/password-12345.hwpx')) {
+    const error = partial.check(path, source);
+    if (error) {
+      assert.equal(reply.error, error, path);
+      assert.equal(reply.content, undefined, path);
+      continue;
+    }
+    if (path === 'legacy/rust/crates/hwp-core/tests/fixtures/password-12345.hwpx') {
       assert.equal(reply.error, 'EncryptedDocument');
       assert.equal(reply.passwordRequired, true);
       totals.encrypted++;
@@ -86,6 +97,26 @@ test('actual Worker advertises all HWPX channels and edits every anchor and fiel
     assert.equal(reply.error, undefined, path);
     assert.equal(reply.content.limited, false, path);
     assert.equal(reply.content.manualFormulaResultTextAvailable, resultAvailable, path);
+    loaded++;
+    if (path.startsWith('legacy/rust/')) {
+      for (const p of reply.content.paragraphs) {
+        legacy.paragraphs++;
+        if (p.plainEditable) legacy.plain++;
+        else if (p.anchorEditable) legacy.anchor++;
+        else if (p.fieldLabels.length) legacy.field++;
+        else legacy.result++;
+      }
+    }
+    // Check every load, but run the history and independent ZIP checks once
+    // per identical document, including copies distributed with the demo.
+    const digest = createHash('sha256').update(source).digest('hex');
+    const prior = editedFiles.get(digest);
+    if (prior) {
+      assert.deepEqual(source, prior.source, path);
+      assert.deepEqual(reply.content, prior.content, path);
+      continue;
+    }
+    editedFiles.set(digest, { source: before, content: reply.content });
     for (const paragraph of reply.content.paragraphs) {
       totals.paragraphs++;
       assert.equal(
@@ -245,10 +276,13 @@ test('actual Worker advertises all HWPX channels and edits every anchor and fiel
       }
     }
   }
+  assert.equal(loaded + totals.encrypted + partial.count(), paths.length);
+  assert.deepEqual(legacy, { paragraphs: 1444, plain: 1278, anchor: 146, field: 7, result: 13 });
+  assert.equal(editedFiles.size, 85);
   assert.deepEqual(totals, {
-    paragraphs: 1444,
-    plain: 1278,
-    anchor: 146,
+    paragraphs: 1560,
+    plain: 1323,
+    anchor: 217,
     field: 7,
     formula: resultAvailable ? 13 : 0,
     protected: resultAvailable ? 0 : 13,
@@ -256,8 +290,8 @@ test('actual Worker advertises all HWPX channels and edits every anchor and fiel
   });
   assert.equal(formulaCommands, resultAvailable ? 13 : 0);
   assert.equal(fieldCommands, 7);
-  assert.equal(anchorCommands, 146);
+  assert.equal(anchorCommands, 217);
   t.diagnostic(
-    `HWPX tracked paths=${paths.length}; anchors=${anchorCommands}; fields=${fieldCommands}; each saved edit reopened and resaved byte-exact; real Worker/WASM, not browser or independent XML proof`,
+    `HWPX tracked paths=${paths.length}, loaded=${loaded}, unique=${editedFiles.size}, partial=${partial.count()}, encrypted=${totals.encrypted}, anchors=${anchorCommands}, fields=${fieldCommands}, formulas=${formulaCommands}. Each saved Worker/WASM edit was reopened and resaved byte-exact.`,
   );
 });

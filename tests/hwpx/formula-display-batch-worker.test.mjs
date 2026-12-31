@@ -2,8 +2,39 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createFormulaResultDisplayLookup } from '../../web/preview/formula-result-display-lookup.mjs';
-import { trackedHwpxFiles } from '../../tools/hwpx-corpus-files.mjs';
+import { portableHwpxDiagnostics, trackedHwpxFiles } from '../../tools/hwpx-corpus-files.mjs';
+import { assertWorkerRestored } from './worker-reopen-projection.mjs';
+import { execFileSync } from '../../tools/oracle-process.mjs';
 const names = new Set(['hwpx_edit_manual_formula_result_display_snapshot']);
+
+// Saving drops obsolete lines before later fields. Verify each element index
+// against its own XML, then compare the field IDs, owners and text ranges.
+function resultProjection(bytes, content) {
+  const fields = JSON.parse(
+    execFileSync('python3', ['tools/hwpx-manual-result-inventory.py', '--coordinates'], {
+      input: bytes,
+      timeout: 30000,
+    }),
+  );
+  const byPosition = new Map(fields.map((f) => [`${f.section}:${f.beginElement}`, f]));
+  assert.equal(byPosition.size, fields.length);
+  const projection = content.paragraphs.map((p) => [
+    p.section,
+    p.paragraph,
+    p.text,
+    p.manualFormulaResults.map(({ beginElement, ...range }) => {
+      const key = `${p.section}:${beginElement}`;
+      const field = byPosition.get(key);
+      assert.ok(field?.fieldId, key);
+      assert.equal(field.beginElement, beginElement);
+      assert.equal(field.localParagraph, p.paragraph + 1);
+      byPosition.delete(key);
+      return { ...range, fieldId: field.fieldId, ordinal: field.ordinal };
+    }),
+  ]);
+  assert.equal(byPosition.size, 0, 'Missing formula display target');
+  return projection;
+}
 
 test('display lookup is request-local and only aggregate limit errors use old bounded queries', () => {
   let calls = 0,
@@ -170,15 +201,13 @@ test(
           })
         ).content;
         assert.notDeepEqual(changed, baseline);
-        assert.deepEqual((await send({ kind: 'undo' })).content, baseline);
-        assert.deepEqual((await send({ kind: 'redo' })).content, changed);
+        const undone = (await send({ kind: 'undo' })).content;
+        assertWorkerRestored(undone, baseline, changed);
+        assertWorkerRestored((await send({ kind: 'redo' })).content, changed, undone);
         const saved = (await send({ kind: 'save' })).bytes;
         await send({ kind: 'load', format: 'hwpx', bytes: saved });
         const reopened = (await send({ kind: 'enable' })).content;
-        assert.deepEqual(
-          reopened.paragraphs.map((p) => [p.paragraph, p.text, p.manualFormulaResults]),
-          changed.paragraphs.map((p) => [p.paragraph, p.text, p.manualFormulaResults]),
-        );
+        assert.deepEqual(resultProjection(saved, reopened), resultProjection(input, changed));
       }
     } finally {
       await self.onmessage({ data: { kind: 'load', format: 'close-audit', bytes: [] } });
@@ -218,6 +247,7 @@ test(
     });
     await import('../../web/preview/reader-worker.mjs?formula-batch-corpus=' + Date.now());
     try {
+      const fragments = portableHwpxDiagnostics();
       for (const path of paths) {
         const input = readFileSync(path),
           source = Buffer.from(input);
@@ -232,7 +262,12 @@ test(
         assert.deepEqual(current.content, old.content, path);
         assert.equal(current.error, old.error, path);
         assert.equal(current.passwordRequired, old.passwordRequired, path);
-        if (current.error) {
+        const expected = fragments.check(path, source);
+        if (expected) {
+          assert.equal(current.error, expected, path);
+          assert.equal(current.content, undefined, path);
+        } else if (current.error) {
+          assert.equal(path, 'legacy/rust/crates/hwp-core/tests/fixtures/password-12345.hwpx');
           assert.equal(current.error, 'EncryptedDocument', path);
           refused++;
         } else {
@@ -241,7 +276,10 @@ test(
         }
         assert.deepEqual(input, source);
       }
-      t.diagnostic(JSON.stringify({ files: paths.length, loaded, refused }));
+      assert.equal(refused, 1);
+      t.diagnostic(
+        JSON.stringify({ files: paths.length, loaded, refused, partial: fragments.count() }),
+      );
     } finally {
       await self.onmessage({ data: { kind: 'load', format: 'close-audit', bytes: [] } });
       replies.length = 0;

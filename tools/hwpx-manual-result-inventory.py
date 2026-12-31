@@ -8,6 +8,9 @@ import xml.etree.ElementTree as E
 
 P = '{http://www.hancom.co.kr/hwpml/2011/paragraph}'
 
+if sys.argv[1:] not in ([], ['--coordinates']):
+    raise ValueError('Unknown inventory option')
+
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as archive:
     names = archive.namelist()
     if len(names) != len(set(names)):
@@ -23,10 +26,14 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as archive:
         root = E.fromstring(raw)
         parents = {child: parent for parent in root.iter() for child in parent}
         paragraphs = {node: index for index, node in enumerate(root.iter(P + 'p'), 1)}
-        fields = [node for node in root.iter(P + 'fieldBegin') if node.get('type') == 'FORMULA']
-        for ordinal, field in enumerate(fields):
+        fields = [(i, node) for i, node in enumerate(root.iter())
+                  if node.tag == P + 'fieldBegin' and node.get('type') == 'FORMULA']
+        for ordinal, (index, field) in enumerate(fields):
             owner = field
             while owner not in paragraphs and owner in parents:
                 owner = parents[owner]
-            rows.append({'section': int(match[1]), 'ordinal': ordinal, 'localParagraph': paragraphs.get(owner)})
+            row = {'section': int(match[1]), 'ordinal': ordinal, 'localParagraph': paragraphs.get(owner)}
+            if sys.argv[1:]:
+                row.update(beginElement=index, fieldId=field.get('id'))
+            rows.append(row)
     print(json.dumps(rows))

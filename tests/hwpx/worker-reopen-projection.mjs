@@ -1,6 +1,15 @@
 // Test-only projection: source-node identities may change across serialization.
 import assert from 'node:assert/strict';
 
+export function assertWorkerRestored(actual, expected, previous = expected) {
+  // Undo and redo publish fresh picture revisions, even for a document
+  // without pictures. All other content belongs to the restored state.
+  const { pictureStamp: stamp, ...content } = actual;
+  const { pictureStamp: originalStamp, ...original } = expected;
+  assert(Number.isSafeInteger(stamp) && stamp > originalStamp && stamp > previous.pictureStamp);
+  assert.deepEqual(content, original);
+}
+
 export function workerReopenProjection(content) {
   assert.equal(content.format, 'hwpx');
   assert.equal(content.limited, false);

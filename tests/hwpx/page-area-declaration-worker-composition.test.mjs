@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from '../../tools/oracle-process.mjs';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
 import { createTextStyle } from '../../web/preview/text-style.mjs';
-import { trackedHwpxFiles } from '../../tools/hwpx-corpus-files.mjs';
+import { portableHwpxDiagnostics, trackedHwpxFiles } from '../../tools/hwpx-corpus-files.mjs';
 
 test(
   'derived real HWPX duplicate footer declarations compose with fresh native coordinates through history',
@@ -118,33 +117,20 @@ sys.stdout.buffer.write(output.getvalue())
       assert.deepEqual(input, original);
       // The portable inputs are minimal contracts for individual parsers.
       // Verify their exact bytes and diagnostics separately from full documents.
-      const fragments = new Map([
-        ['background.hwpx', 'MissingStyleAttribute'],
-        ['chart.hwpx', 'MissingReferenceList'],
-        ['runless.hwpx', 'MissingParagraphShapeReference'],
-      ]);
-      const pinned = JSON.parse(
-        readFileSync('tools/testing/portable_five/expected-sha256.json', 'utf8'),
-      ).generatedFiles;
-      const prefix = 'src/testing/fixtures/portable-five/';
+      const fragments = portableHwpxDiagnostics();
       let loaded = 0,
         refused = 0,
         partial = 0,
         chartDocuments = 0;
       for (const path of trackedHwpxFiles()) {
         const bytes = readFileSync(path);
-        const name = path.startsWith(prefix) ? path.slice(prefix.length) : null;
-        if (fragments.has(name))
-          assert.equal(
-            createHash('sha256').update(bytes).digest('hex'),
-            pinned.find((row) => row.path === name)?.sha256,
-            path,
-          );
+        const expected = fragments.check(path, bytes);
         await self.onmessage({ data: { kind: 'load', format: 'hwpx', bytes } });
         assert.equal(replies.length, 1);
         const reply = replies.shift();
-        if (fragments.has(name)) {
-          assert.equal(reply.error, fragments.get(name), path);
+        if (expected) {
+          assert.equal(reply.error, expected, path);
+          assert.equal(reply.content, undefined, path);
           partial++;
           continue;
         }
@@ -174,7 +160,7 @@ sys.stdout.buffer.write(output.getvalue())
         assert.equal(layout.state, 'paginated', path + ':' + layout.error);
         loaded++;
       }
-      assert.equal(partial, fragments.size);
+      assert.equal(partial, fragments.count());
       assert.equal(refused, 1);
       assert.ok(chartDocuments > 0);
       t.diagnostic(

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { attachHwpxPageAreaDeclarations } from '../../web/preview/hwpx-page-area-declarations.mjs';
-import { trackedHwpxFiles } from '../../tools/hwpx-corpus-files.mjs';
+import { portableHwpxDiagnostics, trackedHwpxFiles } from '../../tools/hwpx-corpus-files.mjs';
 
 test('declaration attachment queries once per section and reports failures without stale coordinates', () => {
   let calls = 0;
@@ -101,14 +101,23 @@ test(
     try {
       let loaded = 0,
         refused = 0;
+      const fragments = portableHwpxDiagnostics();
       for (const path of trackedHwpxFiles()) {
         const bytes = readFileSync(path);
+        const expected = fragments.check(path, bytes);
         legacy = true;
         const old = await send({ kind: 'load', format: 'hwpx', bytes });
         legacy = false;
         const current = await send({ kind: 'load', format: 'hwpx', bytes });
         assert.equal(current.error, old.error, path);
+        if (expected) {
+          assert.equal(current.error, expected, path);
+          assert.equal(current.content, undefined, path);
+          assert.equal(old.content, undefined, path);
+          continue;
+        }
         if (current.error) {
+          assert.equal(path, 'legacy/rust/crates/hwp-core/tests/fixtures/password-12345.hwpx');
           assert.equal(current.error, 'EncryptedDocument');
           refused++;
           continue;
@@ -119,7 +128,8 @@ test(
         assert.deepEqual(pageAreaDeclarationErrors, [], path);
         loaded++;
       }
-      t.diagnostic(JSON.stringify({ loaded, refused }));
+      assert.equal(refused, 1);
+      t.diagnostic(JSON.stringify({ loaded, refused, partial: fragments.count() }));
       const input = readFileSync('legacy/rust/crates/hwp-core/tests/fixtures/headerfooter.hwpx');
       let reply = await send({ kind: 'load', format: 'hwpx', bytes: input });
       assert.equal(reply.error, undefined);
