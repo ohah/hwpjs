@@ -19,6 +19,7 @@ import { drawingCellCollisionScope } from './drawing-cell-collision-scope.mjs';
 import { tableAnchorCoverage } from './table-anchor-coverage.mjs';
 import { drawingCellHeightRequest } from './drawing-cell-height-request.mjs';
 import { layoutWithCellHeightRetries } from './cell-height-layout-retry.mjs';
+import { paperFormColumnBreak } from './paper-form-columns.mjs';
 import { layoutDrawingWrapBody } from './drawing-wrap-body-flow.mjs';
 import { drawingMayPrecedeTable } from './inline-table-host-anchors.mjs';
 import { drawingPictureScope } from './drawing-picture-scope.mjs';
@@ -249,6 +250,8 @@ function layoutDrawingBodyAttempt(
       bodyIds.has(`${f.section}:${f.paragraph}`),
     ),
   };
+  const formFlows = paperFormColumnBreak(content, bodyContent);
+  if (formFlows) bodyContent.paragraphFlows = formFlows;
   const body = layoutDrawingWrapBody(
     bodyDrawings,
     bodyParagraphs,
@@ -556,6 +559,7 @@ function layoutDrawingBodyAttempt(
     flowPictures: [...(body.flowPictures ?? []), ...flowPictures],
     spatialRows: true,
     height: Math.max(body.height, ...bottoms),
+    ...(formFlows && { approximatePaperForm: true }),
     pageLayoutMode: 'measured-drawing-body',
   };
 }

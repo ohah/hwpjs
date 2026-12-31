@@ -117,7 +117,11 @@ export function paperFormLayers(content) {
   return {
     ...content,
     drawings: drawings.map((d) => layered(d, 3)),
-    polygons: polygons.map((p) => layered(p, 2)),
+    polygons: polygons.map((p) => {
+      const item = layered(p, 2);
+      item.source.paperFormWrap = true;
+      return item;
+    }),
     tables: tables.map((t) => ({ ...t, sourceGeometry: { ...t.sourceGeometry, text_wrap: 3 } })),
     pictures: pictures.map((p) => ({ ...p, flow: { ...p.flow, textWrap: 2 } })),
     paragraphs: content.paragraphs.map((p) =>

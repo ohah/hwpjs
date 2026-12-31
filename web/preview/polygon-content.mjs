@@ -82,6 +82,7 @@ function projectedPolygon(paragraph, value) {
     text_wrap: source.flow.text_wrap,
     affect_line_spacing: false,
     hwpxPolygon: true,
+    ...(flow.text_wrap === 5 && { paperFormWrap: true }),
     anchors: value.anchors ?? null,
     curved: value.curved === true,
     polygon_line_cap: cap,

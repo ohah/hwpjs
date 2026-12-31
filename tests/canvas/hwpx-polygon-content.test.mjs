@@ -47,6 +47,13 @@ test('HWPX polygon projects current source points once and preserves physical pa
     { section: 0, drawingNode: 13, error: 'UnsupportedPolygonDisplaySource' },
   ]);
   const [polygon] = content.polygons;
+  assert.equal(polygon.source.paperFormWrap, undefined);
+  const form = { ...content, paragraphs: structuredClone(content.paragraphs) };
+  const through = { ...raw, common: { ...raw.common, flow: { text_wrap: 5 } } };
+  attachHwpxPolygons({ polygonSources: () => [through] }, form);
+  assert.equal(form.polygons[0].source.paperFormWrap, true);
+  assert.equal(form.polygons[0].source.flow.text_wrap, 2);
+  assert.equal(through.common.flow.text_wrap, 5);
   assert.deepEqual(polygon.source.rendering_polygon, [
     [75, 150],
     [275, 150],
