@@ -593,12 +593,29 @@ export function paginateBodyRows(
         defers = true;
         break;
       }
-      if (hides(hiddenSpace > 0 ? { ...row, height: row.height + hiddenSpace } : row)) {
+      // Text flowing around an object is measured again as fragments, even
+      // when this paragraph is empty. Validate the caret before hiding it.
+      let candidate = row;
+      if (
+        flow.empty_line_eligible &&
+        source.paragraphSource?.text === '' &&
+        row.positionedFragments?.length === 1
+      ) {
+        const expanded = positionedRowFragments(source, row, 1);
+        if (expanded.state !== 'expanded') return expanded;
+        candidate = expanded.rows[0];
+      }
+      if (
+        hides(
+          hiddenSpace > 0 ? { ...candidate, height: candidate.height + hiddenSpace } : candidate,
+        )
+      ) {
         // The hidden line stands below its space, as its saved place says.
         cursor += hiddenSpace;
         flowAnchorY = cursor;
         hiddenSpace = 0;
-        row = { ...row, height: 0, hiddenEmptyLine: true };
+        positioned ||= candidate !== row;
+        row = { ...candidate, height: 0, hiddenEmptyLine: true };
         hiddenAtBottom = bottom;
         hiddenEmptyLines++;
         break;

@@ -240,6 +240,64 @@ test('an equation takes the box of the file however wide it is, and none is draw
   assert.deepEqual([sliver.box.width, sliver.box.ascent], [1291, 0.3]);
 });
 
+test('본문을 개체 둘레에 다시 놓을 때 검증된 빈 줄만 쪽 끝에 숨긴다', () => {
+  const source = {
+    ...line(1),
+    text: '',
+    endUnit: 0,
+    paragraphSource: { section: 0, paragraph: 1, text: '' },
+  };
+  const place = (hide, override = {}, eligible = true) =>
+    paginateBodyRows(
+      [line(0, 95), source, line(2)],
+      { ...setting, hide_first_empty_line: hide },
+      flows.map((f) => ({ ...f, empty_line_eligible: eligible && f.paragraph === 1 })),
+      {
+        measurePositionedRow: (original, row) =>
+          original.paragraph !== 1
+            ? row
+            : {
+                ...row,
+                positionedFragments: [
+                  {
+                    ...line(1),
+                    text: '',
+                    endUnit: 0,
+                    width: 300,
+                    paragraphX: 7,
+                    boundaries: [{ unit: 0, x: 0 }],
+                    ...override,
+                  },
+                ],
+              },
+      },
+    );
+  const hidden = place(true);
+  assert.equal(hidden.state, 'paginated');
+  assert.deepEqual(
+    hidden.rows.map((r) => [r.pageOrdinal, r.height]),
+    [
+      [0, 95],
+      [0, 0],
+      [1, 16],
+    ],
+  );
+  assert.equal(hidden.rows[1].hiddenEmptyLine, true);
+  assert.equal(hidden.rows[1].paragraphX, 7);
+  assert.deepEqual(hidden.rows[1].boundaries, [{ unit: 0, x: 0 }]);
+  assert.equal(hidden.spatialRows, true);
+  for (const kept of [
+    place(false),
+    place(true, {}, false),
+    place(true, { sourceObjectAnchor: true }),
+  ]) {
+    assert.equal(kept.rows[1].pageOrdinal, 1);
+    assert.equal(kept.rows[1].height, 16);
+  }
+  assert.equal(place(true, { boundaries: [] }).error, 'InvalidPositionedRowFragments');
+  assert.equal(place(true, { paragraph: 2 }).error, 'InvalidPositionedRowFragments');
+});
+
 test('the space below a paragraph ends with its page, and an empty line is hidden with its space', () => {
   const gap = (paragraph, height) => ({ kind: 'gap', text: '', section: 0, paragraph, height });
   const lines = places([line(0, 50), line(1, 40), gap(1, 20), gap(2, 5), line(2), line(3)]);
