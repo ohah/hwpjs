@@ -271,7 +271,7 @@ test('수식의 표시 문자와 첨자 위치를 인쇄 PDF에 기록하고 숨
   assert.deepEqual(painted, ['Q', '−', '12']);
   assert.deepEqual(
     layer.runs().map((run) => run.letters.map((l) => l.text).join('')),
-    painted,
+    ['Q', '-', '12'],
   );
   assert.deepEqual(
     layer.runs().map((run) => run.matrix),
@@ -279,6 +279,59 @@ test('수식의 표시 문자와 첨자 위치를 인쇄 PDF에 기록하고 숨
       [1, 0, 0, 1, 20, 41.5],
       [1.1, 0, 0, 1, 32, 41.5],
       [1, 0, 0, 1, 45, 47.2],
+    ],
+  );
+});
+
+test('곡선으로 그리는 수식 괄호는 검색되며 꺾쇠와 다른 곡선은 괄호로 읽지 않는다', (t) => {
+  const previous = globalThis.Path2D;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.Path2D;
+    else globalThis.Path2D = previous;
+  });
+  globalThis.Path2D = class {
+    moveTo() {}
+    bezierCurveTo() {}
+  };
+  let strokes = 0;
+  const ctx = {
+    save() {},
+    restore() {},
+    setLineDash() {},
+    stroke() {
+      strokes++;
+    },
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+  };
+  const layer = recordPageText(ctx);
+  const side = (xs, ys) => ({
+    thickness: 1,
+    points: xs.map((x, i) => ({ x, y: ys[i] })),
+  });
+  const y = [-9, -9, -6, -3, 0, 3, 3];
+  const left = [6, 3, 1, 1, 1, 3, 6];
+  const plan = { ready: true, blockers: [], requests: [], matrix_delimiters: true };
+  const value = {
+    box: { width: 26, ascent: 10, descent: 4 },
+    glyphs: [],
+    rules: [],
+    curves: [
+      side(left, y),
+      side(
+        left.map((x) => 26 - x),
+        y,
+      ),
+      side([6, 6, 1, 1, 1, 6, 6], [-9, -9, -3, -3, -3, 3, 3]),
+      side([6, 3, 3, 3, 3, 3, 1], [-8, -9, -9, -3, 3, 3, 2]),
+    ],
+  };
+  paintEquation(ctx, plan, value, 'HYhwpEQ', 10, 40);
+  assert.equal(strokes, 4);
+  assert.deepEqual(
+    layer.runs().map((r) => [r.letters[0].text, ...r.matrix.slice(4), r.width, r.height]),
+    [
+      ['(', 10.5, 30.5, 6, 13],
+      [')', 29.5, 30.5, 6, 13],
     ],
   );
 });

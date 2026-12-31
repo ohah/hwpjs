@@ -1,5 +1,31 @@
 import { configureEquationText, equationFont } from './equation-font-measure.mjs';
-import { fillPageText } from './page-text-layer.mjs';
+import { fillPageText, pageTextLayer } from './page-text-layer.mjs';
+
+// The two cubic arcs from delimiter_geometry.zig share a vertical tangent
+// and have horizontal ends. Integral signs, angle brackets and braces do not.
+function recordParenthesis(layer, { points, thickness }, x, baseline) {
+  const [top, a, b, center, c, d, bottom] = points;
+  if (
+    top.x !== bottom.x ||
+    top.y !== a.y ||
+    bottom.y !== d.y ||
+    a.x !== d.x ||
+    b.x !== center.x ||
+    c.x !== center.x ||
+    !(top.y < b.y && b.y < center.y && center.y < c.y && c.y < bottom.y) ||
+    !((top.x < a.x && a.x < center.x) || (top.x > a.x && a.x > center.x))
+  )
+    return;
+  layer.line();
+  layer.letter(
+    top.x > center.x ? '(' : ')',
+    x + Math.min(top.x, center.x) - thickness / 2,
+    baseline + top.y - thickness / 2,
+    Math.abs(top.x - center.x) + thickness,
+    bottom.y - top.y + thickness,
+  );
+  layer.line();
+}
 
 /** Paint only a complete native layout. Coordinates are logical CSS pixels. */
 export function paintEquation(ctx, plan, layout, family, x, baseline, containsInk) {
@@ -177,12 +203,15 @@ export function paintEquation(ctx, plan, layout, family, x, baseline, containsIn
     for (const glyph of glyphs) {
       ctx.font = glyph.font;
       const { left, scale } = place(glyph);
-      if (scale === 1) fillPageText(ctx, glyph.text, left, baseline + glyph.baseline);
+      // Keep a keyboard minus searchable as typed, with the width of the ink.
+      const copy = plan.requests[glyph.request].text;
+      if (scale === 1)
+        fillPageText(ctx, glyph.text, left, baseline + glyph.baseline, undefined, copy);
       else {
         ctx.save();
         ctx.translate(left, baseline + glyph.baseline);
         ctx.scale(scale, 1);
-        fillPageText(ctx, glyph.text, 0, 0);
+        fillPageText(ctx, glyph.text, 0, 0, undefined, copy);
         ctx.restore();
       }
     }
@@ -200,6 +229,9 @@ export function paintEquation(ctx, plan, layout, family, x, baseline, containsIn
         ctx.lineWidth = stroke.thickness;
         ctx.stroke(stroke.path);
       }
+      const layer = pageTextLayer(ctx);
+      if (layer && plan.matrix_delimiters)
+        for (const curve of curves) recordParenthesis(layer, curve, x, baseline);
     }
   } finally {
     ctx.restore();

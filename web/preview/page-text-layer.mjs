@@ -12,10 +12,10 @@ const MAX_LETTERS = 200000;
 export const pageTextLayer = (ctx) => layers.get(ctx);
 
 /** Draws text and tells the layer of the canvas about it. */
-export function fillPageText(ctx, text, x, y, most) {
+export function fillPageText(ctx, text, x, y, most, copy = text) {
   if (most === undefined) ctx.fillText(text, x, y);
   else ctx.fillText(text, x, y, most);
-  layers.get(ctx)?.drawn(text, x, y, most);
+  layers.get(ctx)?.drawn(text, x, y, most, copy);
 }
 
 // What stands for an object and what no reader can show is not text.
@@ -98,14 +98,14 @@ export function recordPageText(ctx) {
       }
     },
     /** Text as `fillText` puts it with the font and the alignment of the canvas. */
-    drawn(text, x, y, most = Infinity) {
+    drawn(text, x, y, most = Infinity, copy = text) {
       const size = canvasFontSize(ctx.font)?.pixels;
       if (!size) return;
       const width = Math.min(ctx.measureText(text).width, most),
         { textAlign, textBaseline } = ctx;
       layer.line();
       layer.word(
-        text,
+        copy,
         x - (textAlign === 'center' ? width / 2 : /right|end/.test(textAlign) ? width : 0),
         y - (textBaseline === 'middle' ? size / 2 : textBaseline === 'top' ? 0 : size * 0.85),
         width,
