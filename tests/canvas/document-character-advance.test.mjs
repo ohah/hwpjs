@@ -1068,3 +1068,43 @@ test('한컴산뜻돋움 외부 TTF의 굵기와 비례가 모두 0인 셀에서
   ])
     assert.equal(measure(meta, cell), 16 * 0.92);
 });
+
+test('한컴바탕 외부 고딕 TTF 셀에서 한글 여섯 자와 공백이 비고 칸에 들어간다', () => {
+  const name = '한컴바탕';
+  const hwpx = {
+    format: 'hwpx',
+    font: { face: name, type: 'TTF', isEmbedded: '0' },
+    substitute: null,
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+  };
+  const hwp5 = { attributes: 0x41, typeInfo: [2, 0, 6, 0, 0, 0, 0, 0, 0, 0], substitute: null };
+  const cell = { tableNode: 1, listNode: 3 };
+  const advance = (meta, tableCell = null) => {
+    const face = { language: 'hangul', id: 0, name };
+    const width = createMeasuredFontWidth({
+      format: meta.format ?? 'hwp5',
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      fontFaces: [face],
+      fontFaceMetadata: [{ ...face, ...meta }],
+    });
+    const text = '배수로용 일반';
+    return width({ id: 1, height: 900 }, { text, tableCell }, 0, 'text', text[0], '12px serif');
+  };
+  const named = {
+    ...hwp5,
+    attributes: 0x61,
+    defaultName: 'Haansoft Batang',
+    typeInfo: [2, 3, 6, 0, 0, 1, 1, 1, 1, 1],
+  };
+  assert.equal(advance({ ...named, defaultName: 'Batang' }, cell), 12);
+  assert.equal(advance({ ...named, typeInfo: hwp5.typeInfo }, cell), 12);
+  for (const meta of [hwpx, hwp5, named]) {
+    assert.equal(advance(meta, cell), 12 * 0.97);
+    const used = (advance(meta, cell) * 6 + 6) * 75;
+    assert.ok(used <= 5705 && used + 900 * 0.97 > 5705);
+    assert.equal(advance(meta), 12);
+    assert.equal(advance({ ...meta, substitute: { kind: 1, name: '다른 글꼴' } }, cell), 12);
+  }
+  assert.equal(advance({ ...hwpx, font: { ...hwpx.font, isEmbedded: '1' } }, cell), 12);
+  assert.equal(advance({ ...hwp5, typeInfo: [2, 0, 6, 4, 0, 0, 0, 0, 0, 0] }, cell), 12);
+});

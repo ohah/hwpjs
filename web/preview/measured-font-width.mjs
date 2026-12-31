@@ -231,8 +231,8 @@ export function externalGothicTtf(format, { name, metadata }, proportion, weight
     info[3] === proportion &&
     ((attributes === 0x41 && !defaultName) ||
       (attributes === 0x61 &&
-        (name === '바탕' || name === 'Batang') &&
-        defaultName === 'Batang' &&
+        (((name === '바탕' || name === 'Batang') && defaultName === 'Batang') ||
+          (name === '한컴바탕' && defaultName === 'Haansoft Batang')) &&
         proportion === 0 &&
         info[1] === 3))
   );
@@ -408,6 +408,13 @@ export function createMeasuredFontWidth(
       if (em !== null) return pixels() * em || null;
     }
     if (paragraph.tableCell) {
+      if (
+        source?.name === '한컴바탕' &&
+        source.language === 'hangul' &&
+        /^[가-힣]$/.test(text) &&
+        externalGothicTtf(content.format, source, 0)
+      )
+        return pixels() * 0.97 || null;
       if (
         source?.name === '바탕체' &&
         shape.bold === false &&
