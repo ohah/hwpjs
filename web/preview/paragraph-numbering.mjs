@@ -1,3 +1,4 @@
+import { DISPLAY_BOUNDS } from './display-bounds.mjs';
 import { formatNumber, hwp5NumberFormat } from './number-format.mjs';
 import { observedMarkerPlacement } from './paragraph-marker.mjs';
 
@@ -5,7 +6,6 @@ const uint = (value) => Number.isInteger(value) && value >= 0 && value <= 0xffff
 const positive = (value) => uint(value) && value > 0;
 const keyOf = (p) => `${p.section}:${p.paragraph}`;
 const kinds = ['none', 'outline', 'number', 'bullet'];
-const maxParagraphs = 20000;
 
 // A section can explicitly select the built-in outline. Only its first
 // level is confirmed in both body text and cells. Never add it to DocInfo.
@@ -174,7 +174,7 @@ export function paragraphNumberingLabels(content, source) {
   if (
     !['hwp5', 'hwpx'].includes(format) ||
     !Array.isArray(paragraphs) ||
-    paragraphs.length > maxParagraphs ||
+    paragraphs.length > DISPLAY_BOUNDS.maxParagraphs ||
     paragraphs.length !== content.totalParagraphs ||
     content.window ||
     content.limited ||
@@ -195,21 +195,32 @@ export function paragraphNumberingLabels(content, source) {
     content.flowSourceErrors?.length
   )
     return labels;
-  const owners = new Map(flows.map((row) => [keyOf(row), listKey(row)]));
-  if (owners.size !== paragraphs.length) return labels;
+  // In document order the ordinal checks below already establish a bijection.
+  // Allocate an index only for projections with a different flow order.
+  let owners;
+  if (
+    flows.some(
+      (row, i) =>
+        row.section !== paragraphs[i].section || row.paragraph !== paragraphs[i].paragraph,
+    )
+  ) {
+    owners = new Map();
+    for (const row of flows) owners.set(keyOf(row), listKey(row));
+    if (owners.size !== paragraphs.length) return labels;
+  }
   // 번호는 정의마다 센다. 번호 없는 문단이나 다른 번호가 끼어도 같은 정의는 이어 센다.
   const streams = new Map();
   let blocked = false;
   let priorSection = 0;
   let priorParagraph = -1;
+  let labelUnits = 0;
   for (const [index, paragraph] of paragraphs.entries()) {
-    const key = keyOf(paragraph);
     const { section, paragraph: ordinal } = paragraph;
     const expected = format === 'hwpx' ? index : section === priorSection ? priorParagraph + 1 : 0;
     if (
       !uint(section) ||
       ordinal !== expected ||
-      !owners.has(key) ||
+      (owners && !owners.has(keyOf(paragraph))) ||
       section < priorSection ||
       section > priorSection + 1
     )
@@ -227,29 +238,31 @@ export function paragraphNumberingLabels(content, source) {
     const definition = builtIn ? defaultOutline : definitions.get(id);
     const depth = heading.level;
     if (!uint(id) || !definition || !uint(depth) || depth > 9 || (builtIn && depth !== 0)) continue;
-    const streamKey = `${owners.get(key)}|${heading.kind}|${id}`;
+    const key = keyOf(paragraph);
+    const owner = owners ? owners.get(key) : listKey(flows[index]);
+    const streamKey = `${owner}|${heading.kind}|${id}`;
     let counters = streams.get(streamKey);
     if (!counters) streams.set(streamKey, (counters = []));
     if (!advance(counters, depth, definition)) continue;
     const text = displayLabel(format, definition, counters, depth);
     if (text === null) continue;
     const markerPlacement = definition.levels[depth]?.markerPlacement;
+    const widthText =
+      markerPlacement && !markerPlacement.useInstanceWidth
+        ? displayLabel(
+            format,
+            definition,
+            Array.from(counters, () => 1),
+            depth,
+          )
+        : text;
+    // Limit the expanded labels themselves. Plain paragraphs need no label storage.
+    labelUnits += text.length + (widthText === text ? 0 : (widthText?.length ?? 0));
+    if (labelUnits > DISPLAY_BOUNDS.maxUnits) return new Map();
     labels.set(key, {
       kind: heading.kind,
       text,
-      ...(markerPlacement
-        ? {
-            markerPlacement,
-            widthText: markerPlacement.useInstanceWidth
-              ? text
-              : displayLabel(
-                  format,
-                  definition,
-                  Array.from(counters, () => 1),
-                  depth,
-                ),
-          }
-        : {}),
+      ...(markerPlacement ? { markerPlacement, widthText } : {}),
     });
   }
   return labels;

@@ -154,6 +154,19 @@ export function paragraphMarkerPlan(paragraph, width, measure) {
   const shape = { ...paragraph.paragraphShape, alignment: 0 };
   const first = paragraphLineGeometry(shape, width, 0, true);
   const reserve = slot + gap;
+  // 자동 내어쓰기 번호는 첫 줄의 들여쓰기 안에 둔다. 번호가 길어도
+  // 문단 왼쪽 여백을 침범하지 않고 그만큼만 본문을 오른쪽으로 민다.
+  if (
+    paragraph.numberingLabel?.kind === 'number' &&
+    placement.autoIndent &&
+    shape.indent > 0 &&
+    reserve > 0
+  ) {
+    const margin = paragraphLineGeometry(shape, width, 0, false).x;
+    const overlap = Math.min(reserve, first.x - margin);
+    first.x -= overlap;
+    first.width += overlap;
+  }
   const following = placement.autoIndent
     ? { x: first.x + reserve, width: first.width - reserve }
     : paragraphLineGeometry(shape, width, 0, false);

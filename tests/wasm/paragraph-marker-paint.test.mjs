@@ -82,6 +82,31 @@ test('uses the source slot alignment and gap, with a shared hanging body origin'
   }
 });
 
+test('자동 내어쓰기 번호는 첫 줄 들여쓰기 안에 두고 본문과 다음 줄을 맞춘다', () => {
+  const paragraph = p({
+    paragraphShape: { spacingFormat: 'hwpx', alignment: 1, left: 1500, right: 750, indent: 6000 },
+    numberingLabel: {
+      kind: 'number',
+      text: '1.',
+      markerPlacement: observedMarkerPlacement('hwpx', placement('LEFT', { width_adjust: 0 })),
+    },
+  });
+  const plan = () => paragraphMarkerPlan(paragraph, 180, measure);
+  assert.deepEqual(plan().first, { x: 25, width: 150 });
+  assert.deepEqual(plan().following, { x: 50, width: 125 });
+  const scene = layout(paragraph);
+  assert.equal(scene.rows[0].paragraphX + scene.rows[0].boundaries[0].x, 50);
+  assert.equal(scene.rows[1].paragraphX, 50);
+  assert.equal(caretGeometry(scene, { section: 0, paragraph: 0, unit: 0 }).x, 70);
+  assert.equal(scene.rows.map((r) => r.text).join(''), paragraph.text);
+  paragraph.paragraphShape.indent = 1500;
+  assert.deepEqual(plan().first, { x: 10, width: 165 });
+  assert.deepEqual(plan().following, { x: 35, width: 140 });
+  paragraph.numberingLabel.markerPlacement.autoIndent = false;
+  assert.deepEqual(plan().first, { x: 20, width: 155 });
+  assert.deepEqual(plan().following, { x: 10, width: 165 });
+});
+
 test('one-line and full-flow body producers share geometry without adding source units', () => {
   const paragraph = p();
   const whole = layout(paragraph);

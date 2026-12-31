@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DISPLAY_BOUNDS } from '../../web/preview/display-bounds.mjs';
 import { paragraphNumberingLabels } from '../../web/preview/paragraph-numbering.mjs';
 import { observedParagraphHeading } from '../../web/preview/paragraph-heading.mjs';
 import { paragraphMarkerPlan } from '../../web/preview/paragraph-marker.mjs';
@@ -69,6 +70,59 @@ test('개요와 구역의 번호 참조가 모두 0일 때 첫 수준에 기본 
   assert.equal(prefix.text, '2.');
   assert.equal(prefix.width, 15);
   assert.equal(following.x - first.x, 15);
+});
+
+test('긴 문서의 일반 문단과 표 셀을 건너뛰어도 정의별 번호와 고정 기호가 이어진다', () => {
+  const paragraphs = Array.from({ length: 20003 }, (_, paragraph) => ({
+    section: 0,
+    paragraph,
+    host: 'body',
+  }));
+  const last = paragraphs.length - 1;
+  paragraphs[0] = row(0, 0, 'number', 0, 3);
+  paragraphs[last - 1] = row(0, last - 1, 'number', 0, 4);
+  paragraphs[last] = row(0, last, 'number', 0, 3, 'table_cell');
+  const resources = [...definitions, { id: 4, start: 1, levels: [level(1, 1, 'DIGIT', '-')] }];
+  const expected = { '0:0': '1.', '0:20001': '-', '0:20002': '2.' };
+  assert.deepEqual(read(paragraphs, [section(0)], resources), expected);
+  const flows = paragraphs.slice().reverse();
+  assert.deepEqual(read(paragraphs, [section(0)], resources, { paragraphFlows: flows }), expected);
+  flows[20] = flows[21];
+  assert.deepEqual(read(paragraphs, [section(0)], resources, { paragraphFlows: flows }), {});
+  assert.deepEqual(read(paragraphs, [section(0)], resources, { limited: true }), {});
+  const hwp = {
+    format: 'hwp5',
+    sectionSources: [{ section: 0, numbering_id: 3 }],
+    pageControlSources: [],
+    pageControlSourceErrors: [],
+    currentParagraphFlows: paragraphs,
+    paragraphs,
+    totalParagraphs: paragraphs.length,
+  };
+  for (const i of [0, last - 1, last]) {
+    paragraphs[i].paragraphShape = {
+      headingKind: 2,
+      headingLevel: 0,
+      headingId: i === last - 1 ? 4 : 3,
+    };
+  }
+  const source = [3, 4].map((id) => ({
+    id,
+    start: 1,
+    levels: [{ start: 1, attributes: 0, template: id === 3 ? '^1.' : '-' }],
+  }));
+  const labels = paragraphNumberingLabels(hwp, source);
+  assert.deepEqual(Object.fromEntries([...labels].map(([k, v]) => [k, v.text])), expected);
+});
+
+test('번호 서식을 펼친 합계가 표시 한도를 넘으면 앞부분만 남기지 않는다', () => {
+  const template = '-'.repeat(500);
+  const count = DISPLAY_BOUNDS.maxUnits / template.length;
+  const paragraphs = Array.from({ length: count }, (_, i) => row(0, i, 'number', 0, 2));
+  const resources = [{ id: 2, start: 1, levels: [level(1, 1, 'DIGIT', template)] }];
+  assert.equal(read(paragraphs, [section(0)], resources)[`0:${count - 1}`], template);
+  paragraphs.push(row(0, count, 'number', 0, 2));
+  assert.deepEqual(read(paragraphs, [section(0)], resources), {});
 });
 
 test('honors matching definition and level starts, resets descendants and preserves the exact template', () => {
