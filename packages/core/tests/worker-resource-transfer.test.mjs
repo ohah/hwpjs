@@ -1,23 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
-import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
-const root = fileURLToPath(new URL('./', import.meta.url));
-const source = resolve(root, '../src/worker.ts');
-const baseline = false;
-const owned = resolve(root, '../src/state/owned.ts');
 const pictures = await import(
   new URL('../../../web/preview/picture-resources.mjs', import.meta.url)
 );
 async function create(t, options = {}) {
   const w = new Worker(new URL('./worker-resource-transfer.fixture.mjs', import.meta.url), {
-    workerData: {
-      ...options,
-      source,
-      owned,
-      helper: baseline ? null : resolve(root, '../src/internal/worker-resource-reply.ts'),
-    },
+    workerData: options,
   });
   t.after(() => w.terminate());
   let seq = 0;

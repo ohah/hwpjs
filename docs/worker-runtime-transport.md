@@ -18,7 +18,7 @@ HWP5 현재 참조는 transport별 prefix를 initialize-runtime에서 Worker에 
 
 이 변경은 postMessage 경계의 바이트 복제 한 단계를 피하는 후보이며, Native 조회·refresh·그림 바이트 요청 수·이력 단위·core 소유 복사는 유지합니다. 관측된 요청 165건을 줄이는 변경이나 물리 zero-copy·입력 지연 해결로 해석하지 않습니다.
 
-[정규 집중 명령](development-commands.md#worker-resource-transfer-tests)은 실제 Worker entry와 소유 DTO·그림 리소스 모듈을 controlled Node Worker에 연결합니다. ReaderRuntime은 대역이며 실제 Native·브라우저·성능 증거가 아닙니다. 공식 Worker 해시 재생성·런타임 권위·실 E2E는 별도 후속 gate이고, 현재 운영 union에는 이 후속 변경이 포함되지 않았습니다.
+[정규 집중 명령](development-commands.md#worker-resource-transfer-tests)은 실제 Worker entry와 소유 DTO·그림 리소스 모듈을 controlled Node Worker에 연결합니다. Node Worker에서 실제 `worker.ts`를 불러오고 이 진입점이 가져오는 `worker-reader-data-runtime.ts`만 대역으로 연결합니다. 상대 경로를 사용하는 세로 여백 검증 모듈, 소유 관측과 응답 전송 함수는 제품 모듈을 그대로 사용합니다. 이전 테스트는 폐기된 생성자를 대체하고 진입점을 data URL로 읽어 상대 경로를 풀지 못했습니다. 수정 후 재사용 버퍼, WASM 부분 뷰, 전송 실패와 그림 교체 등 13건이 실행됐습니다. 이 검사는 실제 Native·브라우저·성능 증거가 아닙니다. 공식 Worker 해시 재생성·런타임 권위·실 E2E는 별도 후속 gate이고, 현재 운영 union에는 이 후속 변경이 포함되지 않았습니다.
 
 ## 게시 데모의 기본 Worker 연결
 
