@@ -1,4 +1,4 @@
-import { metafileClipReference } from './wmf-picture.mjs';
+import { metafileClipReference, metafilePhysicalSize } from './wmf-picture.mjs';
 
 // Select an explicit display basis without rewriting stored image dimensions.
 export function pictureCropSourceOptions(crop, bitmap = null) {
@@ -12,6 +12,24 @@ export function pictureCropSourceOptions(crop, bitmap = null) {
     throw new Error('InvalidPictureCropReference');
   const [referenceWidth, referenceHeight] = crop.imageDimensions;
   const square = metafileClipReference(bitmap);
+  // Older full-frame clips may use the placeable header's physical bounds,
+  // rounded to the source grid, instead of the usual 15000-unit WMF square.
+  const size = metafilePhysicalSize(bitmap);
+  if (
+    square &&
+    size &&
+    referenceWidth === null &&
+    referenceHeight === null &&
+    Array.isArray(crop.clip) &&
+    crop.clip.length === 4 &&
+    crop.clip[0] === 0 &&
+    crop.clip[2] === 0 &&
+    size.every((n, i) => {
+      const edge = crop.clip[i * 2 + 1];
+      return Number.isSafeInteger(edge) && edge > 0 && Math.abs(edge - n) < 37.5;
+    })
+  )
+    return { referenceWidth: crop.clip[1], referenceHeight: crop.clip[3] };
   const fallback = square
     ? { referenceWidth: square, referenceHeight: square }
     : { unitsPerPixel: 75 };

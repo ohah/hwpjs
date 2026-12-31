@@ -45,6 +45,18 @@ const PLACEABLE = 0x9ac6cdd7;
 const LONG_SIDE = 1600;
 const RECORD_LIMIT = 200_000;
 const clipReference = Symbol.for('hwpjs.pictureClipReference');
+const physicalSize = new WeakMap();
+export const metafilePhysicalSize = (bitmap) => physicalSize.get(bitmap);
+
+// Tone conversion replaces the pixels without changing the coordinate space.
+// Rebuild any cached downscales from the new pixels.
+export function retainMetafileGeometry(source, result) {
+  if (source?.[clipReference]) result[clipReference] = source[clipReference];
+  if (physicalSize.has(source)) physicalSize.set(result, physicalSize.get(source));
+  const diagram = diagrams.get(source);
+  if (diagram) diagrams.set(result, { ...diagram, levels: [] });
+  return result;
+}
 
 /** Hangul crops a metafile on a square of 15000 units, whatever its real size is. */
 export const metafileClipReference = (bitmap) => bitmap?.[clipReference] ?? null;
@@ -740,5 +752,14 @@ export async function decodeWmf(bytes, { createSurface, decodeBitmap }) {
   const runs = labels.finish(bitmap, createSurface);
   if (runs.length) diagrams.set(bitmap, { runs, createSurface, levels: [], finePattern });
   bitmap[clipReference] = 15000;
+  if (view.getUint32(0, true) === PLACEABLE) {
+    const inch = u16(14);
+    const spans = [Math.abs(s16(10) - s16(6)), Math.abs(s16(12) - s16(8))];
+    if (inch && spans.every((span) => span > 0))
+      physicalSize.set(
+        bitmap,
+        spans.map((span) => (span * 7200) / inch),
+      );
+  }
   return bitmap;
 }

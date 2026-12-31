@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pictureCropSourceOptions } from '../../web/preview/picture-crop-source.mjs';
+import { picturePaintPlan } from '../../web/preview/picture-paint-plan.mjs';
+import { attachHwpxPictureWatermarks } from '../../web/preview/hwpx-picture-content.mjs';
+import {
+  applyTableImageTone,
+  decodeTableImageTone,
+  pictureToneOf,
+} from '../../web/preview/table-image-tone.mjs';
 import { paintInlinePicture } from '../../web/preview/picture-inline.mjs';
 import { recordPageText } from '../../web/preview/page-text-layer.mjs';
 import {
@@ -77,6 +84,53 @@ test('a metafile is drawn at the size of its window with its pens, brushes and t
     referenceHeight: 15000,
   });
   assert.deepEqual(pictureCropSourceOptions(crop, {}), { unitsPerPixel: 75 });
+});
+
+test('색조를 바꿔도 WMF 전체 영역과 잘라낸 영역의 기준을 구분한다', async () => {
+  const body = wmf([0x041b, 50, 100, 10, 20]);
+  const words = new Uint16Array([0xcdd7, 0x9ac6, 0, -996, 79, 584, 1669, 1000, 0, 0, 0]);
+  words[10] = words.reduce((value, word) => value ^ word);
+  const bytes = new Uint8Array([...new Uint8Array(words.buffer), ...body]);
+  const { options } = player();
+  const source = await decodeWmf(bytes, options);
+  let closed = false;
+  source.close = () => {
+    closed = true;
+  };
+  const bitmap = await decodeTableImageTone(bytes, 'invertedGrayscale601', {
+    ...options,
+    decode: async () => source,
+  });
+  assert.equal(closed, true);
+  const frame = (clip, imageDimensions = [null, null]) =>
+    pictureCropSourceOptions({ clip, imageDimensions }, bitmap);
+  const square = { referenceWidth: 15000, referenceHeight: 15000 };
+  const full = [0, 11400, 0, 11460];
+  assert.deepEqual(frame(full), { referenceWidth: 11400, referenceHeight: 11460 });
+  assert.deepEqual(frame([3, 11400, 0, 11460]), square);
+  assert.deepEqual(frame([0, 11400, 0, 11000]), square);
+  assert.deepEqual(frame([0, 11338, 0, 11460]), square);
+  assert.deepEqual(frame(full, [25000, 19500]), { referenceWidth: 25000, referenceHeight: 19500 });
+});
+
+test('회색 반전은 알파와 위치를 보존하고 지원하지 않는 조합을 그대로 거절한다', () => {
+  const tone = pictureToneOf({ brightness: 0, contrast: 0, effect: 1 }, true);
+  assert.equal(tone, 'invertedGrayscale601');
+  assert.equal(pictureToneOf({ brightness: 1, contrast: 0, effect: 1 }, true), undefined);
+  const input = new Uint8ClampedArray([255, 0, 0, 21, 0, 0, 0, 255, 255, 255, 255, 0]);
+  assert.deepEqual(
+    [...applyTableImageTone(input, tone)],
+    [179, 179, 179, 21, 255, 255, 255, 255, 0, 0, 0, 0],
+  );
+  const pic = (effectRaw) => ({
+    imageSource: { state: 'observed', effectRaw },
+    transform: { identity: true, reverse: true },
+  });
+  const pictures = [pic('GRAY_SCALE'), pic('REAL_PIC')];
+  attachHwpxPictureWatermarks({ pictures, paragraphs: [] });
+  assert.equal(pictures[0].bitmapTone, tone);
+  assert.equal(picturePaintPlan(pictures[0]).state, 'plain');
+  assert.equal(picturePaintPlan(pictures[1]).state, 'unsupported_transform');
 });
 
 test('a damaged metafile is refused and other pictures are left alone', async () => {

@@ -1,3 +1,5 @@
+import { retainMetafileGeometry } from './wmf-picture.mjs';
+
 export async function decodeBitmapTone(
   bytes,
   transform,
@@ -33,7 +35,7 @@ export async function decodeBitmapTone(
     if (image.data.length !== width * height * 4) throw Error(`Invalid${scope}PixelCount`);
     transform(image.data, width, height);
     ctx.putImageData(image, 0, 0);
-    return surface.transferToImageBitmap();
+    return retainMetafileGeometry(source, surface.transferToImageBitmap());
   } finally {
     source.close();
     if (surface) {

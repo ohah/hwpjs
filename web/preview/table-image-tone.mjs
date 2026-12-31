@@ -18,7 +18,10 @@ export function tableImageToneOf({ brightness: light, contrast, gray }) {
   return tableImageLook({ brightness: light, contrast, gray });
 }
 /** The tone of a picture on the page. Black and white leaves no level between the two. */
-export function pictureToneOf({ brightness: light, contrast, effect }) {
+export function pictureToneOf({ brightness: light, contrast, effect }, reverse = false) {
+  // Reversal belongs to the bitmap, not to its placement matrix.
+  if (reverse)
+    return light === 0 && contrast === 0 && effect === 1 ? 'invertedGrayscale601' : undefined;
   return effect === 2
     ? tableImageToneOf({ brightness: light, contrast: 100, gray: true })
     : effect === 0 || effect === 1
@@ -28,7 +31,10 @@ export function pictureToneOf({ brightness: light, contrast, effect }) {
 export function validTableImageTone(tone) {
   return (
     typeof tone === 'string' &&
-    (tone === 'grayscale601' || brightness.test(tone) || look.test(tone))
+    (tone === 'grayscale601' ||
+      tone === 'invertedGrayscale601' ||
+      brightness.test(tone) ||
+      look.test(tone))
   );
 }
 const grayOf = (pixels, i) =>
@@ -55,9 +61,11 @@ export function applyTableImageTone(pixels, tone) {
   if (looks) return applyLook(output, Number(looks[1]), Number(looks[2]), looks[3] === 'gray');
   const step = Math.trunc((Number(brightness.exec(tone)?.[1] ?? 0) * 255) / 100);
   for (let i = 0; i < output.length; i += 4) {
-    if (tone !== 'grayscale601') for (let c = 0; c < 3; c++) output[i + c] += step;
+    if (tone !== 'grayscale601' && tone !== 'invertedGrayscale601')
+      for (let c = 0; c < 3; c++) output[i + c] += step;
     else {
-      const gray = grayOf(output, i);
+      const light = grayOf(output, i);
+      const gray = tone === 'invertedGrayscale601' ? 255 - light : light;
       output[i] = gray;
       output[i + 1] = gray;
       output[i + 2] = gray;

@@ -160,11 +160,14 @@ function attachPictureTones(content) {
     const opacity = pictureOpacity(alphaRaw);
     if (opacity < 1) picture.opacity = opacity;
     if (picture.bitmapTone) continue;
-    const tone = pictureToneOf({
-      brightness: Number(brightRaw ?? 0),
-      contrast: Number(contrastRaw ?? 0),
-      effect: effects.indexOf(effectRaw ?? 'REAL_PIC'),
-    });
+    const tone = pictureToneOf(
+      {
+        brightness: Number(brightRaw ?? 0),
+        contrast: Number(contrastRaw ?? 0),
+        effect: effects.indexOf(effectRaw ?? 'REAL_PIC'),
+      },
+      picture.transform?.reverse === true,
+    );
     if (tone) picture.bitmapTone = tone;
   }
 }

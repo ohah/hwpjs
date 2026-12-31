@@ -86,12 +86,14 @@ export function projectHwp5PictureGeometry(content) {
         transform: { angle: owner.angle, flip },
         renderingCorners: corners,
       });
-      const tone =
-        legacyWatermarkTone(raw, tail, {
-          direct: !owner.grouped && !g.treat_as_character,
-          identity,
-          behind: source.text_wrap === 2,
-        }) ?? pictureToneOf(raw);
+      const reverse = (owner.attributes & 0x01000000) !== 0;
+      const tone = reverse
+        ? pictureToneOf(raw, true)
+        : (legacyWatermarkTone(raw, tail, {
+            direct: !owner.grouped && !g.treat_as_character,
+            identity,
+            behind: source.text_wrap === 2,
+          }) ?? pictureToneOf(raw));
       pictures.push({
         section: item.section,
         pictureNode: item.pictureNode,
@@ -147,7 +149,7 @@ export function projectHwp5PictureGeometry(content) {
         paintError:
           tone === undefined
             ? 'UnsupportedHwp5PictureAdjustment'
-            : absent && (raw.border_width !== 0 || raw.border_attributes !== 0)
+            : absent && (raw.border_width !== 0 || borderPlan.state !== 'none')
               ? 'UnsupportedHwp5PictureBorder'
               : (!tail && !absent) ||
                   content.hwp5PictureTailErrors?.some((row) => row.section === item.section)

@@ -32,15 +32,16 @@ export function picturePaintPlan(picture) {
   const shadow = hwp5PictureShadowPlan(picture);
   if (shadow.state === 'unavailable')
     return { state: 'unsupported_transform', error: shadow.error };
-  if (
-    picture.transform?.identity === true &&
-    (picture.transform.angle === undefined || picture.transform.angle === 0)
-  )
-    return { state: 'plain' };
+  // A geometry-only fast path must not drop an unhandled image reversal.
   const transform = picture.transform;
+  if (transform?.reverse === true && picture.bitmapTone !== 'invertedGrayscale601')
+    return { state: 'unsupported_transform' };
+  if (transform?.identity === true && (transform.angle === undefined || transform.angle === 0))
+    return { state: 'plain' };
   if (
     !transform ||
     (transform.reverse !== false &&
+      transform.reverse !== true &&
       !(transform.reverse === null && transform.reverseApplicable === false)) ||
     !Array.isArray(transform.flip) ||
     transform.flip.length !== 2 ||
