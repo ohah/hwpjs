@@ -194,6 +194,38 @@ test('positioned fragments reject source loss, split surrogates, stale placement
   );
 });
 
+test('조각의 모든 커서 위치를 현재 문단의 글자 경계와 대조한다', () => {
+  const owner = { ...paragraph, text: '앞가나다뒤' };
+  const carrier = { ...source, paragraphSource: owner, startUnit: 1 };
+  const part = { ...fragment(1, 4, 0), text: '가나다' };
+  const row = { ...carrier, positionedFragments: [part] };
+  const check = (units) => {
+    part.text = owner.text.slice(1, 4);
+    part.boundaries = units.map((unit, index) => ({ unit, x: index * 8 }));
+    return positionedRowFragments(carrier, row, 1);
+  };
+  assert.equal(check([1, 2, 3, 4]).state, 'expanded');
+  for (const units of [
+    [1, 2, 4],
+    [1, 1.5, 3, 4],
+    [1, 2, '3', 4],
+    [1, 2, 3, 5],
+  ])
+    assert.equal(check(units).error, 'InvalidPositionedRowFragments');
+  for (const text of ['앞가다뒤', '앞e\u0301다뒤', '앞\r\n다뒤', '앞😀다뒤']) {
+    owner.text = text;
+    assert.equal(check([1, 2, 3, 4]).error, 'InvalidPositionedRowFragments');
+    assert.equal(check([1, 3, 4]).state, 'expanded');
+  }
+  // A mark just before or after the slice can make its edge invalid.
+  owner.text = '앞\u0301나다뒤';
+  assert.equal(check([1, 2, 3, 4]).error, 'InvalidPositionedRowFragments');
+  owner.text = '앞가나다\u0301';
+  assert.equal(check([1, 2, 3, 4]).error, 'InvalidPositionedRowFragments');
+  owner.text = '앞가나다뒤';
+  assert.equal(check([1, 2, 3, 4]).state, 'expanded');
+});
+
 test('a fixed-width trailing space can hang without losing its caret or concealing ink', () => {
   function expanded(text, width) {
     const carrier = { ...source, paragraphSource: { ...paragraph, text } };

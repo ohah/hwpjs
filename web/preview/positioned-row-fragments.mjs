@@ -1,4 +1,5 @@
 import { graphemeUnits } from './text-input.mjs';
+import { hasPlainLetters } from './text-boundary-platform.mjs';
 import { boundaryGlyphWidth } from './text-line-width.mjs';
 
 const tableFields = [
@@ -64,17 +65,24 @@ export function positionedRowFragments(source, row, remaining) {
     return fail('PositionedRowFragmentLimit');
   if ([source, row].some((item) => tableFields.some((field) => item[field] !== undefined)))
     return fail('UnsupportedPositionedTableFragments');
-  const boundaryUnits = graphemeUnits(paragraph.text),
-    boundaries = new Set(boundaryUnits);
-  const boundaryIndex = new Map(boundaryUnits.map((unit, index) => [unit, index]));
+  // Validate the whole paragraph, including marks just outside a fragment.
+  // When each UTF-16 unit is a grapheme its offset is already its index.
+  const boundaryIndex = hasPlainLetters(paragraph.text)
+    ? null
+    : new Map(graphemeUnits(paragraph.text).map((unit, index) => [unit, index]));
+  const isBoundary = (unit) =>
+    boundaryIndex
+      ? boundaryIndex.has(unit)
+      : Number.isSafeInteger(unit) && unit >= 0 && unit <= paragraph.text.length;
+  const indexOf = (unit) => (boundaryIndex ? boundaryIndex.get(unit) : unit);
   const end = source.endUnit ?? paragraph.text.length;
   if (
     !Number.isSafeInteger(end) ||
     end > paragraph.text.length ||
     row.endUnit > end ||
     row.endUnit < source.startUnit ||
-    !boundaries.has(source.startUnit) ||
-    !boundaries.has(row.endUnit)
+    !isBoundary(source.startUnit) ||
+    !isBoundary(row.endUnit)
   )
     return fail('InvalidPositionedRowFragments');
   const result = [];
@@ -89,7 +97,7 @@ export function positionedRowFragments(source, row, remaining) {
       !Number.isSafeInteger(fragment.endUnit) ||
       fragment.endUnit < unit ||
       fragment.endUnit > row.endUnit ||
-      !boundaries.has(fragment.endUnit) ||
+      !isBoundary(fragment.endUnit) ||
       fragment.text !== paragraph.text.slice(unit, fragment.endUnit) ||
       fragment.height !== row.height ||
       !Number.isFinite(fragment.textHeight) ||
@@ -102,8 +110,7 @@ export function positionedRowFragments(source, row, remaining) {
       tableFields.some((field) => fragment[field] !== undefined) ||
       fragment.positionedFragments !== undefined ||
       !Array.isArray(fragment.boundaries) ||
-      fragment.boundaries.length !==
-        boundaryIndex.get(fragment.endUnit) - boundaryIndex.get(unit) + 1
+      fragment.boundaries.length !== indexOf(fragment.endUnit) - indexOf(unit) + 1
     )
       return fail('InvalidPositionedRowFragments');
     let previousUnit = unit - 1,
@@ -120,7 +127,7 @@ export function positionedRowFragments(source, row, remaining) {
       const spacing = boundary?.glyphWidth === undefined ? 0 : glyph / 2;
       if (
         !boundary ||
-        !boundaries.has(boundary.unit) ||
+        !isBoundary(boundary.unit) ||
         boundary.unit < unit ||
         boundary.unit > fragment.endUnit ||
         boundary.unit <= previousUnit ||
