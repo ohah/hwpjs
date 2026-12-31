@@ -320,6 +320,8 @@ export function layoutTableBodyContent(
         (child) =>
           child.section === table.section &&
           child.parentTableNode === table.tableNode &&
+          // A captioned child is measured as a single inline object.
+          !child.sourceCaption &&
           child.sourceGeometry?.geometry?.treat_as_character === false,
       ) &&
       !(geometry.vertical_offset !== 0 && paragraphCellOffset(table) === null) &&

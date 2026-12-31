@@ -40,10 +40,15 @@ export function measureTableCells(
     minimumRowHeight,
     minimumCellHeight,
     deferMultilineAlignment = false,
+    deferNestedAlignment = false,
   } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
-  if (typeof compactLines !== 'boolean' || typeof deferMultilineAlignment !== 'boolean')
+  if (
+    typeof compactLines !== 'boolean' ||
+    typeof deferMultilineAlignment !== 'boolean' ||
+    typeof deferNestedAlignment !== 'boolean'
+  )
     return unavailable('InvalidTableCellMeasurement');
   if (minimumRowHeight === undefined) minimumRowHeight = padding === 'source' ? 0 : 28;
   if (!Number.isFinite(minimumRowHeight) || minimumRowHeight < 0)
@@ -335,12 +340,19 @@ export function measureTableCells(
         const alignment = flow.turned ? 0 : (cell.sourceVerticalAlignment ?? 0);
         const aligned = alignTableCellFlow(flow, grid.cells[index].height, insets, alignment);
         const box = grid.cells[index];
-        const multiline = deferMultilineAlignment && cellFlowLineCount(flow, table.section) > 1;
+        const defer =
+          (deferMultilineAlignment || deferNestedAlignment) &&
+          cellFlowLineCount(flow, table.section) > (deferNestedAlignment ? 0 : 1);
         flows.set(
           cell.listNode,
           alignment !== 0 &&
-            (multiline || cellCrossesMandatoryCut(box.y, box.y + box.height, mandatoryCuts))
-            ? { ...flow, fragmentVerticalAlignment: alignment }
+            (defer || cellCrossesMandatoryCut(box.y, box.y + box.height, mandatoryCuts))
+            ? {
+                ...flow,
+                fragmentVerticalAlignment: alignment,
+                // Whole-row projection bypasses fragment alignment.
+                ...(deferNestedAlignment && { wholeCellFlow: aligned }),
+              }
             : aligned,
         );
       } catch (error) {

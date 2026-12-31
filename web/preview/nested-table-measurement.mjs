@@ -122,7 +122,8 @@ export function measureNestedTable(
       minimumCellHeight,
       ...source.gridOptions,
       minimumRowHeight: 0,
-      deferMultilineAlignment: table === root && deferMultilineAlignment,
+      // One-line labels beside a nested table belong to the first fragment too.
+      deferNestedAlignment: table === root && deferMultilineAlignment,
       paragraphFlows: content.paragraphFlows,
       pictures: content.pictures ?? [],
       pictureReferences,

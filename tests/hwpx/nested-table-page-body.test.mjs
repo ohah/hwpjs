@@ -10,6 +10,7 @@ import {
   topTablePaintRowIndex,
 } from '../../web/preview/table-text-paint-order.mjs';
 import { rowAtPoint } from '../../web/preview/row-geometry.mjs';
+import { alignCellFragmentFlow } from '../../web/preview/cell-fragment-alignment.mjs';
 import { tableCellRowInk } from '../../web/preview/table-cell-band.mjs';
 import { measureNestedTable } from '../../web/preview/nested-table-measurement.mjs';
 
@@ -559,4 +560,45 @@ test('셀 안에서 나누지 않는 표의 높이와 바깥 여백은 줄 아�
     assert.equal(tableCellRowInk(row), mode === 'none' ? 86 : 12);
     assert.deepEqual(content, before);
   }
+});
+
+test('중첩 표 옆의 번호는 연속된 셀이나 첫 쪽 조각의 가운데에 한 번만 놓인다', () => {
+  const content = fixture();
+  const [parent] = content.tables;
+  parent.columns = 2;
+  parent.pagination.page_break = 'cell';
+  parent.cells[0].width = 9000;
+  parent.cells.push({
+    ...parent.cells[0],
+    listNode: 13,
+    column: 1,
+    paragraphs: [3],
+    width: 6000,
+    sourceVerticalAlignment: 1,
+  });
+  content.paragraphs.push({
+    section: 0,
+    paragraph: 3,
+    text: '7',
+    tableCell: { tableNode: 1, listNode: 13 },
+  });
+  content.paragraphFlows.push({ ...content.paragraphFlows[1], paragraph: 3 });
+  const before = structuredClone(content);
+  const measure = (s) => ({ width: s.length * 4, height: 12 });
+  const result = measureNestedTable(content, parent, measure, { deferMultilineAlignment: true });
+  assert.equal(result.state, 'measured', result.error);
+  const flow = result.flows.get(13);
+  assert.equal(flow.rows[0].y, 0);
+  const first = alignCellFragmentFlow(flow, 0, 0, 52, { top: 0, bottom: 0 });
+  assert.equal(first.rows[0].y, (52 - 12) / 2);
+  const whole = layoutTableBodyContent(content, measure, 20000);
+  assert.equal(whole.state, 'paginated', whole.error);
+  const box = whole.boxes.find((b) => b.listNode === 13);
+  assert.equal(box.height, 80);
+  const labels = whole.rows.filter((r) => r.paragraph === 3);
+  assert.deepEqual(
+    labels.map((r) => r.y - box.y),
+    [(80 - 12) / 2],
+  );
+  assert.deepEqual(content, before);
 });

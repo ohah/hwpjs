@@ -88,7 +88,8 @@ export function projectTablePageFragments(
       emitted.add(index);
       const cell = table.cells[index],
         sourceBox = grid.cells[index],
-        flow = cellFlows.get(cell?.listNode);
+        measured = cellFlows.get(cell?.listNode),
+        flow = measured?.wholeCellFlow ?? measured;
       const insets = tableCellInsets(padding, cell);
       if (
         !cell ||
