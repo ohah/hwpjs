@@ -373,7 +373,12 @@ export function createMeasuredFontWidth(
       malgunFace(content.format, source)
     )
       return pixels() * hcrDotumWidth(text) || null;
-    if (source?.name === '한컴 고딕' && externalGothicTtf(content.format, source, 0, 5)) {
+    if (
+      (source?.name === '한컴 고딕' && externalGothicTtf(content.format, source, 0, 5)) ||
+      (paragraph.tableCell &&
+        source?.name === '한컴산뜻돋움' &&
+        externalGothicTtf(content.format, source, 0, 0))
+    ) {
       const em = text === ' ' ? 0.5 : hcrDotumWidth(text);
       if (em !== null) {
         const width = pixels() * em;

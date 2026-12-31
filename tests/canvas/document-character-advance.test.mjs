@@ -1027,3 +1027,44 @@ test('외부 맑은 고딕의 본문 숫자와 숫자 사이 쉼표는 표 안�
   }
   assert.equal(measure({ ...hwpx, font: { ...font, isEmbedded: '1' } })('5', 0), 16 * 0.54);
 });
+
+test('한컴산뜻돋움 외부 TTF의 굵기와 비례가 모두 0인 셀에서만 함초롬돋움 인쇄 폭을 적용한다', () => {
+  const name = '한컴산뜻돋움';
+  const hwpx = {
+    format: 'hwpx',
+    font: { face: name, type: 'TTF', isEmbedded: '0' },
+    substitute: null,
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '0', proportion: '0' },
+  };
+  const hwp5 = { attributes: 0x41, typeInfo: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0], substitute: null };
+  const measure = (meta, tableCell) => {
+    const face = { language: 'hangul', id: 0, name };
+    const width = createMeasuredFontWidth({
+      format: meta.format ?? 'hwp5',
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      characterFontMetrics: [{ id: 1, values: { ratio: Array(7).fill(98) } }],
+      fontFaces: [face],
+      fontFaceMetadata: [{ ...face, ...meta }],
+    });
+    return width(
+      { id: 1, height: 1200 },
+      { text: '통', tableCell },
+      0,
+      'text',
+      '통',
+      '16px sans-serif',
+    );
+  };
+  const cell = { tableNode: 1, listNode: 2 };
+  for (const meta of [hwpx, hwp5]) {
+    assert.ok(Math.abs(measure(meta, cell) * 0.98 * 75 - 1140) < 1e-7);
+    assert.equal(measure(meta), 16 * 0.92);
+    assert.equal(measure({ ...meta, substitute: { kind: 1, name: 'Other' } }, cell), 16 * 0.92);
+  }
+  for (const meta of [
+    { ...hwpx, font: { ...hwpx.font, isEmbedded: '1' } },
+    { ...hwpx, typeInfo: { ...hwpx.typeInfo, weight: '6', proportion: '4' } },
+    { ...hwp5, typeInfo: [2, 0, 6, 4, 0, 0, 0, 0, 0, 0] },
+  ])
+    assert.equal(measure(meta, cell), 16 * 0.92);
+});
