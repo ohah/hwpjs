@@ -42751,6 +42751,10 @@ var init_hwp5_chart_literal_edit = __esmMin((() => {
 	};
 }));
 // ../../js/equation-place.mjs
+/** Nonnegative left and right HWPUNIT16 values. Older engines omit the pair. */
+function validInlineEquationMargins(values) {
+	return Array.isArray(values) && values.length === 2 && uint$65(values[0], 32767) && uint$65(values[1], 32767);
+}
 /** Where the body holds a formula that is not in a line of its text. */
 function validEquationPlace(place) {
 	return signed$1(place?.x) && signed$1(place.y) && signed$1(place.order) && uint$65(place.wrap, 3) && [place.margins, place.relations].every((values) => Array.isArray(values) && values.length === 4) && place.margins.every((value) => uint$65(value)) && place.relations.every((value) => uint$65(value, 7));
@@ -42987,9 +42991,11 @@ function createHwp5EquationApi({ wasm, check, output, u32 }) {
 					"node",
 					"width",
 					"height",
-					...row?.place === void 0 ? [] : ["place"]
+					...row?.place === void 0 ? [] : ["place"],
+					...row?.inline_margins === void 0 ? [] : ["inline_margins"]
 				]);
-				if (row.place != null && !validEquationPlace(row.place) || !uint$63(row.node) || !uint$63(row.width) || !uint$63(row.height) || !row.width || !row.height || i > 0 && row.node <= value.rows[i - 1].node) invalid$9();
+				if (row.place != null && !validEquationPlace(row.place) || row.inline_margins != null && (row.place != null || !validInlineEquationMargins(row.inline_margins)) || !uint$63(row.node) || !uint$63(row.width) || !uint$63(row.height) || !row.width || !row.height || i > 0 && row.node <= value.rows[i - 1].node) invalid$9();
+				if (row.inline_margins) Object.freeze(row.inline_margins);
 				return Object.freeze(row);
 			}));
 		},
@@ -54974,6 +54980,7 @@ function decodeEquationStyles(bytes) {
 		].some((key) => row[key] !== null)) return fail();
 		if (row.size_error !== void 0 && row.size_error !== null && (typeof row.size_error !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(row.size_error) || row.source_size !== null)) return fail();
 		const size = row.source_size;
+		if (row.inline_margins != null && (!size || !validInlineEquationMargins(row.inline_margins))) return fail();
 		if (size !== void 0 && size !== null) {
 			if (!size || typeof size !== "object" || Array.isArray(size) || !uint(size.node) || size.node <= row.node || sizes.has(size.node) || !uint(size.other_attributes) || !uint(size.direct_children) || row.error_name !== null || [
 				"width",
@@ -54987,7 +54994,9 @@ function decodeEquationStyles(bytes) {
 	}
 	return rows;
 }
-var init_hwpx_equation_styles = __esmMin((() => {}));
+var init_hwpx_equation_styles = __esmMin((() => {
+	init_equation_place();
+}));
 // ../../js/chart-point-batch.mjs
 function readChartPointBatchLimits(wasm) {
 	if (![
