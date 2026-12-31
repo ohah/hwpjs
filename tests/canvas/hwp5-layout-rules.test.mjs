@@ -80,6 +80,11 @@ test('다음 문단과 함께 두는 제목의 마지막 글줄과 양쪽 문단
     const keeps = (input, area = 75, flow = flows) =>
       paragraphKeepRows(input, flow, area).map((r) => r.keepNextHeight);
     assert.deepEqual(keeps(rows), [70, 50, 45, 40, 20, undefined]);
+    // A trailing paragraph gap may fall below the page. The gap between
+    // the heading and the body still participates in the reservation.
+    assert.deepEqual(keeps([...rows, gap(1)]), [70, 50, 45, 40, 20, undefined, undefined]);
+    assert.deepEqual(keeps([body, body, gap(1)], 40), [20, undefined, undefined]);
+    assert.deepEqual(keeps([body, body, gap(1)], 39), [undefined, undefined, undefined]);
     assert.equal(title.keepNextHeight, undefined);
     assert.equal(before.keepNextHeight, spacingFormat === 'hwp5' ? 20 : undefined);
     // Too tall for the page or a forced break. Preserve the body on its own.

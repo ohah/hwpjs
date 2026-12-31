@@ -45,7 +45,7 @@ export function paragraphKeepRows(rows, flows, capacity) {
       );
     groups.push({
       start,
-      end: i,
+      lastText: start + part.findLastIndex((r) => r.kind === 'text'),
       part,
       text,
       flow,
@@ -83,9 +83,9 @@ export function paragraphKeepRows(rows, flows, capacity) {
   // following paragraphs. An oversized chain must not discard keepLines.
   for (const group of groups) {
     if (!group.eligible || group.settings?.keep_lines !== true) continue;
-    const total = group.part.reduce((sum, r) => sum + r.height, 0);
-    if (Number.isFinite(total) && total <= capacity)
-      for (let i = group.start; i < group.end - 1; i++) connect(i);
+    // The trailing gap can fall off the page. Only a link to the next
+    // paragraph reserves space across it.
+    connectSpan(group.start, group.lastText);
   }
   for (const group of groups) {
     if (!group.eligible || group.settings?.widow_orphan !== true || group.text.length < 2) continue;
@@ -109,8 +109,7 @@ export function paragraphKeepRows(rows, flows, capacity) {
     const firstText = next.start + next.part.findIndex((r) => r.kind === 'text');
     // A paragraph can end in spacing. Bind the last actual line across
     // that gap and the next paragraph's leading space.
-    const lastText = current.start + current.part.findLastIndex((r) => r.kind === 'text');
-    connectSpan(lastText, firstText);
+    connectSpan(current.lastText, firstText);
   }
   // Leading space goes with the first line, including its new reservation.
   for (const group of groups) {
