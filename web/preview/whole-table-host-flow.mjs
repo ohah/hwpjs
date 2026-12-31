@@ -1,3 +1,4 @@
+import { tableDeferral } from './own-line-below-table.mjs';
 import { keepsTextBelow, tableTop } from './below-host-floating-table-flow.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { inlineTableHostAnchors } from './inline-table-host-anchors.mjs';
@@ -65,8 +66,18 @@ export function measureWholeTableHost(paragraph, entries, width, measure, maxRow
     const start = above.slice(0, -1).reduce((sum, row) => sum + row.height, 0);
     above[above.length - 1] = { ...last, height: Math.min(last.height, top - start) };
   }
+  // A mark after the letters can belong to a line below the table.
+  // Keep the intervening text in this column when the whole table must wait.
+  const deferral =
+    last?.kind === 'text' &&
+    table.sourceGeometry.allow_overlap === true &&
+    below.some((row) => row.floatingTableUnits?.includes(unit)) &&
+    tableDeferral(paragraph, table, measure);
   return {
     state: 'measured',
+    ...(deferral && {
+      deferral: { ...deferral, restoreSpacing: last.height - above.at(-1).height },
+    }),
     sequence: [
       ...above,
       { tableIndex },

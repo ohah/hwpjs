@@ -705,6 +705,23 @@ export function paginateBodyRows(
         };
     }
     if (defers) {
+      // The table did not take the space below its last preceding line.
+      const extra = source.deferral.restoreSpacing,
+        prior = result.at(-1);
+      if (
+        Number.isFinite(extra) &&
+        extra > 0 &&
+        prior?.kind === 'text' &&
+        prior.section === row.section &&
+        prior.paragraph === row.paragraph &&
+        prior.pageOrdinal === current.ordinal &&
+        prior.columnOrdinal === columnOrdinal &&
+        Math.abs(prior.y + prior.height - cursor) < 1e-6
+      ) {
+        result[result.length - 1] = { ...prior, height: prior.height + extra };
+        cursor += extra;
+        zoneBottom = Math.max(zoneBottom, cursor);
+      }
       deferred.push(row);
       pending = source.deferral.line ?? undefined;
       previous = key;

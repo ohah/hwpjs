@@ -710,7 +710,8 @@ export function layoutTableBodyContent(
         });
         // With a prefix above an indivisible floating table, the rest of
         // the paragraph can fill the page while the table waits for the next.
-        if (around !== lines && hostEntries.length === 1) {
+        if (whole?.deferral) entries[hostEntries[0].tableIndex].deferral = whole.deferral;
+        else if (around !== lines && hostEntries.length === 1) {
           const [{ table, tableIndex }] = hostEntries;
           const deferral = tableDeferral(paragraph, table, measure);
           if (deferral) entries[tableIndex].deferral = deferral;

@@ -214,3 +214,21 @@ test('a CELL table with its own HWPX marker leaves a line before the next paragr
   source.geometry.vertical_offset = 4199;
   assert.deepEqual(arrange(), lines);
 });
+
+test('a trailing table mark may wait while the remaining lines stay above the page break', () => {
+  const host = paragraph('가나다라마바사아자차카타파하\ufffc');
+  const place = (overlap, pageBreak = 'none') => {
+    const t = table(1200, host.text.length - 1);
+    t.pagination.page_break = pageBreak;
+    t.sourceGeometry.allow_overlap = overlap;
+    return measureWholeTableHost(host, [{ table: t, tableIndex: 0 }], 50, measure, 20, {});
+  };
+  const flow = place(true);
+  assert.equal(flow.state, 'measured');
+  assert.equal(flow.sequence[1].tableIndex, 0);
+  assert.deepEqual(flow.sequence.at(-1).floatingTableUnits, [host.text.length - 1]);
+  assert.equal(flow.deferral.line, null);
+  assert.equal(Math.round(flow.deferral.restoreSpacing * 75), 400);
+  assert.equal(place(false).deferral, undefined);
+  assert.equal(place(true, 'cell').deferral, undefined);
+});

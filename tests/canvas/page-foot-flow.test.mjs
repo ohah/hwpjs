@@ -409,3 +409,29 @@ test('HWPX 그림 묶음을 피하는 본문에도 각주가 예약한 단 아�
   );
   assert.equal(run(() => 100).error, 'UnsupportedFloatingGroupReservations');
 });
+
+test('the space given up for a deferred table returns only to its preceding line', () => {
+  const table = {
+    kind: 'gap',
+    section: 0,
+    paragraph: 1,
+    height: 60,
+    tableIndex: 0,
+    bandOrdinal: 0,
+    deferral: { line: null, restoreSpacing: 3 },
+  };
+  const before = line(1, 13);
+  const after = line(1);
+  const result = places([line(0, 48), before, table, after, line(2)]);
+  assert.deepEqual(result.places, [
+    [0, 0, 0],
+    [1, 0, 48],
+    [1, 0, 64],
+    [1, 1, 0],
+    [2, 0, 80],
+  ]);
+  assert.equal(result.page.rows[1].height, 16);
+  assert.equal(before.height, 13);
+  assert.equal(places([line(0, 48), table, after]).places.at(-1)[2], 48);
+  assert.equal(places([before, table, after]).page.rows[0].height, 13);
+});
