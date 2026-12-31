@@ -52,6 +52,18 @@ function blockNestedTable(table, measured, content) {
   return block ? { ...table, sourceGeometry: { ...table.sourceGeometry, text_wrap: 1 } } : table;
 }
 
+// A non-splitting table occupies its line through the caption and outer
+// margins. Only the line spacing below that box can be trimmed at a cut.
+function nestedTableInk(row, entries) {
+  if (row.kind !== 'text') return;
+  let height = 0;
+  for (const entry of entries) {
+    if (entry.keepTogether && row.startUnit <= entry.unit && entry.unit < row.endUnit)
+      height = Math.max(height, entry.height);
+  }
+  if (height > (row.inlineObjectInkHeight ?? 0)) return { inlineObjectInkHeight: height };
+}
+
 // 자식 표 크기를 선행 측정하고 현재 UTF-16 앵커에 부모 셀 흐름을 결합합니다.
 export const MAX_NESTED_TABLE_DEPTH = 64;
 export function measureNestedTable(
@@ -243,6 +255,9 @@ export function measureNestedTable(
               unit: child.anchorUnit,
               width: object.width,
               height: object.height,
+              keepTogether:
+                source.sourceGeometry.geometry.treat_as_character &&
+                source.pagination?.page_break === 'none',
             });
           }
           if (rows.length >= input.maxRows) return unavailable('TableCellMeasurementLimit');
@@ -364,6 +379,7 @@ export function measureNestedTable(
             ...flow.rows.map((row) => ({
               ...row,
               y: height + row.y,
+              ...nestedTableInk(row, entries),
               ...(entries.length || floatingUnits.size
                 ? {
                     inlineTables: [

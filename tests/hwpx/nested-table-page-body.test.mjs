@@ -10,6 +10,7 @@ import {
   topTablePaintRowIndex,
 } from '../../web/preview/table-text-paint-order.mjs';
 import { rowAtPoint } from '../../web/preview/row-geometry.mjs';
+import { tableCellRowInk } from '../../web/preview/table-cell-band.mjs';
 import { measureNestedTable } from '../../web/preview/nested-table-measurement.mjs';
 
 function fixture() {
@@ -536,4 +537,26 @@ test('a label behind a wrapped table follows the same paragraph onto the next sh
   sibling.hostParagraph = 0;
   source.allow_overlap = false;
   assert.equal(follow(), original);
+});
+
+test('셀 안에서 나누지 않는 표의 높이와 바깥 여백은 줄 아래의 빈 공간이 아니다', () => {
+  for (const mode of ['none', 'cell', 'table']) {
+    const content = fixture();
+    const [parent, child] = content.tables;
+    parent.pagination.page_break = 'cell';
+    child.pagination.page_break = mode;
+    child.sourceGeometry.out_margin = [0, 0, 150, 300];
+    const before = structuredClone(content);
+    const result = measureNestedTable(content, parent, (s) => ({
+      width: s.length * 4,
+      height: 12,
+    }));
+    assert.equal(result.state, 'measured', result.error);
+    const flow = result.flows.get(11);
+    const row = flow.rows.find((item) => item.paragraph === 1);
+    assert.equal(row.textHeight, 12);
+    assert.equal(flow.boxes[0].height, 80);
+    assert.equal(tableCellRowInk(row), mode === 'none' ? 86 : 12);
+    assert.deepEqual(content, before);
+  }
 });
