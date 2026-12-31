@@ -22,21 +22,22 @@ const paragraph = (text, lineBreak) => ({
 });
 
 // The three places that break lines have to agree on every one of them.
-function lines(text, characters, lineBreak) {
+function lines(text, characters, lineBreak, measureRun = measure, alignment = 1) {
   const p = paragraph(text, lineBreak),
     width = (Math.ceil((characters * 750) / 4) * 4) / 75;
-  const whole = layoutContent({ format: 'hwpx', paragraphs: [p] }, width, measure, 100, {
+  p.paragraphShape.alignment = alignment;
+  const whole = layoutContent({ format: 'hwpx', paragraphs: [p] }, width, measureRun, 100, {
     documentBody: true,
   }).rows.map((row) => row.text);
   const stepped = [],
     regions = [];
   for (let unit = 0; unit < text.length;) {
-    const row = nextTextRow(p, unit, width, measure, { minimumTextHeight: 0 });
+    const row = nextTextRow(p, unit, width, measureRun, { minimumTextHeight: 0 });
     stepped.push(row.text);
     unit = row.endUnit;
   }
   for (let unit = 0; unit < text.length;) {
-    const line = regionTextFragments(text, unit, [{ x: 0, width }], measure, {
+    const line = regionTextFragments(text, unit, [{ x: 0, width }], measureRun, {
       paragraphShape: p.paragraphShape,
     });
     regions.push(line.fragments.map((f) => f.text).join(''));
@@ -80,6 +81,21 @@ test('right-aligned pictures in a text box ignore trailing blanks but keep their
     right({ ...p, paragraphShape: { ...p.paragraphShape, alignment: 1 } }).paragraphX,
     0,
   );
+});
+
+test('양쪽 정렬 명조 본문의 끝 공백은 한 칸만 줄 밖에 걸고 나머지는 함께 넘긴다', () => {
+  const width = 42520 / 750;
+  const glyph = (text) => ({ height: 12, width: text === ' ' ? 6 : 6.6, wrapSpace: text === ' ' });
+  const prefix = '='.repeat(27);
+  const first = prefix + ' '.repeat(66);
+  assert.deepEqual(lines(first, width, letters, glyph, 0), [first]);
+  for (const rest of [1, 2, 94]) {
+    const end = ' '.repeat(rest);
+    assert.deepEqual(lines(first + end, width, letters, glyph, 0), [first, end]);
+  }
+  const text = first + ' ';
+  assert.deepEqual(lines(text, width, letters, glyph, 1), [text]);
+  assert.deepEqual(lines(' '.repeat(180), width, letters, glyph, 0), [' '.repeat(180)]);
 });
 
 test('a space never begins a line and takes no room at its end', () => {

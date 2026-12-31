@@ -1119,6 +1119,56 @@ test('한컴산뜻돋움 외부 TTF의 굵기와 비례가 모두 0인 셀에서
     assert.equal(measure(meta, cell), 16 * 0.92);
 });
 
+test('명조 HFT 보통 본문 9pt에서 한컴이 인쇄한 한글과 영문의 폭을 함께 적용한다', () => {
+  const name = '명조';
+  const hwpx = {
+    format: 'hwpx',
+    font: { face: name, type: 'HFT', isEmbedded: '0' },
+    substitute: null,
+    typeInfo: {
+      familyType: 'FCAT_MYUNGJO',
+      weight: '0',
+      proportion: '0',
+      contrast: '0',
+      strokeVariation: '0',
+      armStyle: '0',
+      letterform: '0',
+      midline: '0',
+      xHeight: '0',
+    },
+  };
+  const hwp5 = { attributes: 0x42, typeInfo: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], substitute: null };
+  const fontFaces = ['hangul', 'latin'].map((language) => ({ language, id: 0, name }));
+  function width(meta, options = {}) {
+    const measure = createMeasuredFontWidth({
+      format: meta.format ?? 'hwp5',
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      fontFaces,
+      fontFaceMetadata: fontFaces.map((face) => ({ ...face, ...meta })),
+    });
+    const shape = { id: 1, height: 900, bold: false, italic: false, ...options };
+    return (text, tableCell = null) =>
+      measure(shape, { text, tableCell }, 0, 'text', text, '12px serif');
+  }
+  for (const meta of [hwpx, hwp5]) {
+    const w = width(meta);
+    for (const [ch, em] of [
+      ['가', 0.97],
+      ['S', 0.627],
+      ['i', 0.287],
+      ['9', 0.55],
+      ['.', 0.32],
+      ['%', 0.83],
+    ])
+      assert.equal(w(ch), 12 * em, ch);
+    assert.notEqual(w('가', { listNode: 1 }), 12 * 0.97);
+    assert.notEqual(width(meta, { italic: true })('가'), 12 * 0.97);
+    assert.notEqual(width({ ...meta, substitute: { name: '기타' } })('가'), 12 * 0.97);
+  }
+  assert.notEqual(width({ ...hwpx, font: { ...hwpx.font, isEmbedded: '1' } })('가'), 12 * 0.97);
+  assert.notEqual(width({ ...hwp5, attributes: 0x41 })('가'), 12 * 0.97);
+});
+
 test('한컴바탕 외부 고딕 TTF 셀에서 한글 여섯 자와 공백이 비고 칸에 들어간다', () => {
   const name = '한컴바탕';
   const hwpx = {

@@ -43,6 +43,9 @@ export function createLineBreaker(paragraph, text, offset = 0, prefix = null) {
     paragraphAlignmentKey(paragraph.paragraphShape?.alignment) === 'RIGHT' &&
     /^\ufffc+ +$/.test(text);
   let given = 0,
+    tailStart,
+    tailRounding = 0,
+    spill = false,
     inWord = retainedPrefixWidth(prefix) > 0,
     started = inWord,
     full = false;
@@ -55,7 +58,7 @@ export function createLineBreaker(paragraph, text, offset = 0, prefix = null) {
      * spaces give way, they do so to finish a word: of 372 such lines that end inside a word, none
      * was already full at the word before.
      */
-    hangs(segment, lineWidth, measured, width) {
+    hangs(segment, lineWidth, measured, width, unit) {
       if (
         segment === '»' &&
         measured?.closesObjectField === true &&
@@ -65,12 +68,35 @@ export function createLineBreaker(paragraph, text, offset = 0, prefix = null) {
         return true;
       if (!isSpace(segment)) return false;
       if (objectTail) return true;
+      // In justified HFT text one excess space hangs at the end. Further
+      // trailing spaces form a single blank line. Count whole four-unit
+      // steps here, retaining the measured advances for caret placement.
+      if (
+        measured?.wrapSpace &&
+        segment === ' ' &&
+        started &&
+        settings.condense === 0 &&
+        settings.latinWord &&
+        paragraphAlignmentKey(paragraph?.paragraphShape?.alignment) === 'JUSTIFY' &&
+        text.endsWith('  ')
+      ) {
+        const advance = measured.advance ?? measured.width;
+        if (
+          lineWidth.nextX() - tailRounding > width + 1e-6 &&
+          unit - offset > (tailStart ??= text.trimEnd().length)
+        ) {
+          spill = true;
+          return false;
+        }
+        tailRounding += advance - (Math.floor((advance * 75) / 4 + 1e-6) * 4) / 75;
+      }
       full ||= inWord && settings.condense > 0 && lineWidth.width() > width + 1e-6;
       return overflows(lineWidth, measured, width);
     },
     overflows,
     add(segment, measured) {
       inWord = segment !== ' ';
+      if (inWord || !measured?.wrapSpace) tailRounding = 0;
       started ||= inWord;
       // The spaces that begin a line keep their width.
       if (!inWord && started && settings.condense > 0)
@@ -84,6 +110,7 @@ export function createLineBreaker(paragraph, text, offset = 0, prefix = null) {
      * may end a line, or `limit` itself inside a word longer than the line.
      */
     end(boundaries, limit) {
+      if (spill) return limit;
       for (let index = boundaries.length - 1; index > 0; index--) {
         // Marks without width at the start of the line do not make one by themselves.
         if (boundaries[index].x <= boundaries[0].x) break;

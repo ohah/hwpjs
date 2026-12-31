@@ -129,11 +129,16 @@ export function createHancomLineSymbol(content) {
         : null;
     }
     const seal = code === 0xf012b;
-    if ((!seal && code !== 0xf080f && code !== 0xf081c) || text !== String.fromCodePoint(code))
+    const doubleRule = code === 0xf0827;
+    if (
+      (!seal && !doubleRule && code !== 0xf080f && code !== 0xf081c) ||
+      text !== String.fromCodePoint(code)
+    )
       return null;
     const shape = resolveShape(paragraph, unit, kind);
+    const smallRule = (code === 0xf080f || doubleRule) && shape?.height === 900;
     if (
-      shape?.bold !== false ||
+      (shape?.bold !== false && !(smallRule && !doubleRule && shape.bold === true)) ||
       shape?.italic !== false ||
       !Number.isInteger(shape.height) ||
       shape.height <= 0
@@ -141,7 +146,9 @@ export function createHancomLineSymbol(content) {
       return null;
     const source = sourceAt(shape.id, paragraph.text, unit),
       metadata = source?.metadata;
-    const rule = code === 0xf080f && ['명조', '한양신명조'].includes(source?.name);
+    if (doubleRule && !smallRule) return null;
+    if (smallRule && source?.name !== '명조') return null;
+    const rule = smallRule || (code === 0xf080f && ['명조', '한양신명조'].includes(source?.name));
     if (seal || rule || code === 0xf081c) {
       const simpleCell = paragraph.tableCell?.rowSpan === 1 && paragraph.tableCell.columnSpan === 1;
       if (
@@ -150,7 +157,7 @@ export function createHancomLineSymbol(content) {
           !(seal && simpleCell)) ||
         !hancomSymbolFont(content.format, source, rule ? source.name : '한양신명조') ||
         (rule && !!paragraph.tableCell) ||
-        shape.height !== 1000 ||
+        (!smallRule && shape.height !== 1000) ||
         !neutralMetrics(metrics.get(shape.id), rule) ||
         resolveFont.relief?.(paragraph, unit, kind) ||
         resolveFont.outlineStyle?.(paragraph, unit, kind)
@@ -167,10 +174,11 @@ export function createHancomLineSymbol(content) {
         return {
           width,
           dots: {
-            count: 1,
+            count: doubleRule ? 2 : 1,
             left: 0,
             step: 0,
-            top: 0.46 * size.pixels,
+            ...(doubleRule && { verticalStep: 0.135 * size.pixels }),
+            top: (doubleRule ? 0.3925 : 0.46) * size.pixels,
             size: 0.042 * size.pixels,
             span: width,
           },

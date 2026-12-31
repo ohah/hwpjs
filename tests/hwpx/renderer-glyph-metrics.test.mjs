@@ -666,6 +666,35 @@ test('the squared digits of Hancom fonts take one em and need none of its fonts'
   }
 });
 
+test('명조 9pt 가로선과 이중선은 UTF-16 두 단위를 보존하고 폭을 한 번만 차지한다', async () => {
+  const { canvasGlyphGeometry, paintCanvasGlyph } =
+    await import('../../web/preview/canvas-glyph-geometry.mjs');
+  for (const [code, count] of [
+    [0xf080f, 1],
+    [0xf0827, 2],
+  ]) {
+    const { c, p } = hancomSymbolFixture(code);
+    c.fontFaces[0].name = '명조';
+    c.characterShapes[0].height = 900;
+    Object.assign(c.fontFaceMetadata[0], { attributes: 0x42, defaultName: null });
+    const calls = [],
+      ctx = context();
+    ctx.fillRect = (...args) => calls.push(args);
+    const g = canvasGlyphGeometry(ctx, createTextStyle(c, '9pt serif'), p, 0, 'text', p.text);
+    assert.ok(Math.abs(g.width * 94 * 0.75 - 409.464) < 1e-6);
+    assert.equal(p.text.length, 2);
+    assert(paintCanvasGlyph(ctx, g, 0, 0, () => assert.fail()));
+    assert.equal(calls.length, count);
+    assert.ok(calls.every(([x, , width]) => x === 0 && width === g.width));
+    if (count === 2) assert.ok(calls[0][1] + calls[0][3] < calls[1][1]);
+    assert.equal(g.metrics.actualBoundingBoxDescent, calls.at(-1)[1] + calls.at(-1)[3]);
+    c.characterShapes[0].bold = true;
+    assert.equal(!!createTextStyle(c, '9pt serif').displayGlyph(p, 0, 'text', p.text), count === 1);
+    c.fontFaceMetadata[0].substitute = '기타';
+    assert.equal(createTextStyle(c, '9pt serif').displayGlyph(p, 0, 'text', p.text), null);
+  }
+});
+
 test('a 10pt HFT Myeongjo rule keeps its source advance and a thin continuous line', async () => {
   const { canvasGlyphGeometry, paintCanvasGlyph } =
     await import('../../web/preview/canvas-glyph-geometry.mjs');

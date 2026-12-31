@@ -167,8 +167,35 @@ function humanHftSubstitute(format, source) {
   );
 }
 
+// Mac Viewer prints this HFT in HCRBatang. Its ASCII advances match
+// the Latin widths above. A space advances half an em in the document.
+export function bodyMyeongjo(format, source, shape) {
+  return (
+    source?.name === '명조' &&
+    shape?.height === 900 &&
+    shape.bold === false &&
+    shape.italic === false &&
+    externalHft(format, source) &&
+    myeongjoFamily(format, source)
+  );
+}
+
+function myeongjoWidth(ch) {
+  if (/^[가-힣]$/.test(ch)) return 0.97;
+  const code = ch.charCodeAt(0);
+  if (ch.length !== 1 || code < 32 || code > 126) return null;
+  const letter = upper[code - 65] ?? lower[code - 97];
+  if (letter) return letter / 1000;
+  if (ch === ' ') return 0.5;
+  if ('!"\'(),.:;[]`{|}'.includes(ch)) return 0.32;
+  if (ch === '#' || ch === '$') return 0.61;
+  if (ch === '%' || ch === '@') return 0.83;
+  return ch === '&' ? 0.724 : 0.55;
+}
+
 // A slash between two Hangul letters inherits their language.
 export function batangBodyWidth(format, sourceAt, source, shape, ch) {
+  if (bodyMyeongjo(format, source, shape)) return myeongjoWidth(ch);
   if (
     shape.italic === false &&
     typeof shape.bold === 'boolean' &&
@@ -200,6 +227,10 @@ export function batangBodyWidth(format, sourceAt, source, shape, ch) {
 // HWPX omits the English default face name preserved by some HWP5 files.
 function sinmyeongjo(format, source) {
   if (source?.name !== '한양신명조' || !plainHft(format, source)) return false;
+  return myeongjoFamily(format, source);
+}
+
+function myeongjoFamily(format, source) {
   const { font, typeInfo, attributes, defaultName } = source.metadata;
   if (font?.binaryItemIDRef) return false;
   if (format === 'hwpx')

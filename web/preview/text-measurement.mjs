@@ -59,6 +59,7 @@ export function textMeasurement(value) {
     width,
     height,
     ...(value?.fitGlyph === true ? { fitGlyph: true } : {}),
+    ...(value?.wrapSpace === true ? { wrapSpace: true } : {}),
     ...(advance === undefined ? {} : { advance }),
     ...(basis === undefined ? {} : { spacingBasisHeight: basis }),
   };

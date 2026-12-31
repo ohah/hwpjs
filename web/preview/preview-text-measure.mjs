@@ -148,6 +148,7 @@ export function createPreviewTextMeasure(
     }
     return {
       width,
+      ...(atom && text === ' ' && fontAt.wrapSpace?.(paragraph, unit) ? { wrapSpace: true } : {}),
       // A measured Latin glyph keeps its printed width even when a table
       // with zero character spacing is remeasured to match a saved height.
       ...(cell && (cell.fitGlyph || advance < width || /^[A-Za-z]$/.test(text))

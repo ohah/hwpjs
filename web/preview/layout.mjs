@@ -283,7 +283,8 @@ export function layoutContent(
         let measured = measureSegment(lineWidth.nextX(), { naturalX: tabs.naturalX() });
         const lineRoomWidth = geometry().width;
         const available = lineRoom(lineRoomWidth);
-        const hangs = kind === 'text' && breaker.hangs(segment, lineWidth, measured, available);
+        const hangs =
+          kind === 'text' && breaker.hangs(segment, lineWidth, measured, available, unit);
         // The first mark is the anchor of a floating object. Even without
         // ink it takes a line when the next inline object exceeds the cell.
         const markBeforeWideObject =

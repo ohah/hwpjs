@@ -11,7 +11,7 @@ import {
   createCharacterFontSource,
 } from './character-font-display.mjs';
 import { characterSpacingDelta } from './character-spacing-arithmetic.mjs';
-import { hftCellSpacing } from './hft-cell-spacing.mjs';
+import { bodyMyeongjo, hftCellSpacing } from './hft-cell-spacing.mjs';
 import { usesDocumentFontMetrics } from './font-layout-policy.mjs';
 import { createCharacterFontMetricDisplay } from './character-font-metric-display.mjs';
 import { characterScriptStyle } from './character-script-style.mjs';
@@ -168,6 +168,15 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   };
   resolve.displayGlyph = (paragraph, unit, kind, text) =>
     hancomLineSymbol(shapeAt, resolve, paragraph, unit, kind, text);
+  if (content.fontFaces?.some((face) => face.name === '명조'))
+    resolve.wrapSpace = (paragraph, unit) => {
+      if (paragraph?.tableCell || paragraph?.drawingText) return false;
+      const shape = shapeAt(paragraph, unit, 'text');
+      if (!shape) return false;
+      const glyph = glyphSource(paragraph, unit, 'text');
+      const source = sourceAt(shape.id, glyph.text, glyph.unit);
+      return bodyMyeongjo(content.format, source, shape);
+    };
   resolve.measuredWidth = (paragraph, unit, kind, text) =>
     measuredWidth(
       shapeAt(paragraph, unit, kind),

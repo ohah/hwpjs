@@ -122,7 +122,7 @@ export function regionTextFragments(
           lineWidth.width() === 0 &&
           lineWidth.nextX() === 0;
         const room = value && !firstObject ? stepped : region.width;
-        const hangs = breaker.hangs(segment, lineWidth, measured, room);
+        const hangs = breaker.hangs(segment, lineWidth, measured, room, unit);
         if (!hangs && breaker.overflows(lineWidth, measured, room)) {
           const end = value ? breaker.end(boundaries, unit) : unit;
           if (end < unit) return read(end);

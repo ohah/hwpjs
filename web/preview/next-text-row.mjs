@@ -88,7 +88,7 @@ export function nextTextRow(paragraph, startUnit, width, measure, options = {}) 
         : undefined,
     );
     const available = lineRoom(lineGeometry(lineWidth.width()).width);
-    const hangs = breaker.hangs(part.segment, lineWidth, measurement, available);
+    const hangs = breaker.hangs(part.segment, lineWidth, measurement, available, part.index);
     if (holdsWidth(boundaries) && !hangs && breaker.overflows(lineWidth, measurement, available)) {
       const end = breaker.end(boundaries, part.index);
       if (end === part.index) break;
