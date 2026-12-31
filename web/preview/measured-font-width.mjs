@@ -53,10 +53,12 @@ function koPubFallback(format, { name, metadata }) {
   );
 }
 
-// Mac Viewer prints this external Light face in HCRDotum, even in
-// documents which nominate HCR Batang as the substitute.
-function koPubWorldLight(format, source) {
-  if (source?.name !== 'KoPubWorld바탕체 Light') return false;
+// Mac Viewer prints these external faces in HCRDotum even when the
+// document nominates HCR Batang as the substitute.
+function printsInDotum(format, source, paragraph) {
+  const light = source?.name === 'KoPubWorld바탕체 Light';
+  if (!light && (source?.name !== '굴림체' || paragraph.tableCell || paragraph.drawingText))
+    return false;
   const metadata = source.metadata;
   if (!metadata || metadata.defaultName) return false;
   const { font, typeInfo: info, substitute } = metadata;
@@ -65,12 +67,16 @@ function koPubWorldLight(format, source) {
       face?.type === 'TTF' && ['0', 'false'].includes(face.isEmbedded) && !face.binaryItemIDRef;
     if (metadata.format !== format || font?.face !== source.name || !external(font)) return false;
     return substitute === null
-      ? info?.familyType === 'FCAT_UNKNOWN' && info.weight === '3' && info.proportion === '0'
+      ? light &&
+          info?.familyType === 'FCAT_UNKNOWN' &&
+          info.weight === '3' &&
+          info.proportion === '0'
       : substitute?.face === 'HCR Batang' && external(substitute) && info == null;
   }
   if (format !== 'hwp5') return false;
   return substitute === null
-    ? metadata.attributes === 0x41 &&
+    ? light &&
+        metadata.attributes === 0x41 &&
         Array.isArray(info) &&
         info.length === 10 &&
         info[0] === 0 &&
@@ -81,6 +87,20 @@ function koPubWorldLight(format, source) {
         substitute.name === 'HCR Batang' &&
         info == null;
 }
+
+// Additional MacRoman advances in the printed GulimChe body, per em.
+const gulimMarks = {
+  '!': 0.333,
+  '"': 0.339,
+  '#': 0.686,
+  $: 0.626,
+  "'": 0.26,
+  '<': 0.6,
+  '=': 0.534,
+  '>': 0.6,
+  '@': 0.865,
+  '`': 0.373,
+};
 
 // In this external Gothic HFT, ASCII is proportional in Viewer.
 // The syllables retain the full square used for the Korean runs.
@@ -383,10 +403,11 @@ export function createMeasuredFontWidth(
       (source?.name === 'Batang' &&
         shape.italic === false &&
         externalGothicTtf(content.format, source, 0)) ||
-      koPubWorldLight(content.format, source) ||
+      printsInDotum(content.format, source, paragraph) ||
       gothicAscii(content.format, source, text)
     ) {
-      const em = hcrDotumWidth(text);
+      const em =
+        hcrDotumWidth(text) ?? (source.name === '굴림체' ? (gulimMarks[text] ?? null) : null);
       if (em !== null) return pixels() * em || null;
     }
     if (paragraph.tableCell) {

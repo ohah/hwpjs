@@ -886,7 +886,7 @@ test('unclassified Hanyang TTF fallback widths distinguish body Gothic from tabl
     }
 });
 
-test('외부 KoPubWorld바탕체 Light는 HCR Batang 대체나 미지정 Light 분류에서 인쇄 폭을 쓴다', () => {
+test('외부 굴림체의 HCR Batang 대체와 KoPubWorld바탕체 Light는 확인한 인쇄 폭을 쓴다', () => {
   const name = 'KoPubWorld바탕체 Light';
   const font = { face: name, type: 'TTF', isEmbedded: '0' };
   const substitute = { ...font, face: 'HCR Batang' };
@@ -908,6 +908,20 @@ test('외부 KoPubWorld바탕체 Light는 HCR Batang 대체나 미지정 Light �
     });
     return resolve({ id: 1, height: 1200 }, { text }, 0, 'text', text, '16px serif');
   };
+  const gulim = { ...xml, font: { ...font, face: '굴림체' } };
+  for (const face of [gulim, binary]) {
+    for (const [ch, em] of [
+      ['한', 0.97],
+      ['A', 0.654],
+      ['"', 0.339],
+      ["'", 0.26],
+      ['=', 0.534],
+    ])
+      assert.equal(measure(face, ch, '굴림체'), em * 16);
+    assert.equal(measure({ ...face, substitute: null }, '"', '굴림체'), 8);
+  }
+  assert.equal(measure({ ...gulim, font: { ...gulim.font, isEmbedded: '1' } }, '"', '굴림체'), 8);
+  assert.equal(measure({ ...binary, attributes: 0xc1, typeInfo }, '"', '굴림체'), 8);
   for (const metadata of [
     xml,
     binary,
