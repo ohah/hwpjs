@@ -68,7 +68,11 @@ import { unrestrictedCellPictureReferences } from './unrestricted-cell-picture-r
 import { blockTable, standsBeside } from './block-table-source.mjs';
 import { fitFollowingInlineTable, withLinesAboveTables } from './lines-above-table.mjs';
 import { measureWholeTableHost } from './whole-table-host-flow.mjs';
-import { ownLineBelowTables, tableDeferral } from './own-line-below-table.mjs';
+import {
+  ownLineBelowTables,
+  repeatedHeadingAnchor,
+  tableDeferral,
+} from './own-line-below-table.mjs';
 import { holdsOnlyTables } from './tables-only-paragraph.mjs';
 import {
   hostBelowControlLine,
@@ -778,6 +782,10 @@ export function layoutTableBodyContent(
           ? tableDeferral(paragraph, first.table, measure)
           : null;
       if (deferral) first.deferral = deferral;
+      if (siblings.length === 1 && !first.inline && !columnZones) {
+        const anchor = repeatedHeadingAnchor(paragraph, first.table, measure);
+        if (anchor) first.headingAnchor = anchor;
+      }
       if (siblings.length === 1 && first.inline && !first.inlineFlow && !columnZones) {
         const tail = trailingPageControlLine(
           content,

@@ -25,6 +25,84 @@ import { cellCutBodyOptionsError } from './cell-cut-body-options.mjs';
 import { wholeTableNoteReferences } from './whole-table-note-references.mjs';
 import { paginateRepeatedTableBands } from './repeated-table-band-pagination.mjs';
 import { projectRepeatedTableHeaders } from './repeated-table-header-projection.mjs';
+import {
+  isFootnoteColumnReservation,
+  hasCellFootnoteReferences,
+} from './footnote-column-reservation.mjs';
+import { shownRowHeight } from './page-row-extents.mjs';
+
+// Include the last line's leading and at most two hidden empty lines in the
+// probe. Only the body paginator can determine which of them stay here.
+function headingFollowers(sequence, from, anchor, room) {
+  const following = [];
+  let remaining = room - anchor.height;
+  let overflow = 0;
+  for (let next = from; next < sequence.length; next++) {
+    const line = sequence[next];
+    if (
+      !line ||
+      !['text', 'gap'].includes(line.kind) ||
+      line.section !== anchor.section ||
+      line.paragraph === anchor.paragraph ||
+      line.sourceObjectAnchor ||
+      line.inlineTables ||
+      line.tableIndex !== undefined ||
+      line.positionedFragments ||
+      line.endnoteBodyPrefix ||
+      line.tableVerticalSource ||
+      line.ownLine ||
+      line.text?.includes('\ufffc')
+    )
+      break;
+    if (line.kind === 'text' && remaining < shownRowHeight(line) && ++overflow > 2) break;
+    remaining -= line.height;
+    following.push(line);
+  }
+  return following;
+}
+
+function linesBeforeHeading(probe, anchor, following, page) {
+  if (probe?.state !== 'paginated' || probe.limited || !Array.isArray(probe.rows)) return 0;
+  const start = probe.rows.findLastIndex(
+    (row) => row.ownLine && row.section === anchor.section && row.paragraph === anchor.paragraph,
+  );
+  if (start < 0 || probe.rows[start].pageOrdinal !== page) return 0;
+  let count = 0;
+  for (const line of following) {
+    const placed = probe.rows[start + count + 1];
+    if (
+      !placed ||
+      placed.pageOrdinal !== page ||
+      placed.kind !== line.kind ||
+      placed.section !== line.section ||
+      placed.paragraph !== line.paragraph ||
+      placed.startUnit !== line.startUnit ||
+      placed.endUnit !== line.endUnit
+    )
+      break;
+    count++;
+  }
+  // The paginator drops paragraph spacing that extends beyond the page.
+  // Keep it with the last line for the final pass so it cannot reappear
+  // below the last fragment of the table.
+  const gap = following[count];
+  if (
+    count &&
+    gap?.kind === 'gap' &&
+    gap.paragraph === following[count - 1].paragraph &&
+    gap.paragraph !== following[count + 1]?.paragraph &&
+    gap.keepNextHeight === undefined
+  )
+    return count + 1;
+  // Keep space before a paragraph with its text if only the space fit.
+  while (
+    count &&
+    following[count - 1].kind === 'gap' &&
+    following[count - 1].paragraph !== following[count - 2]?.paragraph
+  )
+    count--;
+  return count;
+}
 
 // Replay the same body cursor for each CELL boundary; keep source tables intact.
 export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows, options = {}) {
@@ -202,7 +280,8 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
   };
   let inspections = 0,
     previous = null;
-  for (const item of sequence) {
+  for (let at = 0; at < sequence.length; at++) {
+    const item = sequence[at];
     const under = previous;
     previous = item;
     if (
@@ -317,6 +396,43 @@ export function layoutMandatoryCellBreakTable(entries, sequence, setting, flows,
         current.measured = plan.measured;
         current.frameInsets = plan.frameInsets;
         current.leadingGap = plan.leadingGap;
+        const anchor = entry.headingAnchor;
+        if (
+          anchor &&
+          plan.roomBeforeHeading >= anchor.pageFitHeight &&
+          (!options.columnBottom || isFootnoteColumnReservation(options.columnBottom)) &&
+          !entry.captionReservation
+        ) {
+          const start = at + 1;
+          const next = sequence[start];
+          const from = next?.ownLine && next.paragraph === anchor.paragraph ? start + 1 : start;
+          const following = headingFollowers(sequence, from, anchor, plan.roomBeforeHeading);
+          if (
+            following.length &&
+            !hasCellFootnoteReferences(
+              options.columnBottom,
+              anchor.section,
+              new Set(following.map((line) => line.paragraph)),
+            )
+          ) {
+            inspections += rows.length + following.length + 1;
+            if (inspections > maxInspections) return fail('TablePagePlanLimit');
+            const probe = paginate([...rows, anchor, ...following], setting, flows, {
+              ...options,
+              minimumRowPage,
+            });
+            const count = linesBeforeHeading(
+              probe,
+              anchor,
+              following,
+              plan.placements[0].pageOrdinal - 1,
+            );
+            if (count) {
+              rows.push(anchor, ...following.slice(0, count));
+              at = from + count - 1;
+            }
+          }
+        }
         for (const [cellFragment] of plan.cuts.fragments.entries()) {
           minimumPages.set(`${index}:${cellFragment}`, plan.placements[cellFragment].pageOrdinal);
           rows.push({

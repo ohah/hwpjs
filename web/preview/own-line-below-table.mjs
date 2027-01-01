@@ -2,6 +2,29 @@ import { paragraphLineAdvance } from './paragraph-geometry.mjs';
 import { holdsOnlyTables } from './tables-only-paragraph.mjs';
 import { signedInt32 } from './signed-int32.mjs';
 import { textMeasurement } from './text-measurement.mjs';
+import { tableAnchorHold } from './held-page-table.mjs';
+
+// A floating table can move independently only when its paragraph fits
+// and the source does not keep the anchor with the table.
+export function repeatedHeadingAnchor(paragraph, table, measure) {
+  const source = table?.sourceGeometry;
+  if (
+    table?.pagination?.page_break !== 'cell' ||
+    table.pagination.repeat_header !== true ||
+    table.sourceCaption ||
+    source?.geometry?.treat_as_character !== false ||
+    source.geometry.vertical_offset !== 0 ||
+    source.flow_with_text !== true ||
+    typeof source.allow_overlap !== 'boolean' ||
+    source.text_wrap !== 1 ||
+    source.vertical_relative !== 2 ||
+    source.vertical_alignment !== 0 ||
+    tableAnchorHold(table) !== false ||
+    !holdsOnlyTables(paragraph, 1)
+  )
+    return null;
+  return emptyOwnLine(paragraph, measure);
+}
 
 /**
  * The empty line of a paragraph that holds nothing but a floating table stands beside the table and

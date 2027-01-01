@@ -316,6 +316,16 @@ export function planCellTableBodyPages(
   return {
     state: 'planned',
     cuts,
+    ...(fragments[0]?.pageOrdinal === startPage + 1 &&
+      prefixHeight > 0 &&
+      last &&
+      !forceBreak &&
+      last.pageOrdinal === startPage &&
+      occupiedBottom !== undefined &&
+      body.y + body.height - occupiedBottom <=
+        prefixHeight + (repeatedMargins?.top ?? 0) + (repeatedMargins?.bottom ?? 0) && {
+        roomBeforeHeading: body.y + body.height - occupiedBottom,
+      }),
     measured: cuts.measured ?? current.measured,
     frameInsets: current.frameInsets,
     leadingGap,

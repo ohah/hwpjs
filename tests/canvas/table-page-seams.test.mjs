@@ -340,6 +340,142 @@ function tableBody() {
   };
 }
 
+function deferredTableSample({ held = false, lines = 7, breakAfter = false } = {}) {
+  const content = tableBody();
+  const [table] = content.tables;
+  const [marker, cell] = content.paragraphs;
+  const [flow, cellFlow] = content.paragraphFlows;
+  const body = (text) => ({ ...marker, text });
+  table.pagination.page_break = 'cell';
+  table.pagination.repeat_header = true;
+  table.sourceGeometry.hold_anchor = held;
+  table.sourceGeometry.geometry.height = 7500;
+  table.hostParagraph = lines;
+  table.rows = 3;
+  table.cells = [0, 1, 2].map((row) => ({
+    ...table.cells[0],
+    height: row ? 2250 : 3000,
+    row,
+    listNode: 5 + row,
+    paragraphs: [lines + 1 + row],
+    sourceMargin: { ...table.cells[0].sourceMargin, header: row === 0 },
+  }));
+  content.paragraphs = [
+    ...Array.from({ length: lines }, () => body('앞')),
+    marker,
+    ...table.cells.map(({ listNode }, row) => ({
+      ...cell,
+      text: ['제목', '가', '나'][row],
+      tableCell: { tableNode: 9, listNode },
+    })),
+    body('뒤'),
+    body('끝'),
+    body('다음'),
+  ].map((p, paragraph) => ({ ...p, paragraph }));
+  content.paragraphFlows = content.paragraphs.map(({ tableCell, paragraph }) => ({
+    ...(tableCell ? cellFlow : flow),
+    paragraph,
+    page_break: breakAfter && paragraph === lines + 4,
+  }));
+  return content;
+}
+
+test('text can use the rest of the page when only the repeated heading has to move', () => {
+  for (const [options, expected] of [
+    [{}, [0, 0, 2]],
+    [{ lines: 8 }, [0, 2, 2]],
+    [{ lines: 9 }, [2, 2, 2]],
+    [{ lines: 10 }, [2, 2, 2]],
+    [{ held: true }, [2, 2, 2]],
+    [{ breakAfter: true }, [2, 2, 2]],
+    [{ footnote: true }, [2, 2, 2]],
+  ]) {
+    const content = deferredTableSample(options);
+    const before = structuredClone(content);
+    const result = layoutTableBodyContent(
+      content,
+      (text) => ({ width: 10 * text.length, height: 10 }),
+      100,
+      options.footnote ? { columnBottom: noteReservation([sampleFootnote(11)]) } : {},
+    );
+    assert.equal(result.state, 'paginated', result.error);
+    const after = result.rows.filter((r) => ['뒤', '끝', '다음'].includes(r.text));
+    assert.deepEqual(
+      after.map((r) => r.text),
+      ['뒤', '끝', '다음'],
+    );
+    assert.deepEqual(
+      after.map((r) => r.pageOrdinal),
+      expected,
+    );
+    assert.deepEqual(
+      result.rows.filter((r) => r.tableNode === 9).map((r) => [r.text, r.pageOrdinal]),
+      [
+        ['제목', 1],
+        ['가', 1],
+        ['나', 1],
+      ],
+    );
+    assert.deepEqual(content, before);
+  }
+});
+
+test('a footnote reservation keeps empty paragraphs editable when the heading moves', () => {
+  for (const hide of [false, true]) {
+    const content = deferredTableSample({ lines: 9 });
+    content.pageSettings[0].hide_first_empty_line = hide;
+    for (const paragraph of [13, 14]) {
+      content.paragraphs[paragraph].text = '';
+      content.paragraphFlows[paragraph].empty_line_eligible = true;
+    }
+    const result = layoutTableBodyContent(
+      content,
+      (text) => ({ width: 10 * text.length, height: 10 }),
+      100,
+      { columnBottom: noteReservation([]) },
+    );
+    assert.equal(result.state, 'paginated', result.error);
+    const after = result.rows.filter((r) => r.kind === 'text' && r.paragraph >= 13);
+    assert.deepEqual(
+      after.map((r) => [r.paragraph, r.pageOrdinal, r.height]),
+      [
+        [13, hide ? 0 : 2, hide ? 0 : 10],
+        [14, hide ? 0 : 2, hide ? 0 : 10],
+        [15, 2, 10],
+      ],
+    );
+  }
+});
+
+test('space below a hidden paragraph ends before the deferred heading', () => {
+  const content = deferredTableSample();
+  content.pageSettings[0].hide_first_empty_line = true;
+  for (const paragraph of [11, 12]) {
+    content.paragraphs[paragraph].text = '';
+    content.paragraphs[paragraph].paragraphShape = {
+      ...content.paragraphs[paragraph].paragraphShape,
+      after: 900,
+    };
+    content.paragraphFlows[paragraph].empty_line_eligible = true;
+  }
+  const result = layoutTableBodyContent(
+    content,
+    (text) => ({ width: 10 * text.length, height: 10 }),
+    100,
+  );
+  assert.equal(result.state, 'paginated', result.error);
+  assert.deepEqual(
+    result.rows
+      .filter((row) => row.paragraph >= 11 && row.kind === 'text')
+      .map((row) => [row.paragraph, row.pageOrdinal, row.y - result.pages[row.pageOrdinal].page.y]),
+    [
+      [11, 0, 80],
+      [12, 0, 96],
+      [13, 2, 0],
+    ],
+  );
+});
+
 test('the space below the last line of a page does not leave an empty page before the next break', () => {
   const content = tableBody();
   const layout = layoutFloatingTableBody(
@@ -846,11 +982,11 @@ test('본문의 마지막 글자는 맞고 뒤 간격만 넘칠 때 셀 분할�
   assert.equal(plan.state, 'planned', plan.error);
   assert.equal(plan.placements[0].pageOrdinal, 1);
 });
-test('분할 표 앞의 한 쪽짜리 셀 각주가 계획과 최종 배치에 같은 자리를 차지한다', () => {
-  const note = {
+function sampleFootnote(hostParagraph) {
+  return {
     kind: 'footnote',
     section: 0,
-    hostParagraph: 1,
+    hostParagraph,
     anchorUnit: 0,
     noteNode: 7,
     width: 500,
@@ -868,6 +1004,9 @@ test('분할 표 앞의 한 쪽짜리 셀 각주가 계획과 최종 배치에 �
       },
     ],
   };
+}
+test('분할 표 앞의 한 쪽짜리 셀 각주가 계획과 최종 배치에 같은 자리를 차지한다', () => {
+  const note = sampleFootnote(1);
   const entries = [tableForNotes(0, 1, true), tableForNotes(2, 9)];
   const page = layoutMandatoryCellBreakTable(
     entries,
