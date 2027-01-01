@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { emphasisedLetters } from '../web/preview/character-emphasis-paint.mjs';
+import { emphasisedLetters, paintEmphasisMarks } from '../web/preview/character-emphasis-paint.mjs';
 import {
   partText,
   readPackageParts,
@@ -55,4 +55,33 @@ test('강조점은 빈칸과 개체에는 찍지 않는다', () => {
     { x: 60, width: 10 },
   ]);
   assert.deepEqual(emphasisedLetters(row, 6, 7), [{ x: 15, width: 10 }]);
+});
+
+test('검정 위점은 글자 크기에 맞추고 속이 빈 위점의 크기와 위치는 유지한다', () => {
+  const circles = [];
+  const ctx = {
+    save() {},
+    restore() {},
+    beginPath() {},
+    arc(x, y, r) {
+      circles.push({ x, y, r });
+    },
+    stroke() {
+      circles.at(-1).stroke = true;
+    },
+    fill() {},
+  };
+  for (const [size, diameter] of [
+    [12, 1],
+    [16, 1.375],
+    [24, 2.125],
+  ]) {
+    paintEmphasisMarks(ctx, 'dot_above', [{ x: 3, width: 12 }], 10, 40, size);
+    const { x, y, r } = circles.pop();
+    assert.equal(x, 19);
+    assert.ok(Math.abs(r * 2 - diameter) < 0.09);
+    assert.ok(Math.abs((40 - y) / size - 0.15) < 0.01);
+  }
+  paintEmphasisMarks(ctx, 'ring_above', [{ x: 3, width: 12 }], 10, 40, 20);
+  assert.deepEqual(circles, [{ x: 19, y: 39.35, r: 1.3, stroke: true }]);
 });

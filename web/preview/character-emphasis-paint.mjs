@@ -23,7 +23,8 @@ export function emphasisedLetters(row, startUnit, endUnit) {
 
 /** Puts `mark` at each letter. `top` is the top of the letters and `size` their size. */
 export function paintEmphasisMarks(ctx, mark, letters, left, top, size) {
-  const radius = size * 0.065;
+  // 위점 지름은 한컴에서 12, 16, 24pt로 인쇄한 글자 크기의 약 8.6%다.
+  const radius = size * (mark === 'dot_above' ? 0.043 : 0.065);
   const dot = (x, y) => {
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
@@ -37,7 +38,8 @@ export function paintEmphasisMarks(ctx, mark, letters, left, top, size) {
     for (const { x, width } of letters) {
       const middle = left + x + width / 2,
         end = left + x + width;
-      if (mark === 'dot_above' || mark === 'ring_above') dot(middle, top - radius / 2);
+      if (mark === 'dot_above') dot(middle, top - size * 0.15);
+      else if (mark === 'ring_above') dot(middle, top - radius / 2);
       else if (mark === 'dot_below') dot(middle, top + size + radius);
       else if (mark === 'side') dot(end, top + size / 2);
       else if (mark === 'colon') {
