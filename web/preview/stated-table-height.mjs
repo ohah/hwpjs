@@ -1,5 +1,5 @@
 import { createCharacterFontLookup } from './character-font-display.mjs';
-import { triangleAmount, yoonGothicCell } from './measured-font-width.mjs';
+import { createTriangleAmountLookup, yoonGothicCell } from './measured-font-width.mjs';
 import { paragraphCharacterRange } from './projection-measure-memo.mjs';
 
 const at = (section, number) => `${section}:${number}`;
@@ -240,6 +240,7 @@ const scaled = (measure, factor, trial, singleInline) => {
   // A printed number can be just wider than its column. A sign, decimal
   // point or thousands separator does not make it safe to squeeze.
   let lastText, numeric, unitLabel;
+  const triangleAmount = createTriangleAmountLookup();
   return (text, paragraph, unit, kind) => {
     const size = measure(text, paragraph, unit, kind);
     // A saved extra line can be stale. Widening even by 1% would force a
@@ -255,13 +256,12 @@ const scaled = (measure, factor, trial, singleInline) => {
         // Ordinary prose in a large cell still follows the stored height.
         unitLabel = /^[0-9]+[가-힣]+ +[가-힣]+$/.test(lastText);
         numeric =
-          triangleAmount(lastText) ||
           /^ *\([0-9]+(?:\.[0-9]+)?\) *$/.test(lastText) ||
           /^[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?$/.test(lastText);
       }
       if ((singleInline || unitLabel) && size?.fitGlyph === true && /^[가-힣]$/.test(text))
         trial.fixedWidth = true;
-      if (numeric) return size;
+      if (numeric || triangleAmount(paragraph)) return size;
     }
     if (kind !== 'text' || !text || text === '\ufffc' || text === '\t') return size;
     if (typeof size === 'number') return size * factor;

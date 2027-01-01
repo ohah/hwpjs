@@ -72,11 +72,12 @@ export function externalGothicTtf(format, { name, metadata }, proportion, weight
     info[3] === proportion &&
     ((attributes === 0x41 && !defaultName) ||
       (attributes === 0x61 &&
-        name === '굴림체' &&
-        defaultName === 'GulimChe' &&
         info[1] === 11 &&
-        weight === 6 &&
-        proportion === 9) ||
+        ((name === '굴림체' && defaultName === 'GulimChe' && weight === 6 && proportion === 9) ||
+          (name === '맑은 고딕' &&
+            defaultName === 'Malgun Gothic' &&
+            weight === 5 &&
+            proportion === 3))) ||
       (attributes === 0x61 &&
         info[1] === 3 &&
         ((proportion === 0 &&

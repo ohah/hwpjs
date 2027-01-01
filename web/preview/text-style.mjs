@@ -31,13 +31,14 @@ import { createFontLanguageResolver } from './font-language-context.mjs';
 import { characterOutlineStyle } from './character-outline-style.mjs';
 import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import {
+  compressedMalgunCell,
   createMeasuredFontWidth,
+  createTriangleAmountLookup,
   externalGothicTtf,
   gulimCellLabel,
   malgunCellStar,
   malgunListGlyph,
   printedBatangCell,
-  triangleAmount,
   usesGulimCheFallback,
   usesKoPubDotum,
 } from './measured-font-width.mjs';
@@ -46,6 +47,15 @@ import { hasFixedDotSlot, paragraphMarkerStyle } from './paragraph-marker.mjs';
 import { characterBorderPlans } from './character-borders.mjs';
 /** 본문 글자처럼 상대 크기와 장평을 적용하는 것. */
 const bodyKinds = new Set(['text', 'paragraph-marker']);
+
+// Mac Viewer uses integer four-unit steps for the gap as well as the
+// measured glyph. The advance changes the next origin, not the ink width.
+function printedAdvance(width, percent) {
+  const units = (width * 75) / 4;
+  const steps = Math.round(units + units * Number.EPSILON * 2);
+  const delta = characterSpacingDelta(steps, percent);
+  return delta !== null && percent >= -50 && percent <= 50 ? ((steps + delta) * 4) / 75 : null;
+}
 
 /** 언어별 글꼴·크기·장평을 고를 때 볼 글자. 머리표는 본문이 아니라 머리표 자신의 글자다. */
 // In HWP the retained note mark precedes the first space. Mirror that
@@ -75,7 +85,8 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
   const rangeAt = projectionMemo ? createProjectionRangeIndex() : paragraphCharacterRange;
   const documentFont = createCharacterFontDisplay(content);
   const metrics = createCharacterFontMetricDisplay(content);
-  const measuredWidth = createMeasuredFontWidth(content, metrics);
+  const triangleAmount = createTriangleAmountLookup();
+  const measuredWidth = createMeasuredFontWidth(content, metrics, triangleAmount);
   const sourceAt = createCharacterFontSource(content);
   const fontLine = createFontLineHeight(content, sourceAt);
   const hancomLineSymbol = createHancomLineSymbol(content);
@@ -172,7 +183,7 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       paragraph.tableCell &&
       paragraph.text?.[0] === '∙' &&
       (unit === 0 || paragraph.text[unit] !== '∙');
-    const amount = paragraph.tableCell && triangleAmount(paragraph.text);
+    const amount = paragraph.tableCell && triangleAmount(paragraph);
     const place = amount ? 4 : list ? 3 : paragraph.tableCell ? 2 : paragraph.drawingText ? 1 : 0;
     return ((shape.id * 8 + language) * 5 + place) * 1e6 + shape.height;
   };
@@ -234,9 +245,18 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
         advance: metrics.characterAdvance(shape.id, glyph.text, glyph.unit, width),
         preventWidening: true,
       };
-    const gulimSyllable =
-      /^[가-힣]$/.test(text) &&
-      usesGulimCheFallback(content.format, sourceAt(shape.id, glyph.text, glyph.unit));
+    const syllable = /^[가-힣]$/.test(text) ? sourceAt(shape.id, glyph.text, glyph.unit) : null;
+    const gulimSyllable = usesGulimCheFallback(content.format, syllable);
+    if (
+      !paragraph.drawingText &&
+      compressedMalgunCell(content.format, syllable, shape, metrics, glyph.text, glyph.unit)
+    ) {
+      const advance = printedAdvance(
+        width,
+        metrics.spacingPercent(shape.id, glyph.text, glyph.unit),
+      );
+      if (advance !== null) return { width, advance, fitGlyph: true };
+    }
     if (
       gulimSyllable ||
       (text === '*' &&
@@ -281,11 +301,11 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
         (!lower && bodySinmyeongjo(content.format, sourceAt, source, shape)) ||
         (source?.name === '바탕' && externalGothicTtf(content.format, source, 0))
       ) {
-        const percent = metrics.spacingPercent(shape.id, glyph.text, glyph.unit);
-        const units = (width * 75) / 4;
-        const steps = Math.round(units + units * Number.EPSILON * 2);
-        const delta = characterSpacingDelta(steps, percent);
-        if (delta !== null && percent >= -50 && percent <= 50) return ((steps + delta) * 4) / 75;
+        const advance = printedAdvance(
+          width,
+          metrics.spacingPercent(shape.id, glyph.text, glyph.unit),
+        );
+        if (advance !== null) return advance;
       }
     }
     return metrics.characterAdvance(shape?.id, glyph.text, glyph.unit, width);

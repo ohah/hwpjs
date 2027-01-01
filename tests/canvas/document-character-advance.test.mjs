@@ -942,6 +942,49 @@ test('굴림 9pt 결재 셀은 한글과 날짜가 포함된 한 줄의 폭을 �
   }
 });
 
+test('장평과 자간을 줄인 맑은 고딕 셀의 한글과 영문을 같은 인쇄 글꼴로 잰다', () => {
+  const name = '맑은 고딕';
+  const faces = ['hangul', 'latin'].map((language) => ({ language, id: 0, name }));
+  const xml = {
+    format: 'hwpx',
+    font: { face: name, type: 'TTF', isEmbedded: '0' },
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '5', proportion: '3' },
+  };
+  const bin = { attributes: 0x41, typeInfo: [2, 0, 5, 3, 2, 0, 0, 2, 0, 4] };
+  const options = { text: '차', ratio: 96, spacing: -9 };
+  const named = {
+    attributes: 0x61,
+    typeInfo: [2, 11, 5, 3, 2, 0, 0, 2, 0, 4],
+    defaultName: 'Malgun Gothic',
+  };
+  for (const metadata of [xml, bin, named]) {
+    const [hangul, latin] = faces;
+    const measure = (face, opt, meta = metadata) => cellMeasure(face, meta, { ...options, ...opt });
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} vs ${b}`);
+    const { cell, body } = measure(hangul, {});
+    near(cell.width * 75, 1116);
+    near(cell.advance * 75, 1016);
+    near((19 * cell.advance + cell.width) * 75, 20420);
+    assert.equal(cell.fitGlyph, true);
+    const last = measure(hangul, { text: '황', height: 1000, ratio: 94, spacing: -8 }).cell;
+    near(last.width * 75, 908);
+    assert.equal(last.fitGlyph, true);
+    near(last.advance * 75, 836);
+    near((19 * last.advance + last.width) * 75, 16792);
+    near(measure(latin, { text: 'S' }).cell.width * 75, 708);
+    near(body.width * 75, 1152);
+    near(measure(hangul, { spacing: 0 }).cell.width * 75, 1152);
+    near(measure(hangul, { ratio: 100 }).cell.width * 75, 1200);
+    near(measure(hangul, {}, { ...metadata, substitute: {} }).cell.width * 75, 1152);
+  }
+  for (const metadata of [
+    { ...named, defaultName: 'Other' },
+    { ...named, typeInfo: bin.typeInfo },
+  ]) {
+    assert.equal(cellMeasure(faces[0], metadata, options).cell.width * 75, 1152);
+  }
+});
+
 test('맑은 고딕 표 셀에서 음수 자간의 별표에도 글꼴 폭을 먼저 적용한다', () => {
   const face = { language: 'latin', id: 0, name: '맑은 고딕' };
   const xml = {
@@ -995,8 +1038,9 @@ test('맑은 고딕 셀의 감소액은 일반 숫자와 폭 캐시를 공유하
     const measure = createPreviewTextMeasure(context, createTextStyle(content, '16px serif'), {
       projectionMemo: true,
     });
-    return (text, tableCell = true) => {
+    return (text, tableCell = true, controls = {}) => {
       const p = {
+        ...controls,
         text,
         tableCell,
         characterRanges: [{ start: 0, end: text.length, charShapeId: 0 }],
@@ -1013,6 +1057,15 @@ test('맑은 고딕 셀의 감소액은 일반 숫자와 폭 캐시를 공유하
     const read = make(format, meta);
     const plain = read('(12,428.3)');
     assert.deepEqual(read(label), expected);
+    if (format === 'hwp5') {
+      const mark = { kind: 'column', unit: 0, paragraph: 44, control_node: 239 };
+      const anchored = (anchor) =>
+        read('\ufffc' + label, true, { paragraph: 44, structuralAnchors: [anchor] }).slice(1);
+      assert.notDeepEqual(anchored({ ...mark, kind: 'picture' }), expected);
+      assert.deepEqual(anchored(mark), expected);
+      assert.notDeepEqual(anchored({ ...mark, paragraph: 45 }), expected);
+      assert.notDeepEqual(read('\ufffc' + label).slice(1), expected);
+    }
     assert.deepEqual(read('(12,428.3)'), plain);
     assert.notEqual(plain[1], expected[2]);
     assert.notEqual(read('(△12,42.3)')[2], expected[2]);

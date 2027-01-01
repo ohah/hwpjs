@@ -155,8 +155,37 @@ export function usesKoPubDotum(format, source) {
 
 // A triangle marks a decrease in numeric tables. It occupies the same
 // advance as a Hangul syllable in the printed Malgun fallback.
-export function triangleAmount(text) {
+function triangleAmount(text) {
   return /^\(△(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?\)$/.test(text);
+}
+
+export function createTriangleAmountLookup() {
+  // The letter cache needs the classification even on a cache hit. Avoid
+  // rescanning an entire numeric cell for every glyph in the same run.
+  let previous;
+  let hadColumn;
+  let amount = false;
+  return (paragraph) => {
+    const text = paragraph.text;
+    // HWP5 keeps a column declaration in the editable units. HWPX has
+    // the same control outside the text. Never skip an unowned object.
+    const mark =
+      text?.[0] === '\ufffc' && paragraph.structuralAnchors?.length === 1
+        ? paragraph.structuralAnchors[0]
+        : null;
+    const column =
+      mark?.kind === 'column' &&
+      mark.unit === 0 &&
+      mark.paragraph === paragraph.paragraph &&
+      Number.isSafeInteger(mark.control_node) &&
+      mark.control_node >= 0;
+    if (text !== previous || column !== hadColumn) {
+      previous = text;
+      hadColumn = column;
+      amount = triangleAmount(column ? text.slice(1) : text);
+    }
+    return amount;
+  };
 }
 
 // Viewer prints the leading dot operator and the syllables of these
@@ -277,6 +306,17 @@ export const malgunCellStar = (format, source) =>
   source.name === '맑은 고딕' &&
   externalGothicTtf(format, source, 3, 5);
 
+export function compressedMalgunCell(format, source, shape, metrics, text, unit) {
+  if (source?.name !== '맑은 고딕' || shape.italic) return false;
+  const spacing = metrics.spacingPercent(shape.id, text, unit);
+  return (
+    spacing < 0 &&
+    spacing >= -50 &&
+    metrics.horizontalScale(shape.id, text, unit) < 1 &&
+    externalGothicTtf(format, source, 3, 5)
+  );
+}
+
 export const yoonGothicCell = (format, source) =>
   source?.name === '한컴 윤고딕 230' && externalGothicTtf(format, source, 3, 6);
 
@@ -294,6 +334,7 @@ export function printedBatangCell(format, sourceAt, shape) {
 export function createMeasuredFontWidth(
   content,
   metrics = createCharacterFontMetricDisplay(content),
+  isTriangleAmount = createTriangleAmountLookup(),
 ) {
   const { sourceAt, usesBatang } = createCharacterFontLookup(content);
   const haansoft = (id, script, face) => {
@@ -412,7 +453,7 @@ export function createMeasuredFontWidth(
       !shape.bold &&
       !shape.italic &&
       source?.name === '맑은 고딕' &&
-      triangleAmount(paragraph.text) &&
+      isTriangleAmount(paragraph) &&
       externalGothicTtf(content.format, source, 3, 5)
     ) {
       const em = text === '△' ? 0.97 : hcrDotumWidth(text);
@@ -437,6 +478,16 @@ export function createMeasuredFontWidth(
         !paragraph.drawingText &&
         externalGothicTtf(content.format, source, 0)) ||
       usesGulimCheFallback(content.format, source) ||
+      (paragraph.tableCell &&
+        !paragraph.drawingText &&
+        compressedMalgunCell(
+          content.format,
+          source,
+          shape,
+          metrics,
+          glyph?.text ?? paragraph.text,
+          glyph?.unit ?? unit,
+        )) ||
       (paragraph.tableCell && yoonGothicCell(content.format, source)) ||
       (paragraph.tableCell &&
         source?.name === '한컴산뜻돋움' &&
