@@ -1,5 +1,5 @@
 import { createCharacterFontLookup } from './character-font-display.mjs';
-import { yoonGothicCell } from './measured-font-width.mjs';
+import { triangleAmount, yoonGothicCell } from './measured-font-width.mjs';
 import { paragraphCharacterRange } from './projection-measure-memo.mjs';
 
 const at = (section, number) => `${section}:${number}`;
@@ -245,8 +245,8 @@ const scaled = (measure, factor, trial, singleInline) => {
     // A saved extra line can be stale. Widening even by 1% would force a
     // different break in a cell whose printed advances already fit.
     if (factor > 1 && kind === 'text' && size?.preventWidening === true) trial.fixedWidth = true;
-    // Keep measured Latin letters and list marks at their printed width.
-    if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z∙]$/.test(text))
+    // Keep measured Latin letters, asterisks and list marks at their printed width.
+    if (factor < 1 && kind === 'text' && size?.fitGlyph === true && /^[a-zA-Z∙*]$/.test(text))
       trial.fixedWidth = true;
     if (factor < 1 && paragraph?.text && kind === 'text') {
       if (lastText !== paragraph.text) {
@@ -255,6 +255,7 @@ const scaled = (measure, factor, trial, singleInline) => {
         // Ordinary prose in a large cell still follows the stored height.
         unitLabel = /^[0-9]+[가-힣]+ +[가-힣]+$/.test(lastText);
         numeric =
+          triangleAmount(lastText) ||
           /^ *\([0-9]+(?:\.[0-9]+)?\) *$/.test(lastText) ||
           /^[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?$/.test(lastText);
       }

@@ -882,8 +882,143 @@ test('굴림체 셀은 음수 자간에서도 끝 글자의 인쇄 폭을 확보
     assert.ok(Math.abs(body.width * 75 - 970) < 1e-6);
     assert.ok(Math.abs(cell.width * 75 - 972) < 1e-6);
     assert.equal(cell.fitGlyph, true);
+    assert.equal(cell.preventWidening, true);
     assert.ok(Math.abs((cell.advance ?? cell.width) * 75 - 972 * (1 + spacing / 100)) < 1e-6);
     if (!spacing) assert.ok(7 * cell.width * 75 > 6792);
+  }
+});
+
+test('굴림 9pt 결재 셀은 한글과 날짜가 포함된 한 줄의 폭을 유지한다', () => {
+  const name = '굴림';
+  const xml = {
+    font: { face: name, type: 'TTF', isEmbedded: '0' },
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' },
+  };
+  const bin = { attributes: 0x41, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] };
+  const text = '전결 07/09';
+  const faces = ['hangul', 'latin', 'symbol', 'other'].map((language) => ({
+    language,
+    id: 0,
+    name,
+  }));
+  const widths = (format, meta, cell = true, height = 900) => {
+    const content = {
+      format,
+      characterShapes: [{ id: 0, height, bold: false, italic: false }],
+      characterFontReferences: [{ id: 0, fontIds: Array(7).fill(0) }],
+      characterFontMetrics: [
+        { id: 0, values: { ratio: Array(7).fill(100), spacing: Array(7).fill(0) } },
+      ],
+      fontFaces: faces,
+      fontFaceMetadata: faces.map((face) => ({ ...face, format, substitute: null, ...meta })),
+    };
+    const style = createTextStyle(content, '12px serif');
+    const p = {
+      text,
+      tableCell: cell,
+      characterRanges: [{ start: 0, end: text.length, charShapeId: 0 }],
+    };
+    return [...text].map((ch, unit) => {
+      const width = style.measuredWidth(p, unit, 'text', ch);
+      if (cell) {
+        const spacing = style.cellSpacing(p, unit, ch, width);
+        assert.equal(spacing?.preventWidening === true, !meta.substitute, ch);
+      }
+      return Math.round(width * 75);
+    });
+  };
+  for (const [format, meta] of [
+    ['hwpx', xml],
+    ['hwp5', bin],
+  ]) {
+    const printed = widths(format, meta);
+    assert.deepEqual(printed, [872, 872, 448, 496, 496, 336, 496, 496]);
+    assert.equal(
+      printed.reduce((a, b) => a + b),
+      4512,
+    );
+    assert.notDeepEqual(widths(format, meta, false), printed);
+    assert.notDeepEqual(widths(format, { ...meta, substitute: {} }), printed);
+  }
+});
+
+test('맑은 고딕 표 셀에서 음수 자간의 별표에도 글꼴 폭을 먼저 적용한다', () => {
+  const face = { language: 'latin', id: 0, name: '맑은 고딕' };
+  const xml = {
+    format: 'hwpx',
+    font: { face: face.name, type: 'TTF', isEmbedded: '0' },
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '5', proportion: '3' },
+  };
+  const bin = { attributes: 0x41, typeInfo: [2, 0, 5, 3, 2, 0, 0, 2, 0, 4] };
+  const options = { text: '*', height: 1200, ratio: 100, spacing: -18 };
+  for (const metadata of [xml, bin]) {
+    const { cell, body } = cellMeasure(face, metadata, options);
+    assert.equal(cell.width, 596 / 75);
+    assert.equal(cell.fitGlyph, true);
+    const plain = cellMeasure(face, metadata, { ...options, height: 1100, spacing: 0 }).cell;
+    assert.equal(plain.fitGlyph, true);
+    assert.equal(plain.width, 548 / 75);
+    assert.ok(18 * plain.width * 75 <= 9960 && 19 * plain.width * 75 > 9960);
+    assert.ok(Math.abs(cell.advance * 75 - 596 * 0.82) < 1e-6);
+    assert.ok(14 * cell.advance * 75 <= 7284 && 15 * cell.advance * 75 > 7284);
+    assert.notEqual(body.width, cell.width);
+    assert.notEqual(
+      cellMeasure(face, { ...metadata, substitute: {} }, options).cell.width,
+      cell.width,
+    );
+  }
+});
+
+test('맑은 고딕 셀의 감소액은 일반 숫자와 폭 캐시를 공유하지 않는다', () => {
+  const name = '맑은 고딕';
+  const faces = ['hangul', 'latin', 'symbol', 'other'].map((language) => ({
+    language,
+    id: 0,
+    name,
+  }));
+  const xml = {
+    font: { face: name, type: 'TTF', isEmbedded: '0' },
+    typeInfo: { familyType: 'FCAT_GOTHIC', weight: '5', proportion: '3' },
+  };
+  const bin = { attributes: 0x41, typeInfo: [2, 0, 5, 3, 2, 0, 0, 2, 0, 4] };
+  const context = {
+    measureText: () => ({ width: 7, actualBoundingBoxAscent: 12, actualBoundingBoxDescent: 2 }),
+  };
+  const make = (format, meta, bold = false) => {
+    const content = {
+      format,
+      characterShapes: [{ id: 0, height: 1200, bold, italic: false }],
+      characterFontReferences: [{ id: 0, fontIds: Array(7).fill(0) }],
+      fontFaces: faces,
+      fontFaceMetadata: faces.map((face) => ({ ...face, format, substitute: null, ...meta })),
+    };
+    const measure = createPreviewTextMeasure(context, createTextStyle(content, '16px serif'), {
+      projectionMemo: true,
+    });
+    return (text, tableCell = true) => {
+      const p = {
+        text,
+        tableCell,
+        characterRanges: [{ start: 0, end: text.length, charShapeId: 0 }],
+      };
+      return [...text].map((ch, unit) => measure(ch, p, unit, 'text').width / 16);
+    };
+  };
+  const label = '(△12,428.3)';
+  const expected = [0.313, 0.97, 0.55, 0.55, 0.258, 0.55, 0.55, 0.55, 0.27, 0.55, 0.313];
+  for (const [format, meta] of [
+    ['hwpx', xml],
+    ['hwp5', bin],
+  ]) {
+    const read = make(format, meta);
+    const plain = read('(12,428.3)');
+    assert.deepEqual(read(label), expected);
+    assert.deepEqual(read('(12,428.3)'), plain);
+    assert.notEqual(plain[1], expected[2]);
+    assert.notEqual(read('(△12,42.3)')[2], expected[2]);
+    assert.notEqual(read(label, false)[0], expected[0]);
+    assert.notDeepEqual(make(format, meta, true)(label), expected);
+    assert.notDeepEqual(make(format, { ...meta, substitute: {} })(label), expected);
   }
 });
 

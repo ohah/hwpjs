@@ -153,6 +153,12 @@ export function usesKoPubDotum(format, source) {
   );
 }
 
+// A triangle marks a decrease in numeric tables. It occupies the same
+// advance as a Hangul syllable in the printed Malgun fallback.
+export function triangleAmount(text) {
+  return /^\(△(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?\)$/.test(text);
+}
+
 // Viewer prints the leading dot operator and the syllables of these
 // Malgun Gothic lists in HCRDotum. Both language references matter.
 function malgunFace(format, source) {
@@ -255,6 +261,21 @@ function plainHanyangTtf(format, source) {
 // Mac Viewer substitutes HCRDotum for this external fixed-pitch face.
 export const usesGulimCheFallback = (format, source) =>
   source?.name === '굴림체' && externalGothicTtf(format, source, 9, 6);
+
+// A table can retain the height of a wrapped approval date after font
+// substitution. Use the same printed face for the label and its digits.
+export const gulimCellLabel = (format, source, shape, text) =>
+  shape.height === 900 &&
+  !shape.italic &&
+  !shape.bold &&
+  source?.name === '굴림' &&
+  /^[가-힣0-9/ ]$/.test(text) &&
+  externalGothicTtf(format, source, 0);
+
+export const malgunCellStar = (format, source) =>
+  source?.language === 'latin' &&
+  source.name === '맑은 고딕' &&
+  externalGothicTtf(format, source, 3, 5);
 
 export const yoonGothicCell = (format, source) =>
   source?.name === '한컴 윤고딕 230' && externalGothicTtf(format, source, 3, 6);
@@ -385,6 +406,18 @@ export function createMeasuredFontWidth(
       if (/^[.,()]$/.test(text)) return pixels() * 0.32 || null;
       if (/^[0-9]$/.test(text)) return pixels() * 0.55 || null;
     }
+    if (
+      paragraph.tableCell &&
+      !paragraph.drawingText &&
+      !shape.bold &&
+      !shape.italic &&
+      source?.name === '맑은 고딕' &&
+      triangleAmount(paragraph.text) &&
+      externalGothicTtf(content.format, source, 3, 5)
+    ) {
+      const em = text === '△' ? 0.97 : hcrDotumWidth(text);
+      if (em !== null) return pixels() * em || null;
+    }
     // In body text, the external Malgun numeric runs use HCRDotum.
     // A comma in prose retains the punctuation metrics of its own run.
     if (
@@ -437,18 +470,24 @@ export function createMeasuredFontWidth(
         return width || null;
       }
     }
-    // The external Gulim asterisk uses the same HCRDotum advance for
-    // regular and bold text, including long runs inside a table cell.
-    const gulimStar =
+    const label =
+      paragraph.tableCell &&
+      !paragraph.drawingText &&
+      gulimCellLabel(content.format, source, shape, text) &&
+      metrics.horizontalScale(shape.id, paragraph.text, unit) === 1 &&
+      metrics.spacingPercent(shape.id, paragraph.text, unit) === 0;
+    // External Gulim and Malgun table cells print the HCRDotum asterisk.
+    const dotumStar =
       text === '*' &&
-      source?.name === '굴림' &&
-      source.language === 'latin' &&
+      source?.language === 'latin' &&
       !paragraph.drawingText &&
       !shape.italic &&
-      externalGothicTtf(content.format, source, 0);
+      ((source.name === '굴림' && externalGothicTtf(content.format, source, 0)) ||
+        (paragraph.tableCell && malgunCellStar(content.format, source)));
     // Viewer uses HCRDotum for these external faces.
     if (
-      gulimStar ||
+      label ||
+      dotumStar ||
       (source?.name === 'Batang' &&
         shape.italic === false &&
         externalGothicTtf(content.format, source, 0)) ||
@@ -462,11 +501,12 @@ export function createMeasuredFontWidth(
       const gulim = source.name === '굴림체';
       const em = hcrDotumWidth(text) ?? (gulim ? (gulimMarks[text] ?? null) : null);
       if (
-        (gulimStar || (gulim && !shape.bold)) &&
+        (label || dotumStar || (gulim && !shape.bold)) &&
         (em !== null || text === ' ') &&
         !shape.italic &&
         metrics.horizontalScale(shape.id, paragraph.text, unit) === 1 &&
-        metrics.spacingPercent(shape.id, paragraph.text, unit) === 0
+        (metrics.spacingPercent(shape.id, paragraph.text, unit) === 0 ||
+          (dotumStar && source.name === '맑은 고딕'))
       ) {
         // Viewer first truncates the height to four-unit steps. Half spaces
         // discard the odd step, while printed glyphs round to the nearest step.

@@ -87,10 +87,13 @@ test('표의 기록 높이에 맞추려고 숫자나 부호가 있는 금액의 
     '-123.753',
     '   (100.0)',
     '(17) ',
+    '(△12,428.3)',
+    '(△17)',
+    '(△12,42.3)',
     '2025-01',
     '123,45',
   ]) {
-    const numeric = !['2025-01', '123,45'].includes(text);
+    const numeric = !['2025-01', '123,45', '(△12,42.3)'].includes(text);
     const read = (_, use) => {
       const width = [...text].reduce(
         (sum, digit, i) => sum + use(digit, { text }, i, 'text').width,
@@ -167,6 +170,7 @@ test('앞에 글이나 개체가 있는 본문 인라인 표의 셀 줄을 기�
 test('실측한 영문과 단위 표제, 목록 기호가 있는 셀을 원래 표 높이에 맞추려고 줄이지 않는다', () => {
   for (const [fixedChar, text, protect] of [
     ['W', '가'.repeat(10) + 'W', true],
+    ['*', '*'.repeat(20), true],
     ['∙', '∙' + '가'.repeat(10), true],
     ['세', '65세 이상', true],
     ['무', '근무형태와 근로시간', false],

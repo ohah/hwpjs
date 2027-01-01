@@ -33,8 +33,11 @@ import { createHancomLineSymbol } from './hancom-line-symbol.mjs';
 import {
   createMeasuredFontWidth,
   externalGothicTtf,
+  gulimCellLabel,
+  malgunCellStar,
   malgunListGlyph,
   printedBatangCell,
+  triangleAmount,
   usesGulimCheFallback,
   usesKoPubDotum,
 } from './measured-font-width.mjs';
@@ -169,8 +172,9 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       paragraph.tableCell &&
       paragraph.text?.[0] === '∙' &&
       (unit === 0 || paragraph.text[unit] !== '∙');
-    const place = list ? 3 : paragraph.tableCell ? 2 : paragraph.drawingText ? 1 : 0;
-    return ((shape.id * 8 + language) * 4 + place) * 1e6 + shape.height;
+    const amount = paragraph.tableCell && triangleAmount(paragraph.text);
+    const place = amount ? 4 : list ? 3 : paragraph.tableCell ? 2 : paragraph.drawingText ? 1 : 0;
+    return ((shape.id * 8 + language) * 5 + place) * 1e6 + shape.height;
   };
   resolve.displayGlyph = (paragraph, unit, kind, text) =>
     hancomLineSymbol(shapeAt, resolve, paragraph, unit, kind, text);
@@ -218,25 +222,34 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       if (spacing) return spacing;
     }
     if (
-      shape.height === 1200 &&
       !paragraph.drawingText &&
-      /^[가-힣]$/.test(text) &&
-      printedBatangCell(content.format, sourceAt, shape)
+      ((shape.height === 1200 &&
+        /^[가-힣]$/.test(text) &&
+        printedBatangCell(content.format, sourceAt, shape)) ||
+        (shape.height === 900 &&
+          gulimCellLabel(content.format, sourceAt(shape.id, glyph.text, glyph.unit), shape, text)))
     )
       return {
         width,
         advance: metrics.characterAdvance(shape.id, glyph.text, glyph.unit, width),
         preventWidening: true,
       };
+    const gulimSyllable =
+      /^[가-힣]$/.test(text) &&
+      usesGulimCheFallback(content.format, sourceAt(shape.id, glyph.text, glyph.unit));
     if (
-      (text === '∙' && malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text)) ||
-      (/^[가-힣]$/.test(text) &&
-        usesGulimCheFallback(content.format, sourceAt(shape.id, glyph.text, glyph.unit)))
+      gulimSyllable ||
+      (text === '*' &&
+        !shape.italic &&
+        !paragraph.drawingText &&
+        malgunCellStar(content.format, sourceAt(shape.id, glyph.text, glyph.unit))) ||
+      (text === '∙' && malgunListGlyph(content.format, sourceAt, shape, paragraph, unit, text))
     )
       return {
         width,
         advance: metrics.characterAdvance(shape.id, glyph.text, glyph.unit, width),
         fitGlyph: true,
+        preventWidening: gulimSyllable,
       };
     // Keep the printed letter width when a cell is measured again to fit the saved table height.
     if (/^[A-Za-z]$/.test(text)) {
