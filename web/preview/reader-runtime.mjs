@@ -1421,6 +1421,7 @@ export function createReaderRuntime({
     let units = 0;
     const fieldLinkGuard = createFieldLinkDisplayGuard();
     const currentText = new Map();
+    const controlsBySection = new Map();
     const automaticNumberSnapshot = createAutomaticNumberDisplaySnapshot(editor);
     const nextMerge = new Map(),
       previousMerge = new Map();
@@ -1444,6 +1445,7 @@ export function createReaderRuntime({
     for (const paragraph of content.paragraphs) {
       const current = currentText.get(`${paragraph.section}:${paragraph.paragraph}`);
       if (!current) throw new Error('MissingCurrentParagraphText');
+      const eventText = paragraph.text;
       paragraph.selectionOwner = current.nested ? null : `section:${paragraph.section}:body`;
       if (neighborAvailable) {
         paragraph.nextMergeParagraph =
@@ -1571,6 +1573,29 @@ export function createReaderRuntime({
         'formula-results',
       );
       if (paragraph.clipped) content.limited = true;
+      // Edit outlines have no inline events, and anchors can shift event offsets.
+      // Only reuse control positions on the exact text they describe.
+      if (paragraph.text !== eventText) {
+        delete paragraph.hyphenControls;
+        if (
+          !paragraph.clipped &&
+          paragraph.text.includes('\u00ad') &&
+          paragraph.text !== current.text &&
+          editor.supportsParagraphControlTextSnapshotAbi?.()
+        ) {
+          const { section } = paragraph;
+          if (!controlsBySection.has(section)) {
+            const { rows } = editor.paragraphControlTextSnapshot(section);
+            controlsBySection.set(section, new Map(rows.map((r) => [r.paragraph, r])));
+          }
+          const row = controlsBySection.get(section).get(paragraph.paragraph + 1);
+          if (row?.text === paragraph.text && row.plain === current.text) {
+            const marks = row.controls.filter((c) => c.kind === 'hypen');
+            if (marks.length)
+              paragraph.hyphenControls = marks.map(({ startUnit }) => ({ unit: startUnit }));
+          }
+        }
+      }
       const wholeFormulaResult =
         paragraph.manualFormulaResults.length === 1 &&
         paragraph.manualFormulaResults[0].start === 0 &&

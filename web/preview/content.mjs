@@ -89,7 +89,7 @@ export function displayContent(
       paragraphs.at(-1).selectionOwner =
         p.parentNodeIndex === null ? `section:${section.index}:body` : null;
       // Coordinate projection is display data, independent of edit permission.
-      for (const name of ['titleMarks', 'indexMarks'])
+      for (const name of ['titleMarks', 'indexMarks', 'hyphenControls'])
         if (retainedView?.[name])
           paragraphs.at(-1)[name] = retainedView[name].filter(({ unit }) => unit < text.length);
       if (retainedView && text.length === fullText.length)

@@ -54,6 +54,7 @@ export function typedContent(editor, before, { section, paragraph, startUnit, en
     row.characterRangesError !== undefined ||
     row.tabSourcesError !== undefined ||
     !none(row.tabSources) ||
+    !none(row.hyphenControls) ||
     !none(row.fieldLabels) ||
     !none(row.manualFormulaResults) ||
     !ordinary(row.text)

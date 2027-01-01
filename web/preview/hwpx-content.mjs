@@ -80,8 +80,12 @@ export function displayHwpxContent(
       throw new Error('InvalidHwpxParagraphEvents');
     if (event.kind === 'paragraph_end') stack.pop();
     else if (event.kind === 'content') append(frame, event.value);
-    else if (event.kind === 'inline_start' || event.kind === 'inline_empty')
+    else if (event.kind === 'inline_start' || event.kind === 'inline_empty') {
+      const unit = frame.value.text.length;
       append(frame, inlineText[event.inlineKind] ?? '');
+      if (event.inlineKind === 'hypen' && frame.value.text.length > unit)
+        (frame.value.hyphenControls ??= []).push({ unit });
+    }
   }
   if (stack.length || seen.size !== result.paragraphCount)
     throw new Error('InvalidHwpxParagraphEvents');

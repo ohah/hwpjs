@@ -15,6 +15,7 @@ export function retainedTextView(paragraph) {
     return null;
   const chunks = [],
     titleMarks = [],
+    hyphenControls = [],
     indexMarks = [],
     offsets = [{ at: 0, source: 0 }];
   let source = 0,
@@ -31,6 +32,7 @@ export function retainedTextView(paragraph) {
       display++;
     } else if (t.code === 24 && t.raw.length === 2) {
       // Keep a distinct soft-hyphen editing unit; never replace source with '-'.
+      hyphenControls.push({ unit: display });
       chunks.push('\u00ad');
       display++;
     } else if ((t.code === 30 || t.code === 31) && t.raw.length === 2) {
@@ -54,6 +56,7 @@ export function retainedTextView(paragraph) {
     text: chunks.join(''),
     offsets,
     ...(titleMarks.length ? { titleMarks } : {}),
+    ...(hyphenControls.length ? { hyphenControls } : {}),
     ...(indexMarks.length ? { indexMarks } : {}),
   };
 }

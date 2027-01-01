@@ -9,6 +9,9 @@ import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure
 import { createTextStyle } from '../../web/preview/text-style.mjs';
 import { layoutContent } from '../../web/preview/layout.mjs';
 import { createRenderer } from '../../web/preview/renderer.mjs';
+import { recordPageText } from '../../web/preview/page-text-layer.mjs';
+import { displayHwpxContent } from '../../web/preview/hwpx-content.mjs';
+import { withDraftText } from '../../web/preview/draft-content.mjs';
 
 function context() {
   let font = '16px serif';
@@ -573,6 +576,46 @@ function hancomSymbolFixture(code) {
   ];
   return { c, p };
 }
+
+test('한컴 기호는 대체 모양으로 그려도 PDF에는 원문의 UTF-16 문자와 위치를 남긴다', (t) => {
+  const h = rendererFixture(t);
+  const painted = [];
+  h.raw.getTransform = () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+  h.raw.fillText = (text) => painted.push(text);
+  const layer = recordPageText(h.canvas.getContext('2d'));
+  const { c, p } = hancomSymbolFixture(0xf02fc);
+  p.text += '\u00ad-';
+  h.renderer.show(c);
+  while (h.frames.length) h.frames.shift()();
+  assert.ok(painted.includes('►'));
+  assert.ok(!painted.includes(p.text.slice(0, 2)));
+  const letters = layer.runs().flatMap((r) => r.letters);
+  assert.equal(letters.map((q) => q.text).join(''), p.text);
+  assert.deepEqual(
+    letters.map((q) => q.unit),
+    [0, 2, 3],
+  );
+});
+
+test('HWPX에서 제어 하이픈과 입력 문자가 섞여도 제어 위치만 옮기고 숨긴다', async () => {
+  const { displayRunText } = await import('../../web/preview/text-measurement.mjs');
+  const events = [
+    { kind: 'paragraph_start' },
+    { kind: 'content', value: '가\u00ad' },
+    { kind: 'inline_empty', inlineKind: 'hypen' },
+    { kind: 'content', value: '-나' },
+    { kind: 'paragraph_end' },
+  ].map((e) => ({ section: 0, paragraph: 1, ...e }));
+  const source = { paragraphCount: 1, events };
+  const [p] = displayHwpxContent(source).paragraphs;
+  assert.equal(p.text, '가\u00ad\u00ad-나');
+  assert.deepEqual(p.hyphenControls, [{ unit: 2 }]);
+  assert.equal(displayHwpxContent(source, { maxUnits: 2 }).paragraphs[0].hyphenControls, undefined);
+  const draft = withDraftText(p, '앞' + p.text);
+  assert.deepEqual(draft.hyphenControls, [{ unit: 3 }]);
+  const glyph = (unit) => displayRunText(draft.text[unit], draft, unit, 'text');
+  assert.deepEqual([2, 3, 4].map(glyph), ['\u00ad', '', '-']);
+});
 
 test('Hancom dotted line units share half-em measurement and seven-dot paint', async () => {
   const { canvasGlyphGeometry, paintCanvasGlyph } =

@@ -51,6 +51,7 @@ const paragraphFields = [
   'compositions',
   'titleMarks',
   'indexMarks',
+  'hyphenControls',
   'structuralAnchors',
   'pageControls',
 ];

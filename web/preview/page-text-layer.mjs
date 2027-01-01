@@ -59,9 +59,7 @@ export function recordPageText(ctx) {
     },
     letter(text, x, y, width, height, place = null) {
       const shown =
-        text === '\t'
-          ? ' '
-          : (oldHangulSyllable(text)?.joined ?? text.replace(HIDDEN, '').replace('\u00ad', '-'));
+        text === '\t' ? ' ' : (oldHangulSyllable(text)?.joined ?? text.replace(HIDDEN, ''));
       const matrix = ctx.getTransform?.();
       if (!matrix || !shown || !(height > 0) || !(width >= 0) || ++letters > MAX_LETTERS) return;
       const { a, b, c, d, e, f } = matrix;

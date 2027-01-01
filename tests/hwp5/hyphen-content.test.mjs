@@ -36,6 +36,8 @@ test('hyphen display retains a distinct soft-hyphen source unit and both edit bo
   const result = { version: [5, 0, 0, 0], sections: [{ index: 0, paragraphs: [paragraph] }] };
   assert.equal(displayContent(result).paragraphs[0].editable, true);
   assert.equal(displayContent(result).paragraphs[0].text, view.text);
+  assert.deepEqual(displayContent(result).paragraphs[0].hyphenControls, [{ unit: 1 }]);
+  assert.deepEqual(displayContent(result, { maxUnits: 1 }).paragraphs[0].hyphenControls, []);
   assert.equal(displayContent(result, { maxUnits: 2 }).paragraphs[0].editable, false);
   assert.equal(displayContent(result, { maxUnits: 2 }).paragraphs[0].sourceOffsets, undefined);
   for (const length of [0, 1, 4, 16]) {
@@ -63,12 +65,29 @@ test('actual hyphen fixture becomes an editable display candidate without losing
     const view = retainedTextView(paragraph);
     assert(view);
     assert.equal(view.text.charCodeAt(90), 0x00ad);
-    assert.equal(view.text.charCodeAt(4), 0x00a0);
+    assert.equal(view.text.charCodeAt(4), 0x2007);
+    assert.deepEqual(view.hyphenControls, [{ unit: 90 }]);
     assert.equal(view.text.length, paragraph.declaredUnits - 1);
     const displayed = displayContent(result).paragraphs.find(
       (row) => row.section === 0 && row.paragraph === 5,
     );
     assert.equal(displayed.editable, true);
+    const snapshot = reader.documentTextSnapshot();
+    const query = 'Multilingual Word';
+    const match = snapshot.rows.find((row) => row.text.includes(query));
+    assert.ok(match);
+    const selection = reader.documentTextSelection({
+      schemaVersion: 1,
+      scope: 'native-document-text-selection',
+      binding: snapshot.binding,
+      readBinding: snapshot.readBinding,
+      ref: match.ref,
+      startUnit: 90 - query.length,
+      endUnit: 90,
+      expectedOriginal: query,
+    });
+    assert.equal(selection.target.paragraph, displayed.paragraph);
+    assert.equal(selection.beforeText, displayed.text);
     for (const unit of [0, 4, 5, 90, 91, view.text.length]) {
       assert.equal(sourceDisplayPosition(unit, displayed.sourceOffsets, view.text.length), unit);
       assert.equal(

@@ -2152,7 +2152,7 @@ export function createRenderer(
                 );
               else
                 textLayer?.inline(
-                  geometry.paintText ?? text,
+                  text,
                   x,
                   glyphY,
                   end.x - start.x,

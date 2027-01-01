@@ -21,6 +21,18 @@ export const displayRunText = (
     return '';
   // The mark keeps its unit for editing; like other controls it has no glyph and no width.
   if (kind === 'text' && (text === '«' || text === '»') && isFieldMark(paragraph, unit)) return '';
+  // A literal soft hyphen is text. Only a control can disappear between letters.
+  if (kind === 'text' && text === '\u00ad' && paragraph?.hyphenControls) {
+    const marks = paragraph.hyphenControls;
+    let lo = 0,
+      hi = marks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (marks[mid].unit < unit) lo = mid + 1;
+      else hi = mid;
+    }
+    if (marks[lo]?.unit === unit) return '';
+  }
   if (text === '\ufffc' && kind === 'text') {
     if (
       paragraph?.titleMarks?.some((mark) => mark.unit === unit) ||
