@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { layoutMeasuredMultipleTables } from '../../web/preview/multiple-table-page-layout.mjs';
 import { projectCellPageCuts } from '../../web/preview/table-cell-page-projection.mjs';
+import { measureTableCells } from '../../web/preview/table-cell-measurement.mjs';
 
 const paper = {
   gutter_type: 'left_only',
@@ -107,6 +108,66 @@ function place(entry, before = 0, overrides = {}) {
   );
   return result;
 }
+
+test('multiline headings retain vertical alignment across columns without shifting split text', () => {
+  for (const alignment of [0, 1, 2]) {
+    const entry = sample();
+    const { table, measured } = entry;
+    const [title, body] = table.cells;
+    Object.assign(title, { width: 15000, height: 3000, sourceVerticalAlignment: alignment });
+    Object.assign(body, { width: 15000, height: 22500, sourceVerticalAlignment: 1 });
+    const header = measured.flows.get(title.listNode);
+    header.height = 20;
+    header.rows = ['산업', '분류'].map((text, index) => ({
+      ...header.rows[0],
+      text,
+      y: index * 10,
+      startUnit: index * 2,
+      endUnit: index * 2 + 2,
+    }));
+    const paragraphs = table.cells.map(({ listNode }) => ({
+      section: 0,
+      paragraph: listNode,
+      tableCell: { tableNode: table.tableNode, listNode },
+      text: measured.flows
+        .get(listNode)
+        .rows.map((r) => r.text)
+        .join(''),
+    }));
+    entry.measured = measureTableCells(table, paragraphs, () => 4, {
+      ...options,
+      deferMultilineAlignment: true,
+      measureCellFlow: ({ cell }) => measured.flows.get(cell.listNode),
+    });
+    assert.equal(entry.measured.state, 'measured', entry.measured.error);
+    entry.rowHeights = entry.measured.grid.rows;
+    const out = place(entry);
+    assert.equal(out.state, 'placed', out.error);
+    const expected = [
+      ['산업', alignment * 10],
+      ['분류', alignment * 10 + 10],
+    ];
+    const heading = (rows, box) =>
+      rows.filter((r) => r.listNode === title.listNode).map((r) => [r.text, r.y - box.y]);
+    const first = out.boxes.find((box) => box.listNode === title.listNode);
+    assert.deepEqual(heading(out.rows, first), expected);
+    assert.ok(out.repeatedTableHeaderBoxes.length > 0);
+    for (const box of out.repeatedTableHeaderBoxes) {
+      const copy = out.repeatedTableHeaderRows.filter(
+        (r) => r.pageOrdinal === box.pageOrdinal && r.columnOrdinal === box.columnOrdinal,
+      );
+      assert.deepEqual(heading(copy, box), expected);
+      assert.ok(copy.every((r) => r.editable === false && r.selectable === false));
+    }
+    const lines = out.rows.filter((r) => r.listNode === body.listNode);
+    assert.equal(lines.map((r) => r.text).join(''), 'ABCDEFGHIJKLMNO');
+    assert.equal(lines[0].y, first.y + first.height);
+    assert.deepEqual(
+      header.rows.map((r) => r.y),
+      [0, 10],
+    );
+  }
+});
 
 test('split column cells keep the first available space, every letter and one editable title', () => {
   const entry = sample(),

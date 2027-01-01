@@ -352,8 +352,9 @@ export function measureTableCells(
             ? {
                 ...flow,
                 fragmentVerticalAlignment: alignment,
-                // Whole-row projection bypasses fragment alignment.
-                ...(deferNestedAlignment && { wholeCellFlow: aligned }),
+                // Intact rows, including the original and repeated headings,
+                // bypass fragment alignment. Keep their measured translation.
+                ...(aligned !== flow && { wholeCellFlow: aligned }),
               }
             : aligned,
         );
