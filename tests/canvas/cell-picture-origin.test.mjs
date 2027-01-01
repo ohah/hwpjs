@@ -4,6 +4,7 @@ import test from 'node:test';
 import { floatingTableInlinePictures } from '../../web/preview/floating-table-inline-pictures.mjs';
 import { paragraphPictureFlow } from '../../web/preview/paragraph-picture-flow.mjs';
 import { previewPictureLayers } from '../../web/preview/picture-layers.mjs';
+import { unrestrictedCellPictureReferences } from '../../web/preview/unrestricted-cell-picture-reference.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, String(actual));
 
@@ -269,4 +270,62 @@ test('한 셀의 단독 어울림 그림이 다른 부동 표 옆의 본문을 �
       owner: { ...picture.owner, anchorNode: 15 },
     },
   ]);
+});
+
+test('HWP5의 구역·단 표식 뒤 인라인 표는 셀 그림의 원래 소유자를 바꾸지 않고 본문에 자리를 둔다', () => {
+  const { paragraph, pictures } = cellPictures();
+  const [picture] = pictures;
+  picture.position = { flags: [false, false, false, null], relations: [2, 2, 0, 0] };
+  picture.flow.textWrap = 1;
+  picture.owner = { anchorNode: picture.pictureNode, paragraph: 1, anchorUnit: 0 };
+  paragraph.text = '\ufffc';
+  const host = {
+    section: 0,
+    paragraph: 0,
+    text: '\ufffc'.repeat(3),
+    structuralAnchors: [
+      { kind: 'section', control_node: 6, paragraph: 0, unit: 0 },
+      { kind: 'column', control_node: 7, paragraph: 0, unit: 1 },
+    ],
+  };
+  const table = {
+    section: 0,
+    tableNode: 2,
+    hostParagraph: 0,
+    anchorUnit: 2,
+    sourceGeometry: { geometry: { treat_as_character: true } },
+    cells: [{ listNode: 3, paragraphs: [1] }],
+  };
+  const content = {
+    format: 'hwp5',
+    paragraphs: [host, paragraph],
+    tables: [table],
+    pictures: [picture],
+  };
+  const select = () => unrestrictedCellPictureReferences(content).references.get('0:5');
+  const before = structuredClone(content);
+  assert.deepEqual(select(), { ...picture, paragraph: 0, anchorUnit: 2 });
+  assert.deepEqual(content, before);
+  for (const change of [
+    () => (host.text += '가'),
+    () => host.structuralAnchors.pop(),
+    () => (host.structuralAnchors[1].unit = 0),
+    () => (table.anchorUnit = 0),
+    () => (picture.position.flags[1] = true),
+    () => (picture.position.flags[3] = true),
+  ]) {
+    const [savedHost, savedTable, savedPicture] = structuredClone([host, table, picture]);
+    change();
+    assert.equal(select(), undefined);
+    Object.assign(host, savedHost);
+    Object.assign(table, savedTable);
+    Object.assign(picture, savedPicture);
+  }
+  content.format = 'hwpx';
+  host.text = '\ufffc';
+  host.structuralAnchors = [];
+  table.anchorUnit = 0;
+  assert.equal(select(), undefined);
+  picture.position.flags[3] = false;
+  assert.deepEqual(select(), { ...picture, paragraph: 0, anchorUnit: 0 });
 });

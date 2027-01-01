@@ -1,3 +1,5 @@
+import { isSingleInlineTableHost } from './single-inline-table-host.mjs';
+
 // These are layout references, never replacement document owners. A sole
 // take-place picture in an unrestricted inline-table cell reserves the outer
 // host line while its native paragraph/anchor remain inside that cell.
@@ -43,9 +45,9 @@ export function unrestrictedCellPictureReferences(content) {
       table.sourceGeometry?.geometry?.treat_as_character !== true ||
       picture.state !== 'located' ||
       picture.anchorUnit !== 0 ||
-      table.anchorUnit !== 0 ||
       owner.text !== '\ufffc' ||
-      host.text !== '\ufffc' ||
+      !Number.isSafeInteger(table.anchorUnit) ||
+      !isSingleInlineTableHost(host, table) ||
       picture.caption ||
       picture.captionPartial ||
       (picture.owner != null && picture.owner.anchorNode !== picture.pictureNode) ||
@@ -53,7 +55,10 @@ export function unrestrictedCellPictureReferences(content) {
       picture.geometry.heightRelative !== 2 ||
       !Array.isArray(picture.position.flags) ||
       picture.position.flags.length !== 4 ||
-      !Array.from(picture.position.flags).every((v) => v === false) ||
+      // HWP5 has no holdAnchorAndSO bit. Its decoder reports null for this flag only.
+      !Array.from(picture.position.flags).every(
+        (v, i) => v === false || (content.format === 'hwp5' && i === 3 && v === null),
+      ) ||
       !Array.isArray(picture.position.relations) ||
       picture.position.relations.length !== 4 ||
       ![2, 2, 0, 0].every((v, i) => picture.position.relations[i] === v)
