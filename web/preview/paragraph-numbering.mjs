@@ -165,8 +165,22 @@ function advance(counters, depth, definition) {
 }
 /** 본문과 표 셀은 문서 순서대로 함께 센다. 머리말·주석·글상자 같은 다른 목록은 저마다 센다. */
 const countedWithBody = new Set(['body', 'table_cell']);
-const listKey = (flow) =>
-  countedWithBody.has(flow.host) ? '' : `${flow.host}:${flow.list_node ?? ''}`;
+function listKey(format, flow, paragraph) {
+  if (countedWithBody.has(flow.host)) return '';
+  // HWPX의 셀은 흐름에서 other로 분류되며 attachTables가 소속을 따로 붙인다.
+  if (
+    format === 'hwpx' &&
+    flow.host === 'other' &&
+    flow.top_level === false &&
+    !flow.page_area &&
+    !flow.note_context &&
+    !flow.memo_context &&
+    uint(paragraph.tableCell?.tableNode) &&
+    uint(paragraph.tableCell?.listNode)
+  )
+    return '';
+  return `${flow.host}:${flow.list_node ?? ''}`;
+}
 
 export function paragraphNumberingLabels(content, source) {
   const labels = new Map();
@@ -205,7 +219,7 @@ export function paragraphNumberingLabels(content, source) {
     )
   ) {
     owners = new Map();
-    for (const row of flows) owners.set(keyOf(row), listKey(row));
+    for (const row of flows) owners.set(keyOf(row), row);
     if (owners.size !== paragraphs.length) return labels;
   }
   // 번호는 정의마다 센다. 번호 없는 문단이나 다른 번호가 끼어도 같은 정의는 이어 센다.
@@ -239,8 +253,9 @@ export function paragraphNumberingLabels(content, source) {
     const depth = heading.level;
     if (!uint(id) || !definition || !uint(depth) || depth > 9 || (builtIn && depth !== 0)) continue;
     const key = keyOf(paragraph);
-    const owner = owners ? owners.get(key) : listKey(flows[index]);
-    const streamKey = `${owner}|${heading.kind}|${id}`;
+    const owner = listKey(format, owners ? owners.get(key) : flows[index], paragraph);
+    // 개요와 일반 번호가 같은 정의를 쓰면 앞 수준 갱신과 하위 수준 재시작도 공유한다.
+    const streamKey = `${owner}|${builtIn ? 'default-outline' : id}`;
     let counters = streams.get(streamKey);
     if (!counters) streams.set(streamKey, (counters = []));
     if (!advance(counters, depth, definition)) continue;

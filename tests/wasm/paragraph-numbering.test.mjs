@@ -162,6 +162,98 @@ test('counts every definition on its own, across sections, plain paragraphs and 
   );
 });
 
+test('같은 번호 정의를 쓰는 본문 개요와 셀 번호는 종류를 유지하고 순번을 공유한다', () => {
+  const rows = [
+    row(0, 0, 'outline'),
+    row(0, 1, 'outline', 1),
+    row(0, 2, 'number', 0, 2, 'table_cell'),
+    row(0, 3, 'outline', 1),
+    row(0, 4, 'number', 0, 2, 'header'),
+    row(0, 5, 'number', 0, 3),
+    row(0, 6, 'outline'),
+  ];
+  const expected = [
+    ['outline', '제7장 '],
+    ['outline', '(iii)'],
+    ['number', '제8장 '],
+    ['outline', '(iii)'],
+    ['number', '제7장 '],
+    ['number', '1.'],
+    ['outline', '제9장 '],
+  ];
+  for (const format of ['hwpx', 'hwp5']) {
+    const binary = format === 'hwp5';
+    const paragraphs = rows.map((p) => {
+      const { kind, level, id } = p.paragraphShape.heading;
+      return binary
+        ? {
+            ...p,
+            paragraphShape: {
+              headingKind: kind === 'outline' ? 1 : 2,
+              headingLevel: level,
+              headingId: id,
+            },
+          }
+        : p.host === 'table_cell'
+          ? { ...p, tableCell: { tableNode: 51, listNode: 58 } }
+          : p;
+    });
+    const content = {
+      format,
+      paragraphs,
+      totalParagraphs: paragraphs.length,
+      ...(binary
+        ? {
+            currentParagraphFlows: rows,
+            pageControlSources: [],
+            pageControlSourceErrors: [],
+            sectionSources: [{ section: 0, numbering_id: 2 }],
+          }
+        : {
+            paragraphFlows: rows
+              .map((p) => (p.host === 'table_cell' ? { ...p, host: 'other', top_level: false } : p))
+              .reverse(),
+          }),
+    };
+    const source = binary
+      ? definitions.map((d) => ({
+          ...d,
+          levels: d.levels.map((l) => ({
+            ...l,
+            attributes: l.format === 'ROMAN_SMALL' ? 3 << 5 : 0,
+          })),
+        }))
+      : { definitions, sections: [section(0)] };
+    const labels = paragraphNumberingLabels(content, source);
+    assert.deepEqual(
+      paragraphs.map((p) => {
+        const label = labels.get('0:' + p.paragraph);
+        const heading = observedParagraphHeading(format, p.paragraphShape, label);
+        return [heading.kind, heading.text];
+      }),
+      expected,
+      format,
+    );
+  }
+});
+
+test('HWPX의 다른 목록 중 표 셀 소속이 확인된 문단만 본문과 이어 센다', () => {
+  const rows = [
+    row(0, 0, 'outline'),
+    row(0, 1, 'number', 1, 2, 'other'),
+    row(0, 2, 'number', 1, 2, 'other'),
+    row(0, 3, 'outline', 1),
+  ];
+  const flows = rows.map((p) => ({ ...p, top_level: p.host === 'body' }));
+  rows[1].tableCell = { tableNode: 51, listNode: 58 };
+  assert.deepEqual(read(rows, [section(0)], definitions, { paragraphFlows: flows }), {
+    '0:0': '제7장 ',
+    '0:1': '(iii)',
+    '0:2': '(iii)',
+    '0:3': '(iv)',
+  });
+});
+
 test('counts cells with the body, other lists apart, and withholds unknown restarts and starts', () => {
   const rows = [
     row(0, 0, 'outline'),
