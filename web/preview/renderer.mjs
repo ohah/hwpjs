@@ -251,7 +251,7 @@ import {
   compatibleChartPreviewKeys,
   createChartPreviewResourceReader,
 } from './chart-preview-resource-reader.mjs';
-import { paintRowTransform } from './row-transform-paint.mjs';
+import { paintRowTransform, printCellPictureClip } from './row-transform-paint.mjs';
 import { paintTabLeader } from './tab-leader-paint.mjs';
 import {
   rectangleImages,
@@ -1193,7 +1193,11 @@ export function createRenderer(
         const visual = item.visualBounds ?? item;
         if (visual.y + visual.height < viewport.scrollTop || visual.y > viewport.scrollTop + height)
           continue;
-        const shown = item.cellClip ? { pageClip: item.cellClip } : item;
+        const clip =
+          item.cellClip && (output || printSheet)
+            ? printCellPictureClip(item.cellClip, viewport.scrollTop, ctx.getTransform?.())
+            : item.cellClip;
+        const shown = clip ? { pageClip: clip } : item;
         if (!bitmap) {
           paintRowTransform(ctx, shown, viewport.scrollTop, () =>
             paintPendingPicture(item, item.x, item.y - viewport.scrollTop, resource?.refreshing),

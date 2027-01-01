@@ -1,9 +1,11 @@
 // 칸 안 그림이 문단 위 간격의 위에서 시작하는지 봅니다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { effectiveCellPictureAlignments } from '../../web/preview/cell-picture-effective-alignment.mjs';
 import { floatingTableInlinePictures } from '../../web/preview/floating-table-inline-pictures.mjs';
 import { paragraphPictureFlow } from '../../web/preview/paragraph-picture-flow.mjs';
 import { previewPictureLayers } from '../../web/preview/picture-layers.mjs';
+import { printCellPictureClip } from '../../web/preview/row-transform-paint.mjs';
 import { unrestrictedCellPictureReferences } from '../../web/preview/unrestricted-cell-picture-reference.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, String(actual));
@@ -328,4 +330,75 @@ test('HWP5의 구역·단 표식 뒤 인라인 표는 셀 그림의 원래 소�
   assert.equal(select(), undefined);
   picture.position.flags[3] = false;
   assert.deepEqual(select(), { ...picture, paragraph: 0, anchorUnit: 0 });
+});
+
+test('셀 안에서 본문 영역을 따르는 단독 그림은 셀의 세로 정렬을 한 번만 적용한다', () => {
+  for (const [cellAlign, pictureAlign] of [
+    [1, 2],
+    [0, 1],
+  ]) {
+    const {
+      paragraph,
+      pictures: [picture],
+    } = cellPictures();
+    paragraph.text = '\ufffc';
+    picture.flow.textWrap = 1;
+    picture.position = { flags: [false, true, false, null], relations: [2, 2, pictureAlign, 0] };
+    const cell = {
+      listNode: 3,
+      paragraphs: [1],
+      sourceVerticalAlignment: cellAlign,
+      sourceLineWrap: 0,
+      sourceTextDirection: 0,
+    };
+    const content = {
+      format: 'hwp5',
+      paragraphs: [paragraph],
+      tables: [{ section: 0, tableNode: 2, cells: [cell] }],
+      pictures: [picture],
+    };
+    const before = structuredClone(content);
+    const layout = effectiveCellPictureAlignments(content);
+    assert.deepEqual(layout.pictures[0].position.relations, [2, 2, 0, 0]);
+    assert.equal(layout.tables[0].cells[0], cell);
+    assert.deepEqual(content, before);
+    assert.equal(effectiveCellPictureAlignments(layout), layout);
+    for (const change of [
+      (p) => (p.format = 'hwpx'),
+      (p) => (p.pictures[0].position.flags[1] = false),
+      (p) => (p.pictures[0].position.flags[3] = true),
+      (p) => (p.pictures[0].geometry.verticalOffset = 100),
+      (p) => (p.paragraphs[0].text += '가'),
+      (p) => p.pictures.push(picture),
+      (p) => (p.tables[0].cells[0].sourceVerticalAlignment = null),
+    ]) {
+      const other = structuredClone(content);
+      change(other);
+      assert.equal(effectiveCellPictureAlignments(other), other);
+    }
+    content.format = 'hwpx';
+    picture.position.flags[3] = false;
+    assert.deepEqual(
+      effectiveCellPictureAlignments(content).pictures[0].position.relations,
+      [2, 2, 0, 0],
+    );
+  }
+});
+
+test('인쇄할 때 셀 그림을 자르는 양쪽 끝은 같은 물리 픽셀 경계를 공유한다', () => {
+  const clip = Object.freeze({ x: 10.25, y: 105.25, width: 20.625, height: 7.125 });
+  const matrix = { a: 2, d: 4, b: 0, c: 0, e: -3.25, f: 0.5 };
+  const left = printCellPictureClip(clip, 100, matrix);
+  const right = printCellPictureClip({ ...clip, x: clip.x + clip.width }, 100, matrix);
+  assert.deepEqual(left, { x: 10.125, y: 105.375, width: 21, height: 7 });
+  assert.equal(left.x + left.width, right.x);
+  for (const transform of [
+    undefined,
+    { ...matrix, a: 0 },
+    { ...matrix, b: 1 },
+    { ...matrix, f: NaN },
+  ])
+    assert.equal(printCellPictureClip(clip, 100, transform), clip);
+  const thin = { ...clip, width: 0.01 };
+  assert.equal(printCellPictureClip(thin, 100, matrix), thin);
 });

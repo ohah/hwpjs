@@ -12,8 +12,9 @@ const uniqueIndex = (rows, key) => {
 const ownerKey = (p) => `${p.section}:${p.paragraph}`;
 const cellKey = (section, table, list) => `${section}:${table}:${list}`;
 export function effectiveCellPictureAlignments(content) {
+  const hwp5 = content?.format === 'hwp5';
   if (
-    content?.format !== 'hwpx' ||
+    (!hwp5 && content?.format !== 'hwpx') ||
     !Array.isArray(content.pictures) ||
     !Array.isArray(content.paragraphs) ||
     !Array.isArray(content.tables)
@@ -77,6 +78,8 @@ export function effectiveCellPictureAlignments(content) {
         continue;
       const anchored = members.filter((p) => p.text.includes('\ufffc'));
       if (anchored.length !== 1) continue;
+      // In HWP5, project only a cell whose entire content is one picture.
+      if (hwp5 && (members.length !== 1 || anchored[0].text !== '\ufffc')) continue;
       const owner = anchored[0],
         anchor = owner.text.indexOf('\ufffc'),
         start = owner.textStartUnit ?? 0;
@@ -120,7 +123,11 @@ export function effectiveCellPictureAlignments(content) {
       picture.flow.textFlow !== 0 ||
       !Array.isArray(pos?.flags) ||
       pos.flags.length !== 4 ||
-      !pos.flags.every((v, i) => v === [false, true, false, false][i]) ||
+      pos.flags[0] !== false ||
+      pos.flags[1] !== true ||
+      pos.flags[2] !== false ||
+      // HWP5 has no holdAnchorAndSO bit.
+      pos.flags[3] !== (hwp5 ? null : false) ||
       !Array.isArray(pos.relations) ||
       pos.relations.length !== 4 ||
       pos.relations[0] !== 2 ||
