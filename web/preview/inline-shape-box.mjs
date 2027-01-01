@@ -36,6 +36,12 @@ export function inlineShapeBox(source) {
   };
 }
 
+// Keep the shape on the text baseline within its own slot. A mixed line can
+// already have placed this item at the correct height.
+export function inlineShapeBaselineOffset(row, unit, height) {
+  return Math.max(0, rowItemBox(row, unit).height - height) * LINE_ASCENT;
+}
+
 /** Where the shape itself begins in the laid out line that holds its mark. */
 export function placeInlineShape({ section, hostParagraph: paragraph, anchorUnit }, box, rows) {
   const hosts = rows.filter(
@@ -54,10 +60,9 @@ export function placeInlineShape({ section, hostParagraph: paragraph, anchorUnit
   );
   if (placed.state !== 'placed') return placed;
   const { x, y } = placed.rectangle;
-  // A shape lower than its place keeps the base line of the text.
-  const free = Math.max(0, rowItemBox(hosts[0], anchorUnit).height - box.height);
+  const offset = inlineShapeBaselineOffset(hosts[0], anchorUnit, box.height);
   return {
     ...placed,
-    rectangle: { x: x + box.left, y: y + free * LINE_ASCENT + box.top, ...box.inner },
+    rectangle: { x: x + box.left, y: y + offset + box.top, ...box.inner },
   };
 }

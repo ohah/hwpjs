@@ -1,5 +1,8 @@
+import { inlineShapeBaselineOffset } from './inline-shape-box.mjs';
+import { rowItemBox } from './row-geometry.mjs';
+
 // 측정 문단 행과 최종 페이지 행의 현재 UTF-16 범위를 연결합니다.
-export function projectInlineObjectPages(flow, pageRows) {
+export function projectInlineObjectPages(flow, pageRows, textlessShapes) {
   const unavailable = () => ({ state: 'unavailable', error: 'InvalidInlineObjectPageProjection' });
   if (
     flow?.state !== 'measured' ||
@@ -60,7 +63,16 @@ export function projectInlineObjectPages(flow, pageRows) {
       ![row.x, row.y].every(Number.isFinite)
     )
       return unavailable();
-    const rectangle = { x: row.x + anchor.x, y: row.y, width: anchor.width, height: anchor.height };
+    const offset = textlessShapes?.has(anchor.objectNode)
+      ? rowItemBox(row, anchor.unit).top +
+        inlineShapeBaselineOffset(row, anchor.unit, anchor.height)
+      : 0;
+    const rectangle = {
+      x: row.x + anchor.x,
+      y: row.y + offset,
+      width: anchor.width,
+      height: anchor.height,
+    };
     if (
       ![
         rectangle.x,

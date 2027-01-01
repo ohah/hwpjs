@@ -1,4 +1,5 @@
 import { inlinePictureRowPlacement } from './inline-picture-row-placement.mjs';
+import { inlineShapeBaselineOffset } from './inline-shape-box.mjs';
 import { layoutInlineDrawingPageContent } from './inline-drawing-page-content.mjs';
 
 // Shared completion for body and cell-owned inline drawings, after horizontal
@@ -62,7 +63,13 @@ export function projectOwnedInlineDrawings(entries, layout, maxRows) {
       0,
     );
     if (local.state !== 'placed') return local;
-    const rectangle = local.rectangle,
+    const offset =
+      drawing.source?.text === null && !drawing.source.caption
+        ? inlineShapeBaselineOffset(row, drawing.anchorUnit, measured.height)
+        : 0;
+    const rectangle = offset
+        ? { ...local.rectangle, y: local.rectangle.y + offset }
+        : local.rectangle,
       paper = row.referenceBoxes?.paper;
     if (
       row.transform !== undefined ||

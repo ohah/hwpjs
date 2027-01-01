@@ -1,6 +1,8 @@
 import { projectHwp5RectangleGeometry } from '../../web/preview/hwp5-rectangle-geometry-projection.mjs';
 import { measureInlineDrawingContent } from '../../web/preview/inline-drawing-measurement.mjs';
 import { layoutInlineDrawingPageContent } from '../../web/preview/inline-drawing-page-content.mjs';
+import { projectOwnedInlineDrawings } from '../../web/preview/inline-drawing-owned-projection.mjs';
+import { projectInlineObjectPages } from '../../web/preview/inline-object-page-projection.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -347,6 +349,90 @@ test('round 5 inline object: signed spacing is not clamped back to object height
   assert.equal(result.rows[0].height, 9000 / 75);
   assert.equal(result.anchors[0].height, 10000 / 75);
   assert.deepEqual(paragraph, before);
+});
+
+test('a textless inline rectangle shares the title baseline in both page placement paths', () => {
+  const { drawing, declaration } = drawingFixture();
+  Object.assign(drawing, { hostParagraph: 0, anchorUnit: 0 });
+  Object.assign(drawing.source, {
+    text: null,
+    geometry: { treat_as_character: true, width: 1284, height: 1284 },
+    rendering: { angle: 0, matrix: [1, 0, 0, 0, 1, 0], flip: [false, false], reverse: null },
+    rendering_corners: [
+      [0, 0],
+      [1284, 0],
+      [1284, 1284],
+      [0, 1284],
+    ],
+    flow: { outside_margins: [0, 0, 0, 0] },
+  });
+  const owner = { section: 0, paragraph: 0, text: '\ufffc 차례' };
+  const row = {
+    ...owner,
+    kind: 'text',
+    pageOrdinal: 0,
+    columnOrdinal: 0,
+    startUnit: 0,
+    endUnit: 4,
+    x: 40,
+    y: 100,
+    height: 34,
+    textTop: 0,
+    textHeight: 1600 / 75,
+    boundaries: [
+      { unit: 0, x: 0 },
+      { unit: 1, x: 1284 / 75 },
+    ],
+    referenceBoxes: { paper: { x: 0, y: 0, width: 500, height: 700 } },
+  };
+  const measured = measureInlineDrawingContent(drawing, [owner], declaration, () => 0);
+  assert.equal(measured.state, 'measured', measured.error);
+  const owned = () => {
+    const layout = projectOwnedInlineDrawings(
+      [{ owner, drawing, paragraphs: [owner], measured, context: { declaration } }],
+      { state: 'placed', rows: [row], boxes: [] },
+      10,
+    );
+    assert.equal(layout.state, 'placed', layout.error);
+    return layout.placedDrawings[0].rectangle;
+  };
+  const page = (shapes) =>
+    projectInlineObjectPages(
+      {
+        state: 'measured',
+        rows: [row],
+        anchors: [
+          {
+            objectNode: 2,
+            rowIndex: 0,
+            unit: 0,
+            x: 0,
+            y: 0,
+            width: measured.width,
+            height: measured.height,
+          },
+        ],
+      },
+      [row],
+      shapes,
+    ).objects[0].rectangle;
+  const shapes = new Set([drawing.drawingNode]);
+  const expected = {
+    x: 40,
+    y: 100 + ((1600 - 1284) * 0.85) / 75,
+    width: 1284 / 75,
+    height: 1284 / 75,
+  };
+  assert.deepEqual(owned(), expected);
+  assert.deepEqual(page(shapes), expected);
+  assert.equal(page(new Set()).y, 100);
+  row.lineItems = { 0: { top: 3, height: measured.height } };
+  assert.equal(owned().y, 103);
+  assert.equal(page(shapes).y, 103);
+  row.lineItems[0] = { top: 0, height: 10 };
+  assert.equal(owned().y, 100);
+  assert.equal(page(shapes).y, 100);
+  assert.equal(row.y, 100);
 });
 
 test('outer margins reserve line space without stretching the frame or translating text twice', () => {

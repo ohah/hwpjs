@@ -112,6 +112,7 @@ export function layoutMixedInlineBody(
   const groups = new Map(),
     measuredTables = new Map(),
     measuredDrawings = new Map(),
+    textlessShapes = new Set(),
     nodes = new Set();
   const hasNested = (content.tables ?? []).some((table) => table.parentTableNode != null);
   let ownership;
@@ -194,6 +195,7 @@ export function layoutMixedInlineBody(
     );
     if (measured.state !== 'measured') return measured;
     measuredDrawings.set(drawing.drawingNode, measured);
+    if (source.text === null) textlessShapes.add(drawing.drawingNode);
     if (
       !add(drawing.section, drawing.hostParagraph, {
         objectNode: drawing.drawingNode,
@@ -360,7 +362,7 @@ export function layoutMixedInlineBody(
   const flowPictures = [...splitProjection.flowPictures],
     tableCaptionBounds = [...splitProjection.tableCaptionBounds];
   for (const measured of measurements) {
-    const projected = projectInlineObjectPages(measured, page.rows);
+    const projected = projectInlineObjectPages(measured, page.rows, textlessShapes);
     if (projected.state !== 'placed') return projected;
     for (const placement of projected.objects) {
       const paper = placement.referenceBoxes?.paper,
