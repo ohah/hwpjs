@@ -196,3 +196,25 @@ test('the unembedded medium Sinmyeong HFT falls back to a serif face only for Ha
     assert.equal(face(override)(5, '국어', 0), '"신명 중명조"');
   }
 });
+
+test('한글 기본 글꼴만 선언한 HWPX는 영문 0번에 표시용 기본 글꼴을 쓴다', () => {
+  const hangul = { language: 'hangul', id: 0, name: '함초롬바탕' };
+  const content = {
+    format: 'hwpx',
+    fontFaces: [hangul],
+    characterFontReferences: [{ id: 4, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
+  };
+  const before = structuredClone(content);
+  const face = createCharacterFontDisplay(content);
+  assert.equal(face(4, '0', 0), '"함초롬돋움"');
+  assert.equal(face(4, '한', 0), '"함초롬바탕"');
+  assert.equal(face(5, '0', 0), null);
+  assert.deepEqual(content, before);
+  const latin = { language: 'latin', id: 0, name: 'Arial' };
+  const digit = (other) => createCharacterFontDisplay({ ...content, ...other })(4, '0', 0);
+  assert.equal(digit({ fontFaces: [hangul, latin] }), '"Arial"');
+  assert.equal(digit({ fontFaces: [hangul, { ...latin, language: 'symbol' }] }), null);
+  assert.equal(digit({ fontFaces: [{ ...hangul, id: 3 }] }), null);
+  assert.equal(digit({ characterFontReferences: [{ id: 4, fontIds: [0, 1] }] }), null);
+  assert.equal(digit({ format: 'hwp5' }), null);
+});

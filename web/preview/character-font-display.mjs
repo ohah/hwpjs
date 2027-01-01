@@ -12,6 +12,14 @@ export function createCharacterFontLookup(content) {
   const names = new Map(
     (content.fontFaces ?? []).map((row) => [`${row.language}:${row.id}`, row.name]),
   );
+  // Match the HWP exporter's Latin default for a Korean-only font table.
+  // Keep this in the display lookup so the document retains its original font IDs.
+  if (
+    content.format === 'hwpx' &&
+    content.fontFaces?.length === 1 &&
+    names.get('hangul:0') === '함초롬바탕'
+  )
+    names.set('latin:0', '함초롬돋움');
   const references = new Map(
     (content.characterFontReferences ?? []).map((row) => [row.id, row.fontIds]),
   );
