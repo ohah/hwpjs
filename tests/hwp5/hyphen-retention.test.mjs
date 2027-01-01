@@ -45,10 +45,36 @@ test('original hyphen paragraph preserves control bytes through edge edits and h
       }
       assert.equal(editor.undo(), true);
       assert.deepEqual(Buffer.from(editor.save().bytes), input);
-      assert.throws(
-        () => editor.splice({ section: 0, paragraph, startUnit: 90, endUnit: 91, text: '' }),
-        /UnsupportedControlDeletion/,
+      assert.equal(editor.redo(), true);
+      assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, saved);
+      assert.equal(editor.undo(), true);
+    }
+    for (const [unit, mask] of [
+      [90, 0x80000000],
+      [4, 0x01000000],
+    ]) {
+      editor.splice({ section: 0, paragraph, startUnit: unit, endUnit: unit + 1, text: '' });
+      const saved = editor.save({ allowStaleLayout: true }).bytes;
+      const after = inspect(saved);
+      const expected = expectedSection(before.sections[0].bytes, paragraph, unit, unit + 1, '');
+      const h = paragraphRecords(expected, paragraph).head;
+      expected.writeUInt32LE(mask, h.start + h.raw.length - h.payload.length + 4);
+      assert.equal(
+        paragraphRecords(after.sections[0].bytes, paragraph).head.payload.readUInt32LE(4),
+        mask,
       );
+      assert.deepEqual(after.sections[0].bytes, expected);
+      assert.deepEqual(after.metadata, before.metadata);
+      for (const [path, bytes] of before.streams)
+        if (path !== before.sections[0].path)
+          assert.deepEqual(after.streams.get(path), bytes, path);
+      const reopened = await createExperimentalHwp5Editor(wasm, saved);
+      try {
+        assert.deepEqual(reopened.copyText(0, paragraph), editor.copyText(0, paragraph));
+      } finally {
+        reopened.close();
+      }
+      assert.equal(editor.undo(), true);
       assert.deepEqual(Buffer.from(editor.save().bytes), input);
       assert.equal(editor.redo(), true);
       assert.deepEqual(editor.save({ allowStaleLayout: true }).bytes, saved);

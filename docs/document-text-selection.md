@@ -34,6 +34,8 @@ HWPX batch v1의 `readStamp.serial`은 기존 Session serial로 유지한다. r7
 
 ## Native와 화면 문단 좌표 경계
 
+HWP의 검색 원문에서 묶음 빈칸(30)은 U+00A0, 고정폭 빈칸(31)은 U+2007입니다. 두 종류를 U+00A0으로 읽으면 검색어 앞에 있는 고정폭 빈칸 한 개로도 문단 전체의 일치 검사가 실패합니다. `document_text_projection.zig`는 표시 문자만 구별하고 원본 대조에는 제어 코드를 그대로 사용합니다. 문단 검증을 느슨하게 하거나 공백을 지우지 않습니다. `tests/hwp5/hyphen-content.test.mjs`가 고정폭 빈칸 뒤에서 찾은 구간의 문단 주소와 전체 문자열을 화면과 대조합니다.
+
 Native HWPX current selection/anchor의 물리 문단은 `first_paragraph + index`의 1-based 축이다. 화면 문단은 같은 event의 0-based 축이다. `js/document-text-coordinates.mjs`를 producer·caret capture·read permit·Surface 선택에서 공유하며, Native DTO의 target/ref/readBinding은 변경하지 않는다. 예를 들어 Native9001은 화면9000이고, 첫 Native1은 화면0이다. window reveal은 Native event identity를 직접 resolve한다. HWP5 문단0과 typed created-cell identity/host는 이 HWPX 변환을 적용하지 않는다.
 
 Session 기반 공통 read Context는 `document_text_read_options.fromSession`에서 기존 `editor.siteOptions`의 branch 정책을 받는다. inactive branch의 같은 field ID와 unknown control이 있는 실제 Session 호출 회귀는 추가했으나 새 Native 실행 증거는 아직 없다. source-only 검사와 기존 Native16 자체 kernel 관측을 구분한다.

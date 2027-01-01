@@ -68,10 +68,12 @@ pub fn write(a: std.mem.Allocator, source: []const u8, section: model.Section, v
             bytes[body.Header.style_id_offset] = p.style_id;
             std.mem.writeInt(u16, bytes[body.Header.para_shape_id_offset..][0..2], p.para_shape_id, .little);
             std.mem.writeInt(u32, bytes[body.Header.instance_id_offset..][0..4], p.instance_id, .little);
+            const text_node = if (p.range_tags != null) (try children.collect(tree, node_index)).text_node else null;
             if (p.range_tags) |ranges| {
                 if (p.character_runs.len > 65535 or ranges.len > 65535) return error.LimitExceeded;
                 body.Header.writeTextCounts(bytes, p.declared_units, @intCast(p.character_runs.len), @intCast(ranges.len));
-                try @import("line_break_mask.zig").write(bytes, p.tokens);
+                const source_text = if (text_node) |id| tree.nodes[id].record.framing.payload else "";
+                try @import("line_break_mask.zig").writeEdited(bytes, p.tokens, source_text);
             }
             if (std.mem.eql(u8, bytes, record.payload)) {
                 try out.appendSlice(a, record.raw);
@@ -83,7 +85,7 @@ pub fn write(a: std.mem.Allocator, source: []const u8, section: model.Section, v
             }
             // Bind to immutable source presence, not a mutable duplicate flag.
             // New text precedes metadata, even when the paragraph had no text.
-            if (p.range_tags != null and (try children.collect(tree, try p.originalNode())).text_node == null) {
+            if (p.range_tags != null and text_node == null) {
                 if (record.level == std.math.maxInt(u10)) return error.LimitExceeded;
                 const text = try plain.textBytes(a, p);
                 defer a.free(text);

@@ -62,7 +62,8 @@ pub fn read(a: std.mem.Allocator, raw: []const u8) !Projection {
                 const visible: []const u8 = switch (control.code) {
                     10 => "\n",
                     24 => "\xc2\xad",
-                    30, 31 => "\xc2\xa0",
+                    30 => "\u{a0}",
+                    31 => "\u{2007}",
                     9 => "\t",
                     3 => "\xc2\xab",
                     4 => "\xc2\xbb",
@@ -173,9 +174,9 @@ test "document text search excludes control payload and maps text after an exten
 fn checkExpectedMapping(a: std.mem.Allocator) !void {
     var projection = try read(a, "a\x00\x18\x00\x1e\x00\x1f\x00\x3d\xd8\x00\xde\x0d\x00");
     defer projection.deinit(a);
-    try std.testing.expectEqualStrings("a\xc2\xad\xc2\xa0\xc2\xa0😀", projection.text);
+    try std.testing.expectEqualStrings("a\u{ad}\u{a0}\u{2007}😀", projection.text);
     var mapped = try sourceEdits(a, projection, &.{
-        .{ .start = 1, .end = 4, .text = "X", .expected = "\xc2\xad\xc2\xa0\xc2\xa0" },
+        .{ .start = 1, .end = 4, .text = "X", .expected = "\u{ad}\u{a0}\u{2007}" },
         .{ .start = 4, .end = 6, .text = "", .expected = "😀" },
     });
     defer mapped.deinit();
@@ -193,6 +194,11 @@ test "document text search compares projected expected text before owning raw so
     const a = std.testing.allocator;
     try checkExpectedMapping(a);
     try std.testing.checkAllAllocationFailures(a, checkExpectedMapping, .{});
+    var fixed = try read(a, "\x1f\x00\x0d\x00");
+    defer fixed.deinit(a);
+    try std.testing.expectError(error.ExpectedTextMismatch, sourceEdits(a, fixed, &.{
+        .{ .start = 0, .end = 1, .text = "X", .expected = "\u{a0}" },
+    }));
     var projection = try read(a, "\x3d\xd8\x00\xde\x0d\x00");
     defer projection.deinit(a);
     try std.testing.expectError(error.ExpectedTextRequired, sourceEdits(a, projection, &.{
