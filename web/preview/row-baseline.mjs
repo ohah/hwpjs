@@ -30,7 +30,7 @@ export function attachRowBaselines(layout, paragraphs, describe) {
     if (!paragraph) continue;
     const mark = describe.endMark?.(paragraph, row) ?? 0,
       font = describe.fontAscent?.(paragraph, row) ?? 0;
-    if (!mark && !font && !isMixed(row, paragraph)) continue;
+    if (!mark && !font && !needsItemMeasurement(row, paragraph)) continue;
     const items = [];
     if (row.numberPrefix) {
       const { height } = row.numberPrefix;
@@ -71,9 +71,9 @@ export function attachRowBaselines(layout, paragraphs, describe) {
   return layout;
 }
 
-function isMixed(row, paragraph) {
-  if (row.text.includes('\ufffc')) return true;
-  if (row.numberPrefix && Math.abs(row.numberPrefix.height - row.textHeight) > EPSILON) return true;
+function needsItemMeasurement(row, paragraph) {
+  // The line height already includes the prefix. A matching height can hide smaller text.
+  if (row.numberPrefix || row.text.includes('\ufffc')) return true;
   const ranges = paragraph.characterRanges;
   return (
     ranges?.length > 1 &&

@@ -86,6 +86,27 @@ test('mixed font sizes, an equation ascent and a paragraph prefix follow the sam
   assert.deepEqual(rowItemsBox(prefix), { top: 0, height: 40 });
 });
 
+test('a tall prefix sets the baseline even when all following text has one style', () => {
+  const values = { textHeight: 14, numberPrefix: { height: 14 } };
+  const items = [{ height: 13 }, { height: 13 }];
+  const single = attach(line('제목', values), items, {
+    characterRanges: [{ start: 0, end: 2, charShapeId: 10 }],
+  });
+  const split = attach(line('제목', values), items, {
+    characterRanges: [
+      { start: 0, end: 1, charShapeId: 10 },
+      { start: 1, end: 2, charShapeId: 10 },
+    ],
+  });
+  near(rowItemBox(single, 0).top, 0.85);
+  near(rowItemBox(single, 1).top, 0.85);
+  assert.deepEqual(rowItemBox(single, 'prefix'), { top: 0, height: 14 });
+  assert.deepEqual(single.lineItems, split.lineItems);
+  assert.equal(single.textHeight, 14);
+  const same = attach(line('제목', values), [{ height: 14 }, { height: 14 }]);
+  assert.equal(same.lineItems, undefined);
+});
+
 test('fixed frames stay at the top and no item leaves the line', () => {
   const table = attach(line('가\ufffc', { textHeight: 14, height: 130 }), {
     0: { height: 14 },
