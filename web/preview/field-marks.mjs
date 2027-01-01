@@ -3,7 +3,8 @@
  * 원문에서는 8단위를 차지합니다. 사용자가 입력한 같은 글자는 한 단위라 표식이 아닙니다.
  */
 export function isFieldMark(paragraph, unit) {
-  const mark = paragraph?.text?.[unit];
+  // A slice after a table keeps the original paragraph's units and offsets.
+  const mark = (paragraph?.wholeText ?? paragraph?.text)?.[unit];
   if (mark !== '«' && mark !== '»') return false;
   const offsets = paragraph.sourceOffsets;
   if (!Array.isArray(offsets)) return false;

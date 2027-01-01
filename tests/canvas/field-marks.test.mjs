@@ -7,6 +7,7 @@ import {
   unmarkedText,
 } from '../../web/preview/field-marks.mjs';
 import { displayRunText, layoutContent } from '../../web/preview/layout.mjs';
+import { paragraphSlice } from '../../web/preview/paragraph-slice.mjs';
 import { wordAround } from '../../web/preview/text-input.mjs';
 import { retainedTextView } from '../../web/preview/text-offsets.mjs';
 
@@ -43,6 +44,41 @@ function linked() {
     paragraphShape: {},
   };
 }
+
+test('표 뒤 문단 조각의 누름틀은 원래 위치에서 폭 없이 양쪽 커서 자리를 남긴다', () => {
+  const view = retainedTextView({
+    declaredUnits: 45,
+    tokens: [
+      control(2, 0),
+      control(2, 8),
+      control(11, 16),
+      control(3, 24),
+      text('가«나»', 32),
+      control(4, 36),
+      control(13, 44),
+    ],
+  });
+  const p = { ...linked(), text: view.text, sourceOffsets: view.offsets };
+  const slice = paragraphSlice(p, 3, p.text.length, 3);
+  assert.equal(slice.text, '«가«나»»');
+  assert.equal(displayRunText('«', slice, 3, 'text'), '');
+  assert.equal(displayRunText('»', slice, 8, 'text'), '');
+  assert.equal(displayRunText('«', slice, 5, 'text'), '«');
+  assert.equal(displayRunText('»', slice, 7, 'text'), '»');
+  const { rows } = layoutContent({ paragraphs: [slice] }, 100, (value) => ({
+    width: value.length * 10,
+    height: 16,
+  }));
+  const row = rows.find((item) => item.kind === 'text');
+  assert.deepEqual(
+    row.boundaries.map(({ unit }) => unit),
+    [3, 4, 5, 6, 7, 8, 9],
+  );
+  assert.deepEqual(
+    row.boundaries.map(({ x }) => x),
+    [0, 0, 10, 20, 30, 40, 40],
+  );
+});
 
 test('field marks are told apart from typed guillemets by their source length', () => {
   const p = linked();
