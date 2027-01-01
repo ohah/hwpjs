@@ -68,13 +68,36 @@ function sourceMarker(paragraph) {
           placement: shape.headingPlacement,
         }
       : format === 'hwpx' && shape.heading?.kind === 'bullet' && shape.heading;
+  // A bullet heading can survive without a definition. Keep the default
+  // mark local to layout, leaving the missing resource visible to the editor.
+  if (
+    bullet?.marker === null &&
+    bullet.picture == null &&
+    bullet.placement == null &&
+    (format === 'hwpx' || shape.headingId === 0)
+  ) {
+    return {
+      text: '●',
+      widthText: null,
+      placement: {
+        alignment: 'LEFT',
+        oneEmSlot: true,
+        useInstanceWidth: false,
+        autoIndent: false,
+        widthAdjust: 0,
+        offsetType: 'PERCENT',
+        textOffset: 50,
+        charShapeId: null,
+      },
+    };
+  }
   const picture = bulletPictureNode(bullet?.picture ?? null);
   const text = picture === null ? bulletGlyph(bullet?.marker) : pictureGauge;
   if (text === null) return null;
   return {
     text,
     widthText: null,
-    ...(picture === null && bullet.marker >= 0xf000 && bullet.marker <= 0xf0ff
+    ...(picture === null && text !== String.fromCodePoint(bullet.marker)
       ? { symbolCode: bullet.marker }
       : {}),
     placement: observedMarkerPlacement(format, bullet.placement),

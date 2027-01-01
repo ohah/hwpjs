@@ -48,11 +48,11 @@ export function paintNumberPrefix(ctx, row, index, paragraph, fontAt, scrollTop,
         rowLeft(row) + marker.offset,
         rowTop(row, index) - scrollTop + rowItemBox(row, 'prefix').top,
       );
-      // A private-use symbol retains its source character for search and
-      // copy. A literal bullet in text or in a numbering label has no code.
+      // Keep the bullet's own character for search and copy. A replacement
+      // glyph or a text presentation selector belongs only to the canvas.
       const code = marker.symbolCode;
       const source =
-        code >= 0xf000 && code <= 0xf0ff && bulletGlyph(code) === marker.text
+        Number.isInteger(code) && bulletGlyph(code) === marker.text
           ? String.fromCodePoint(code)
           : marker.text;
       if (code === 0xf09f && source !== marker.text) {

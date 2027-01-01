@@ -389,12 +389,49 @@ test('paints only the marker at the measured slot offset and restores context st
   ]);
 });
 
+test('정의가 없는 글머리표는 첫 줄에만 기본 점과 본문 간격을 둔다', () => {
+  for (const shape of [
+    { spacingFormat: 'hwp5', headingKind: 3, headingId: 0, headingMarker: null },
+    {
+      spacingFormat: 'hwpx',
+      heading: { kind: 'bullet', marker: null, picture: null, placement: null },
+    },
+  ]) {
+    const paragraph = p({ paragraphShape: { ...shape, alignment: 1 } });
+    const before = structuredClone(paragraph);
+    const rows = layout(paragraph).rows;
+    assert.equal(rows[0].numberPrefix?.text, '●');
+    assert.equal(rows[0].boundaries[0].x, 15);
+    assert.equal(rows[1].paragraphX, 0);
+    assert.equal(rows[1].boundaries[0].x, 0);
+    assert.equal(rows[1].numberPrefix, undefined);
+    assert.deepEqual(paragraph, before);
+    const narrow = (s, p, u, k) => ({ ...measure(s, p, u, k), em: 9.5 });
+    assert.equal(paragraphMarkerPlan(paragraph, 180, narrow).prefix.width, 15);
+  }
+  const paragraph = p();
+  for (const heading of [
+    { kind: 'none', marker: null },
+    { kind: 'bullet' },
+    { kind: 'bullet', marker: 0xf000 },
+    { kind: 'bullet', marker: null, picture: 0, placement: null },
+    { kind: 'bullet', marker: null, placement: placement() },
+  ]) {
+    paragraph.paragraphShape.heading = heading;
+    assert.equal(paragraphMarkerPlan(paragraph, 180, measure), null);
+  }
+});
+
 test('글머리표는 화면의 대체 기호와 PDF의 원문 문자를 구분한다', () => {
   for (const [code, visible] of [
     [0xf09f, '•'],
     [0x2022, '•'],
     [0xf0a1, '○'],
     [0xf0fc, '✓'],
+    [0x2600, '☀\ufe0e'],
+    [0x25b6, '▶\ufe0e'],
+    [0xad, '-'],
+    [0x2d, '-'],
   ]) {
     const paragraph = p();
     paragraph.paragraphShape.heading.marker = code;
