@@ -609,6 +609,62 @@ test('대체 글꼴 HCR Batang의 문장부호 폭은 명조와 짝을 이룬 �
   }
 });
 
+test('외부 굴림의 별표는 본문과 셀에서 굵기에 관계없이 네 단위로 반올림한다', () => {
+  const face = { language: 'latin', id: 0, name: '굴림' };
+  const font = { type: 'TTF', face: face.name, isEmbedded: '0' };
+  const typeInfo = { familyType: 'FCAT_GOTHIC', weight: '6', proportion: '0' };
+  const create = (format, extra = {}) =>
+    createMeasuredFontWidth({
+      format,
+      characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      characterFontMetrics: [
+        { id: 1, values: { ratio: Array(7).fill(100), spacing: Array(7).fill(0) } },
+      ],
+      fontFaces: [face],
+      fontFaceMetadata: [
+        {
+          ...face,
+          format,
+          substitute: null,
+          ...(format === 'hwpx'
+            ? { font, typeInfo }
+            : { attributes: 0x41, typeInfo: [2, 0, 6, 0, 0, 1, 1, 1, 1, 1] }),
+          ...extra,
+        },
+      ],
+    });
+  const width = (measure, height, bold, tableCell) =>
+    measure(
+      { id: 1, height, bold, italic: false },
+      { text: '**', tableCell },
+      0,
+      'text',
+      '*',
+      String(height / 75) + 'px sans-serif',
+    );
+  for (const format of ['hwpx', 'hwp5']) {
+    const measure = create(format);
+    for (const [height, advance] of [
+      [900, 448],
+      [1000, 500],
+      [1100, 548],
+      [1200, 596],
+      [1300, 648],
+      [1400, 696],
+    ])
+      for (const bold of [true, false])
+        for (const cell of [undefined, { tableNode: 3, listNode: 5 }])
+          assert.equal(width(measure, height, bold, cell), advance / 75);
+  }
+  for (const measure of [
+    create('hwpx', { font: { ...font, isEmbedded: '1' } }),
+    create('hwpx', { typeInfo: { ...typeInfo, proportion: '9' } }),
+    create('hwp5', { substitute: { kind: 1, name: '다른 글꼴' } }),
+    create('hwp5', { attributes: 0x61, defaultName: 'Gulim' }),
+  ])
+    assert.notEqual(width(measure, 1200, true, {}), 596 / 75);
+});
+
 test('외부 한컴돋움의 별표 폭은 같은 이름의 내장 글꼴이나 대체 글꼴에 옮기지 않는다', () => {
   const face = { language: 'latin', id: 0, name: '한컴돋움' };
   const font = { type: 'TTF', face: face.name, isEmbedded: '0' };

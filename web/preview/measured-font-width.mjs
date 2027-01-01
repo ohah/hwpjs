@@ -437,8 +437,18 @@ export function createMeasuredFontWidth(
         return width || null;
       }
     }
+    // The external Gulim asterisk uses the same HCRDotum advance for
+    // regular and bold text, including long runs inside a table cell.
+    const gulimStar =
+      text === '*' &&
+      source?.name === '굴림' &&
+      source.language === 'latin' &&
+      !paragraph.drawingText &&
+      !shape.italic &&
+      externalGothicTtf(content.format, source, 0);
     // Viewer uses HCRDotum for these external faces.
     if (
+      gulimStar ||
       (source?.name === 'Batang' &&
         shape.italic === false &&
         externalGothicTtf(content.format, source, 0)) ||
@@ -452,9 +462,8 @@ export function createMeasuredFontWidth(
       const gulim = source.name === '굴림체';
       const em = hcrDotumWidth(text) ?? (gulim ? (gulimMarks[text] ?? null) : null);
       if (
-        gulim &&
+        (gulimStar || (gulim && !shape.bold)) &&
         (em !== null || text === ' ') &&
-        !shape.bold &&
         !shape.italic &&
         metrics.horizontalScale(shape.id, paragraph.text, unit) === 1 &&
         metrics.spacingPercent(shape.id, paragraph.text, unit) === 0
