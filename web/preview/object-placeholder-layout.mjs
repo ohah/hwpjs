@@ -44,7 +44,7 @@ const inlineItem = (object) => {
   return {
     picture: object,
     width: width + left + right,
-    height: height + top + bottom,
+    height: (object.source.frameHeight ?? height) + top + bottom,
     inner: { x: left, y: top, width, height },
   };
 };
@@ -81,7 +81,7 @@ const objectSignature = (content, objects) =>
   JSON.stringify([
     objects.map(({ id, source, inCell }) => [
       id,
-      source && [source.geometry, source.position, source.flow],
+      source && [source.geometry, source.position, source.flow, source.frameHeight],
       inCell,
     ]),
     (content.tables ?? []).map((table) => [table.section, table.tableNode, table.sourceGeometry]),

@@ -4,7 +4,10 @@ import { previewPictureLayers } from '../../web/preview/picture-layers.mjs';
 import { rowLeft } from '../../web/preview/row-geometry.mjs';
 import assert from 'node:assert/strict';
 import { layoutPageContent } from '../../web/preview/page-content-layout.mjs';
-import { createPlaceholderPageLayout } from '../../web/preview/object-placeholder-layout.mjs';
+import {
+  createPlaceholderPageLayout,
+  layoutPlaceholderPart,
+} from '../../web/preview/object-placeholder-layout.mjs';
 import { unplacedObjectCandidates, withoutObjects } from '../../web/preview/unplaced-objects.mjs';
 import {
   paintedObjectKeys,
@@ -619,6 +622,31 @@ test('그림 전체가 셀 위로 벗어나는 저장 위치는 한 셀 안에�
         raised.flowPictures.find((v) => v.pictureNode === 40).rectangle.y - raised.boxes[0].y,
       ) < 1e-6,
     );
+  }
+});
+
+test('본문에서 따로 배치하는 인라인 그림도 캡션 높이를 한 번만 예약한다', () => {
+  for (const side of [2, 3]) {
+    const picture = captionedPicture();
+    picture.geometry.treatAsCharacter = true;
+    picture.caption.side = side;
+    picture.transform = { identity: true };
+    const content = document(['\ufffc', '그림 설명', '다음 문단'], { pictures: [picture] });
+    content.paragraphs[1].drawingCaption = { drawingNode: 40, captionNode: 41, listNode: 42 };
+    content.paragraphFlows[1].top_level = false;
+    const result = layoutPlaceholderPart(content, measure, options, {
+      way: 'framed',
+      selected: new Set(['0:40']),
+    });
+    assert.equal(result.state, 'paginated', result.error);
+    const host = textRow(result, 0);
+    const caption = textRow(result, 1);
+    const next = textRow(result, 2);
+    assert.equal(result.objectPlaceholders.find((p) => p.node === 40).rectangle.height, 100);
+    assert.equal(caption.y, host.y + (side === 2 ? 0 : 110));
+    // The paragraph keeps 8px of leading after the 100px image, gap and caption.
+    assert.ok(Math.abs(next.y - host.y - (100 + 10 + caption.height + 8)) < 1e-6);
+    assert.equal(content.pictures[0].geometry.height, 7500);
   }
 });
 

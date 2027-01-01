@@ -57,7 +57,17 @@ function placementSource(item) {
   if (!geometry || !position || !flow) return null;
   // A level or upright line takes the place of one that is a single unit thick.
   const line = item.lineNode !== undefined;
+  // A detached caption has already been measured in pixels. The stored image
+  // dimensions remain in HWP units and are still needed for painting.
+  const framed =
+    geometry.treatAsCharacter === true &&
+    isNode(item.pictureNode) &&
+    item.pictureNode === item.owner?.anchorNode &&
+    !item.caption &&
+    Number.isFinite(item.frameHeight) &&
+    item.frameHeight > 0;
   return {
+    ...(framed && { frameHeight: item.frameHeight }),
     geometry: {
       width: geometry.width || Number(line && geometry.height > 0),
       height: geometry.height || Number(line && geometry.width > 0),
