@@ -13558,10 +13558,12 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 			if (tickPlan.state !== "ready") return false;
 			presentation.major_tick_segments = tickPlan.segments;
 		}
+		const fitsFrame = look.frame.width <= Math.min(item.width, item.height);
+		if (fitsFrame) paintChartFrame(ctx, look, item, scrollTop);
 		ctx.beginPath();
 		ctx.rect(item.x, item.y - scrollTop, item.width, item.height);
 		ctx.clip();
-		paintChartFrame(ctx, look, item, scrollTop);
+		if (!fitsFrame) paintChartFrame(ctx, look, item, scrollTop);
 		const styles = new Map(look.series.map((row) => [row.node, row]));
 		const unnamed = {
 			fill: chartColors[0],
