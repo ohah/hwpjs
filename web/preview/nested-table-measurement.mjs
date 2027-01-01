@@ -18,6 +18,7 @@ import { measureNestedInlineTableObject } from './nested-inline-table-object-mea
 import { flowNestedBlockText } from './nested-block-text-flow.mjs';
 import { settleNestedFloats } from './settled-nested-floats.mjs';
 import { hwpUnitPixels } from './hwp-units.mjs';
+import { LINE_ASCENT } from './row-baseline.mjs';
 
 // Only the outermost table meets the page, so a page break further inside ends none.
 function withoutPageBreaks(measured) {
@@ -397,6 +398,16 @@ export function measureNestedTable(
                 : {}),
             })),
           );
+          // Inline tables in one cell can share a text line. Their outside
+          // boxes share that line's baseline, independently of later lines.
+          const tableHeights = new Map();
+          for (const anchor of flow.anchors ?? []) {
+            if (pictureNodes.has(anchor.objectNode) || !Number.isInteger(anchor.rowIndex)) continue;
+            tableHeights.set(
+              anchor.rowIndex,
+              Math.max(tableHeights.get(anchor.rowIndex) ?? 0, anchor.height),
+            );
+          }
           for (const anchor of flow.anchors ?? []) {
             if (pictureNodes.has(anchor.objectNode)) continue;
             if (rows.length >= input.maxRows) return unavailable('TableCellMeasurementLimit');
@@ -409,6 +420,7 @@ export function measureNestedTable(
               width: input.width,
               height: Math.max(input.height, height + flow.height),
             };
+            const lineHeight = tableHeights.get(anchor.rowIndex) ?? anchor.height;
             const placement = {
               objectNode: child.tableNode,
               section: child.section,
@@ -418,7 +430,7 @@ export function measureNestedTable(
               columnOrdinal: 0,
               rectangle: {
                 x: anchor.x,
-                y: height + anchor.y,
+                y: height + anchor.y + (lineHeight - anchor.height) * LINE_ASCENT,
                 width: anchor.width,
                 height: anchor.height,
               },

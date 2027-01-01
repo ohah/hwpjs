@@ -95,6 +95,59 @@ function fixture() {
   };
 }
 
+test('inline tables share a baseline only within the same line of a cell', () => {
+  for (const [a, b, wrap] of [
+    [40, 80, false],
+    [80, 40, false],
+    [40, 40, false],
+    [40, 80, true],
+  ]) {
+    const content = fixture();
+    content.paragraphs[1].text = wrap ? '\ufffc\n\ufffc' : '\ufffc\ufffc';
+    const first = content.tables[1];
+    first.anchorUnit = 0;
+    const other = structuredClone(first);
+    other.anchorUnit = wrap ? 2 : 1;
+    other.tableNode = 3;
+    other.cells[0].listNode = 13;
+    other.cells[0].paragraphs = [3];
+    for (const [t, h] of [
+      [first, a],
+      [other, b],
+    ]) {
+      t.sourceGeometry.geometry.height = t.cells[0].height = h * 75;
+    }
+    content.tables.push(other);
+    content.paragraphs[2].text = '왼쪽';
+    content.paragraphs.push({
+      ...content.paragraphs[2],
+      paragraph: 3,
+      text: '오른쪽',
+      tableCell: { tableNode: 3, listNode: 13 },
+    });
+    content.paragraphFlows.push({ ...content.paragraphFlows[2], paragraph: 3 });
+    const old = structuredClone(content);
+    const layout = layoutTableBodyContent(
+      content,
+      (s) => ({ width: s.length * 4, height: 10 }),
+      100,
+    );
+    assert.equal(layout.state, 'paginated', layout.error);
+    const boxes = [2, 3].map((node) => layout.boxes.find((box) => box.tableNode === node));
+    const texts = [2, 3].map((node) => layout.rows.find((r) => r.tableNode === node));
+    for (const [i, box] of boxes.entries()) assert.equal(texts[i].y, box.y);
+    const [left, right] = boxes;
+    if (wrap) {
+      assert.ok(right.y >= left.y + a);
+      assert.equal(left.x, right.x);
+    } else {
+      assert.ok(right.x >= left.x + left.width);
+      assert.equal(left.y + 0.85 * a, right.y + 0.85 * b);
+    }
+    assert.deepEqual(content, old);
+  }
+});
+
 function frontTableFixture() {
   const content = fixture();
   content.pageSettings[0].height = 15000;
