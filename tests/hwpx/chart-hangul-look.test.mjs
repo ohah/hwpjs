@@ -94,6 +94,26 @@ function near(actual, expected, within, what) {
 const NAMES = ['계열 1', '계열 2', '계열 3'];
 const column = (change) => hangul(basicChart('barChart', VALUES, 'col', ITEMS), NAMES, change);
 
+test('소수 좌표의 차트 테두리는 셀 안에 두고 축과 내용에만 차트 경계를 적용한다', () => {
+  const { ctx, calls, depth } = context();
+  const primitives = chartPreviewPrimitives(column());
+  const clip = { x: 120, y: 125, width: 384, height: 231 };
+  const item = { ...FRAME, x: 133.375, y: 132.25, clip, primitives };
+  assert.equal(paintChartPreview(ctx, item, 12), true);
+  const frame = calls.findIndex(([op]) => op === 'strokeRect');
+  const clips = calls.flatMap(([op], i) => (op === 'clip' ? [i] : []));
+  assert.ok(clips[0] < frame && frame < clips[1]);
+  assert.deepEqual(calls[clips[0] - 1], ['rect', 120, 113, 384, 231]);
+  assert.deepEqual(calls[frame], ['strokeRect', 133.875, 120.75, 429, 249]);
+  assert.deepEqual(calls[clips[1] - 1], ['rect', 133.375, 120.25, 430, 250]);
+  assert.ok(calls.findIndex(([op]) => op === 'fillText') > clips[1]);
+  assert.equal(depth(), 0);
+
+  const wide = draw(column({ frame: { ...shape, line_width: 300 * 9525 } })).calls;
+  const crop = wide.findIndex(([op]) => op === 'clip');
+  assert.ok(crop >= 0 && wide.findIndex(([op]) => op === 'strokeRect') > crop);
+});
+
 test('axis ends and units follow the length of the axis as in Hangul', () => {
   const ticks = (options) =>
     niceChartAxis({ minimum: 0, spacing: 26.7, length: 147.5, ...options }).ticks.map(

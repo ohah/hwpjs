@@ -185,10 +185,15 @@ export function paintChartPreview(
       if (tickPlan.state !== 'ready') return false;
       presentation.major_tick_segments = tickPlan.segments;
     }
+    // The frame already insets its stroke. Clipping that edge a second time
+    // drops fractional pixels on an OffscreenCanvas. Keep the cell clip and
+    // still confine oversized strokes whose inset would invert the rectangle.
+    const fitsFrame = look.frame.width <= Math.min(item.width, item.height);
+    if (fitsFrame) paintChartFrame(ctx, look, item, scrollTop);
     ctx.beginPath();
     ctx.rect(item.x, item.y - scrollTop, item.width, item.height);
     ctx.clip();
-    paintChartFrame(ctx, look, item, scrollTop);
+    if (!fitsFrame) paintChartFrame(ctx, look, item, scrollTop);
 
     const styles = new Map(look.series.map((row) => [row.node, row]));
     const unnamed = {
