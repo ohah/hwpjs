@@ -279,19 +279,36 @@ fn sectionPacket(a: std.mem.Allocator, scratch: std.mem.Allocator, source: *cons
 
 fn pageNumberStyle(a: std.mem.Allocator, header: *const Tree) !?u32 {
     var result: ?u32 = null;
+    var local: ?usize = null;
+    var ambiguous = false;
     for (header.elements, 0..) |element, node| {
         if (!element.is(xml.head_uri, "style")) continue;
         const parent = element.parent orelse continue;
         if (!header.elements[parent].is(xml.head_uri, "styles")) continue;
         const name = (try attr(a, header, node, "engName")) orelse continue;
         defer a.free(name);
+        // Some older documents only name the paragraph style in Korean.
+        if (name.len == 0) {
+            const kind = (try attr(a, header, node, "type")) orelse continue;
+            defer a.free(kind);
+            if (!std.mem.eql(u8, kind, "PARA")) continue;
+            const label = (try attr(a, header, node, "name")) orelse continue;
+            defer a.free(label);
+            if (!std.mem.eql(u8, label, "쪽번호")) continue;
+            if (local != null) ambiguous = true;
+            local = node;
+            continue;
+        }
         if (!std.mem.eql(u8, name, "Page Number")) continue;
         const shape = (try attr(a, header, node, "charPrIDRef")) orelse continue;
         defer a.free(shape);
         if (result != null) return error.AmbiguousHwpxPageNumberStyle;
         result = try values.unsigned32(shape);
     }
-    return result;
+    if (result != null or ambiguous) return result;
+    const shape = (try attr(a, header, local orelse return null, "charPrIDRef")) orelse return null;
+    defer a.free(shape);
+    return try values.unsigned32(shape);
 }
 
 /// How the number is placed depends on the writer. An unreadable version is an unknown one.

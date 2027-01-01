@@ -27,12 +27,19 @@ pub fn pageNumberShape(session: *const @import("style_preservation.zig").Session
     var source = try session.formattingSource(a);
     defer source.deinit();
     var it = @import("../record.zig").Iterator.init(source.bytes, .{});
+    var local: ?u32 = null;
+    var ambiguous = false;
     while (try it.next()) |record| {
         if (record.tag != 26) continue;
         const style = try @import("../docinfo/style.zig").Style.parseWithCharacterPolicy(record.payload, .observed_absent);
-        if (style.char_shape_present and try equals(a, style.english_utf16, "Page Number")) return style.char_shape_id;
+        if (!style.char_shape_present) continue;
+        if (try equals(a, style.english_utf16, "Page Number")) return style.char_shape_id;
+        // Older paragraph styles can lack an English name. An explicit style always wins.
+        if (style.attributes & 7 != 0 or style.english_utf16.len != 0 or !try equals(a, style.local_utf16, "쪽번호")) continue;
+        if (local != null) ambiguous = true;
+        local = style.char_shape_id;
     }
-    return null;
+    return if (ambiguous) null else local;
 }
 
 fn equals(a: std.mem.Allocator, utf16: []const u8, expected: []const u8) !bool {

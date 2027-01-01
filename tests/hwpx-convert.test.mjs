@@ -511,3 +511,66 @@ test('a converted upright quarter turn needs the original matrices, frame and ma
   root.rotation_angle = component.rotation_angle = 270;
   assert.equal(observe(), 'plain');
 });
+
+import { createHwpxEditor } from '../js/hwpx-editor.mjs';
+
+test('쪽번호 문단 스타일을 양쪽에서 찾고 명시적인 Page Number를 우선한다', async () => {
+  const local = 'type="PARA" name="쪽번호" engName=""';
+  const explicit = 'type="PARA" name="쪽 번호" engName="Page Number"';
+  const other = 'type="PARA" name="개요 7" engName="Outline 7"';
+  for (const [first, second, expected] of [
+    [other, local, 0],
+    [local, explicit, 0],
+    [explicit, local, 1],
+    [local, local, null],
+    [other, local.replace('PARA', 'CHAR'), null],
+    [other, local.replace('engName=""', 'engName="Custom"'), null],
+    [other, local.replace('쪽번호', '쪽번호 부록'), null],
+  ]) {
+    const source = execFileSync(
+      'python3',
+      [
+        '-I',
+        '-S',
+        '-c',
+        String.raw`
+import io,sys,zipfile
+buf=io.BytesIO()
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as src, zipfile.ZipFile(buf,"w") as dst:
+    for entry in src.infolist():
+        value=src.read(entry)
+        if entry.filename=="Contents/header.xml":
+            for i, old, new in [(8,sys.argv[1],sys.argv[3]),(9,sys.argv[2],sys.argv[4])]:
+                key=('<hh:style id="%d" '%i).encode()
+                assert value.count(key+old.encode())==1
+                value=value.replace(key+old.encode(),key+new.encode())
+        dst.writestr(entry,value)
+sys.stdout.buffer.write(buf.getvalue())
+`,
+        other,
+        explicit,
+        first,
+        second,
+      ],
+      { input: fixture('page.hwpx') },
+    );
+    const { bytes } = await convertHwpxToHwp5(wasm, source);
+    const xml = await createHwpxEditor(wasm);
+    try {
+      xml.open(source);
+      assert.equal(xml.pageNumberDisplaySource().charShapeId, expected);
+    } finally {
+      xml.close();
+    }
+    const binary = await createExperimentalHwp5Editor(wasm, bytes);
+    try {
+      const positions = binary.pageControlSources(0).filter((c) => c.kind === 'position');
+      assert.deepEqual(
+        positions.map((c) => c.char_shape_id ?? null),
+        [expected],
+      );
+    } finally {
+      binary.close();
+    }
+  }
+});
