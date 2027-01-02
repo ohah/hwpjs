@@ -15,6 +15,8 @@ import {
   withoutSpaceBelowTables,
 } from '../../web/preview/below-host-floating-table-flow.mjs';
 import { endMarkHeight } from '../../web/preview/paragraph-end-mark.mjs';
+import { createPreviewTextMeasure } from '../../web/preview/preview-text-measure.mjs';
+import { measureDisplayRun } from '../../web/preview/text-measurement.mjs';
 import { measureInlineObjectParagraph } from '../../web/preview/inline-object-paragraph-measurement.mjs';
 import { fitAtomicInlineTable } from '../../web/preview/atomic-inline-table-fit.mjs';
 
@@ -279,6 +281,61 @@ test('the mark that ends a paragraph counts for its last line', () => {
   assert.equal(endMarkHeight(heightAt, { ...slice, text: '나', textStartUnit: 1 }, 2), 0);
   const plain = { text: '가', characterRanges: [{ start: 0, end: 1, charShapeId: 1 }] };
   assert.equal(endMarkHeight(heightAt, plain, 1), 0, 'a mark like its text');
+});
+
+test('각주 번호와 탭은 표시 폭을 유지하면서 원문 한 칸의 끝에서만 문단 끝 높이를 더한다', () => {
+  const font = Object.assign(() => '11pt serif', {
+    documentMetrics: true,
+    fontHeight: (p, unit) => {
+      if (p.characterRanges?.[0]?.charShapeId === 3) return 18;
+      return unit === p.text.length ? 14 : 11;
+    },
+    horizontalScale: () => 1,
+    characterAdvance: (p, unit, kind, width) => width,
+  });
+  const measure = createPreviewTextMeasure(
+    { measureText: (text) => ({ width: text.length * 6 }) },
+    font,
+  );
+  const note = {
+    kind: 'note-reference',
+    unit: 1,
+    source: {
+      values: { num: 58, type_known: true },
+      format: { type_known: true, supscript: true, raw: ['DIGIT', '', '', ')'] },
+    },
+  };
+  for (const [atom, display] of [
+    ['\ufffc', '58)'],
+    ['\t', '    '],
+    ['😀', '😀'],
+  ]) {
+    // The longer suffix puts the end mark exactly where the display width in UTF-16 would lead.
+    for (const suffix of ['', '가'.repeat(display.length - atom.length || 1)]) {
+      const text = '앞' + atom + suffix;
+      const paragraph = {
+        text,
+        automaticNumbers: atom === '\ufffc' ? [note] : [],
+        characterRanges: [
+          { start: 0, end: text.length, charShapeId: 1 },
+          { start: text.length, end: text.length, charShapeId: 2 },
+        ],
+      };
+      assert.deepEqual(measureDisplayRun(atom, paragraph, 1, 'text', measure), {
+        width: display.length * 6,
+        height: suffix ? 11 : 14,
+      });
+      const slice = { ...paragraph, text: text.slice(1), textStartUnit: 1, wholeText: text };
+      assert.equal(measure(display, slice, 1, 'text').height, suffix ? 11 : 14);
+    }
+  }
+  const marked = {
+    text: '앞\ufffc뒤',
+    automaticNumbers: [note],
+    controlShapes: [{ unit: 2, charShapeId: 3 }],
+  };
+  assert.equal(measureDisplayRun('\ufffc', marked, 1, 'text', measure).height, 11);
+  assert.equal(measureDisplayRun('뒤', marked, 2, 'text', measure).height, 18);
 });
 
 test('another column layout begins below the letters of the last line, at the distance of the section', () => {

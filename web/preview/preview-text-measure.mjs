@@ -186,8 +186,11 @@ export function createPreviewTextMeasure(
     const line = fontAt.fontLine?.(paragraph, unit);
     const size = line ? raised(own, line.height) : own;
     // Whoever measures an object itself asks for the text size at its place with an empty string.
-    if (!text && paragraph?.text?.[unit - (paragraph.textStartUnit ?? 0)] !== '\ufffc') return size;
-    const next = unit + (text.length || 1);
+    const source = paragraph?.text?.[unit - (paragraph.textStartUnit ?? 0)];
+    if (!text && source !== '\ufffc') return size;
+    // A displayed note number or expanded tab still occupies one source unit.
+    // End marks and hidden controls use offsets in the original paragraph.
+    const next = unit + (source === '\ufffc' || source === '\t' ? 1 : text.length);
     const end = Math.max(
       endMarkHeight(fontAt.fontHeight, paragraph, next),
       controlHeight(fontAt.fontHeight, paragraph, unit, next),
