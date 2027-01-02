@@ -1853,6 +1853,70 @@ test('명조 HFT 보통 본문 9pt에서 한컴이 인쇄한 한글과 영문의
   assert.notEqual(width({ ...hwp5, attributes: 0x41 })('가'), 12 * 0.97);
 });
 
+test('휴먼명조 외부 TTF 본문은 한글의 이동 거리와 양쪽 언어의 문장부호 폭을 구별한다', () => {
+  for (const format of ['hwpx', 'hwp5']) {
+    const name = '휴먼명조';
+    function style({ spacing = -1, bold = false, substitute = null, ratio = 100 } = {}) {
+      const fontFaces = ['hangul', 'latin', 'other'].map((language) => ({ name, id: 0, language }));
+      const fontFaceMetadata = fontFaces.map((face) => {
+        const weight = face.language === 'other' ? 6 : 5;
+        const metadata =
+          format === 'hwpx'
+            ? {
+                format,
+                font: { face: name, type: 'TTF', isEmbedded: '0' },
+                typeInfo: { familyType: 'FCAT_GOTHIC', proportion: '4', weight: String(weight) },
+              }
+            : { attributes: 0x41, typeInfo: [2, 1, weight, 4, 0, 1, 1, 1, 1, 1] };
+        return { ...face, ...metadata, substitute: face.language === 'latin' ? substitute : null };
+      });
+      return createTextStyle(
+        {
+          format,
+          fontFaces,
+          fontFaceMetadata,
+          characterShapes: [{ id: 0, height: 1000, bold, italic: false }],
+          characterFontReferences: [{ id: 0, fontIds: Array(7).fill(0) }],
+          characterFontMetrics: [
+            {
+              id: 0,
+              values: {
+                ratio: Array(7).fill(ratio),
+                spacing: Array(7).fill(spacing),
+                relativeSize: Array(7).fill(100),
+                offset: Array(7).fill(0),
+              },
+            },
+          ],
+        },
+        '16px serif',
+      );
+    }
+    const text = '가,WHO「」';
+    const p = { text, characterRanges: [{ start: 0, end: text.length, charShapeId: 0 }] };
+    const font = style();
+    const width = (at, i, para = p) => at.measuredWidth(para, i, 'text', text[i]);
+    const distance = (at, para = p) => at.characterAdvance(para, 0, 'text', 970 / 75);
+    const near = (actual, expected) =>
+      assert.ok(Math.abs(actual - expected) < 1e-8, String(actual));
+    near(distance(font), 964 / 75);
+    for (const [i, em] of [0.97, 0.258, 0.897, 0.694, 0.676, 0.5, 0.5].entries())
+      near(width(font, i), (1000 / 75) * em);
+    for (const rejected of [
+      style({ spacing: 0 }),
+      style({ bold: true }),
+      style({ substitute: {} }),
+      style({ ratio: 98 }),
+    ])
+      assert.notEqual(distance(rejected), 964 / 75);
+    for (const para of [
+      { ...p, tableCell: { listNode: 1 } },
+      { ...p, drawingText: true },
+    ])
+      assert.notEqual(distance(font, para), 964 / 75);
+  }
+});
+
 test('본문과 셀의 휴먼명조 HFT와 한컴바탕을 지정한 영문 TTF는 언어별 인쇄 폭과 자간을 따른다', () => {
   const name = '휴먼명조';
   const external = (face, type) => ({ face, type, isEmbedded: '0' });

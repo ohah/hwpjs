@@ -70,7 +70,11 @@ export function dotListSpacing(format, sourceAt, metrics, shape, { text, unit })
 // Viewer prints these external TTF runs in HCR Batang (14.55 pt at 15 pt).
 // The HFT with the same name has different wrap points.
 export function humanBatang(format, { metadata }, text) {
-  if (!/^[가-힣.,()]$/.test(text) || !metadata || metadata.substitute != null) return false;
+  return /^[가-힣.,()]$/.test(text) && externalHumanTtf(format, metadata);
+}
+
+function externalHumanTtf(format, metadata) {
+  if (!metadata || metadata.substitute != null) return false;
   const info = metadata.typeInfo;
   if (format === 'hwpx') {
     const font = metadata.font;
@@ -94,6 +98,38 @@ export function humanBatang(format, { metadata }, text) {
     info[0] === 2 &&
     info[3] === 4
   );
+}
+
+function humanDotumFace(format, source, weight) {
+  if (source?.name !== '휴먼명조' || !externalHumanTtf(format, source.metadata)) return false;
+  const info = source.metadata.typeInfo;
+  return format === 'hwpx' ? info.weight === String(weight) : info[2] === weight;
+}
+
+// In the 10 pt body with -1% tracking both scripts print in HCRDotum.
+// A comma following Hangul still uses the same punctuation width as in Latin.
+export function bodyHumanDotumEm(format, sourceAt, metrics, shape, source, text, unit, ch) {
+  if (
+    source?.name !== '휴먼명조' ||
+    shape.height !== 1000 ||
+    shape.bold !== false ||
+    shape.italic !== false ||
+    metrics.spacingPercent(shape.id, text, unit) !== -1 ||
+    !humanDotumFace(
+      format,
+      source.language === 'hangul' ? source : sourceAt(shape.id, '가', 0),
+      5,
+    ) ||
+    !humanDotumFace(format, source.language === 'latin' ? source : sourceAt(shape.id, 'A', 0), 5)
+  )
+    return null;
+  if (
+    source.language === 'other' &&
+    (ch === '「' || ch === '」') &&
+    humanDotumFace(format, source, 6)
+  )
+    return 0.5;
+  return source.language === 'hangul' || source.language === 'latin' ? hcrDotumWidth(ch) : null;
 }
 
 // The bold TTF and HFT pair uses HCRBatang-Bold in the Mac Viewer.

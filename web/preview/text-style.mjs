@@ -13,6 +13,7 @@ import {
 import { characterSpacingDelta } from './character-spacing-arithmetic.mjs';
 import {
   bodyMyeongjo,
+  bodyHumanDotumEm,
   bodySinmyeongjo,
   dotListSpacing,
   hftCellSpacing,
@@ -311,6 +312,19 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
     ) {
       const source = sourceAt(shape.id, glyph.text, glyph.unit);
       if (
+        (source?.language === 'hangul' &&
+          /^[가-힣]$/.test(ch) &&
+          bodyHumanDotumEm(
+            content.format,
+            sourceAt,
+            metrics,
+            shape,
+            source,
+            glyph.text,
+            glyph.unit,
+            ch,
+          ) !== null &&
+          metrics.horizontalScale(shape.id, glyph.text, glyph.unit, Infinity) === 1) ||
         (mediumBatangEm(content.format, source, shape, paragraph, ch) !== null &&
           metrics.horizontalScale(shape.id, glyph.text, glyph.unit, Infinity) <= 1) ||
         (ch !== '?' &&

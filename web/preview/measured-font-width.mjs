@@ -13,6 +13,7 @@ import {
   dotumPunctuation,
   hcrBatangWidth,
   hcrDotumWidth,
+  bodyHumanDotumEm,
   humanMyeongjoWidth,
   externalBatangPair,
   humanBatang,
@@ -644,6 +645,19 @@ export function createMeasuredFontWidth(
     if (source?.name === '휴먼명조' && (paragraph.tableCell || !paragraph.drawingText)) {
       const em = humanMyeongjoWidth(content.format, sourceAt, source, shape, text);
       if (em !== null) return pixels() * em || null;
+      if (!paragraph.tableCell) {
+        const body = bodyHumanDotumEm(
+          content.format,
+          sourceAt,
+          metrics,
+          shape,
+          source,
+          glyph?.text ?? paragraph.text,
+          glyph?.unit ?? unit,
+          text,
+        );
+        if (body !== null) return pixels() * body || null;
+      }
     }
     if (paragraph.tableCell) {
       // In regular 10 and 12 pt 바탕 cells the Viewer prints the same face
