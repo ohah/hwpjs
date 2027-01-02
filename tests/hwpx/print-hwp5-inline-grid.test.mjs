@@ -292,10 +292,62 @@ function observedLine({ grouped = false, brush = false } = {}, change = () => {}
       ],
     };
   }
-  change(style, endpoint, c.hwp5GroupGeometry?.lineBindings[0]?.component);
+  change(style, endpoint, c.hwp5GroupGeometry?.lineBindings[0]?.component, root.source);
   attachHwp5Lines({ drawingLineEndpoints: () => [endpoint] }, c);
   return c;
 }
+
+test('a scaled upright rule keeps the transformed endpoint behind the text', () => {
+  const rule = (alter) =>
+    observedLine({}, (style, endpoint, _group, source) => {
+      Object.assign(source, {
+        flags: 0x044a4700,
+        component_attributes: 0x80000,
+        original_width: 100,
+        original_height: 100,
+        width: 1,
+        current_width: 1,
+        height: 81000,
+        current_height: 81000,
+      });
+      style.border.attributes.raw = 0xd1000041;
+      Object.assign(endpoint, {
+        attributes: 0,
+        extra_bytes: 0,
+        raw_points: [
+          [0, 0],
+          [100, 100],
+        ],
+        points: [
+          [0, 0],
+          [1, 81000.002],
+        ],
+      });
+      alter?.(source, style, endpoint);
+    });
+  const c = rule();
+  assert.deepEqual(c.lineErrors, []);
+  assert.equal(c.lines[0].placement.flow.textWrap, 2);
+  assert.deepEqual(c.lines[0].endpoints, [
+    [0, 0],
+    [1, 81000.002],
+  ]);
+  for (const alter of [
+    (s) => (s.flags = 0x046a4000),
+    (s) => s.current_height++,
+    (s) => s.rotation_angle++,
+    (s) => s.matrix_pairs++,
+    (_s, style) => (style.border.attributes.raw = 0xc0000041),
+    (_s, style) => style.shadow.kind++,
+    (_s, _style, e) => e.points[0][1]++,
+    (_s, _style, e) => e.points[1][0]++,
+    (_s, _style, e) => e.points[1][1]++,
+  ]) {
+    const bad = rule(alter);
+    assert.equal(bad.lines.length, 0, String(alter));
+    assert.equal(bad.lineErrors[0]?.error, 'UnsupportedHwp5LinePaint');
+  }
+});
 
 test('a mirrored group uses the native transformed endpoints exactly once', () => {
   const c = observedLine({ grouped: true });

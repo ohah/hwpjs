@@ -215,19 +215,32 @@ export function attachHwp5Lines(editor, content) {
           endpoint.points[0].every((v) => v === 0) &&
           Math.abs(endpoint.points[1][0] - root.source.width) < 0.01 &&
           endpoint.points[1][1] === 0;
+        // A scaled upright rule can span one unit in x. Keep both transformed
+        // endpoints as written, including the small fractional error in y.
         const paperRule =
           !group &&
-          root.source.flags === 0x046a4000 &&
           style.fileVersion === 0x05010001 &&
           root.source.component_attributes === 0x80000 &&
           root.source.rotation_angle === 0 &&
           root.source.matrix_pairs === 1 &&
           root.source.component_extra_bytes === 43 &&
-          attributes === 0xc0000041 &&
-          root.source.height === 1 &&
           endpoint.points[0].every((v) => v === 0) &&
-          endpoint.points[1][1] === 0 &&
-          Math.abs(endpoint.points[1][0] - root.source.width) < 0.01;
+          ((root.source.flags === 0x046a4000 &&
+            attributes === 0xc0000041 &&
+            root.source.height === 1 &&
+            endpoint.points[1][1] === 0 &&
+            Math.abs(endpoint.points[1][0] - root.source.width) < 0.01) ||
+            (root.source.flags === 0x044a4700 &&
+              attributes === 0xd1000041 &&
+              style.tailLayout === 'alpha_shadow_metadata' &&
+              style.shadow?.kind === 0 &&
+              root.source.width === 1 &&
+              root.source.height > 1 &&
+              root.source.current_width === root.source.width &&
+              root.source.current_height === root.source.height &&
+              endpoint.attributes === 0 &&
+              endpoint.points[1][0] === 1 &&
+              Math.abs(endpoint.points[1][1] - root.source.height) < 0.01));
         if (
           (endpoint.attributes !== 0 && !axisReversal) ||
           endpoint.extra_nonzero ||
