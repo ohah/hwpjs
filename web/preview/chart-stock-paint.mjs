@@ -31,7 +31,7 @@ export function validChartStock(stock) {
 }
 
 /** High-low lines and the bars between the first and the last price. */
-export function paintChartStock(ctx, stock, plot, x, y) {
+export function paintChartStock(ctx, stock, plot, x, y, bounds = null) {
   if (
     !validChartStock(stock) ||
     ![x, y, plot?.width, plot?.height].every(Number.isFinite) ||
@@ -42,7 +42,10 @@ export function paintChartStock(ctx, stock, plot, x, y) {
   ctx.save();
   try {
     ctx.beginPath();
-    ctx.rect(x, y, plot.width, plot.height);
+    // The extrema of the data can lie well inside the axes. Clipping the
+    // stroke at those fractions a second time fades the high and low ends.
+    if (bounds) ctx.rect(bounds.x, bounds.y, bounds.width, bounds.height);
+    else ctx.rect(x, y, plot.width, plot.height);
     ctx.clip();
     ctx.strokeStyle = STROKE;
     ctx.lineWidth = 1;

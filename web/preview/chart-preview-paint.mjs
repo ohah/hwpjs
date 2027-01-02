@@ -244,7 +244,16 @@ export function paintChartPreview(
       const area = presentation.right_data ?? data;
       paintChartLines(ctx, lines, area, item.x + area.x, item.y - scrollTop + area.y, style);
     }
-    if (stock && !paintChartStock(ctx, stock, data, left, top)) return false;
+    if (
+      stock &&
+      !paintChartStock(ctx, stock, data, left, top, {
+        x: item.x + plot.x,
+        y: item.y - scrollTop + plot.y,
+        width: plot.width,
+        height: plot.height,
+      })
+    )
+      return false;
     if (scatter && !paintChartScatter(ctx, scatter, data, left, top, style)) return false;
     if (pie && !paintChartPie(ctx, pie, plot, left, top, point)) return false;
     if (pie3d && !paintChartPie3D(ctx, pie3d, plot, left, top, point)) return false;

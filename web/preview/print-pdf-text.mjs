@@ -55,11 +55,15 @@ export function createPdfText() {
         const x = c * size * ASCENT + e,
           y = d * size * ASCENT + f;
         const shown = [];
+        let complete = true;
         for (const [index, letter] of letters.entries()) {
           const next = letters[index + 1],
             em = Math.min(widest(letter.text), Math.max(0, letter.width / size)),
             code = codeOf(letter.text, em);
-          if (code === null) continue;
+          if (code === null) {
+            complete = false;
+            continue;
+          }
           shown.push(`<${hex(code)}>`);
           const rest = next
             ? Math.round(widths[code - 1] - ((next.x - letter.x) / size) * 1000)
@@ -67,6 +71,15 @@ export function createPdfText() {
           if (Math.abs(rest) > 1) shown.push(rest);
         }
         if (!shown.length) continue;
+        // A reader can otherwise split a diagonal label into one line per
+        // glyph. Keep the individual positions and identify the whole run.
+        const diagonal = Math.abs(a) > 1e-6 && Math.abs(b) > 1e-6;
+        const word =
+          diagonal && complete && letters.length > 1 && letters.length <= 256
+            ? letters.map((letter) => letter.text).join('')
+            : '';
+        const grouped = word.length > 0 && word.length <= 1024;
+        if (grouped) parts.push(`/Span << /ActualText <FEFF${utf16(word)}> >> BDC\n`);
         parts.push(
           `/T ${number(size)} Tf\n` +
             [a * across, -b * down, -c * across, d * down, x * across, height - y * down]
@@ -74,6 +87,7 @@ export function createPdfText() {
               .join(' ') +
             ` Tm\n[${shown.join('')}] TJ\n`,
         );
+        if (grouped) parts.push('EMC\n');
       }
       return parts.length ? `BT\n3 Tr\n${parts.join('')}ET\n` : '';
     },

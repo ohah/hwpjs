@@ -10,7 +10,7 @@
 
 Canvas에는 축이 있는 모든 평면 차트와 3차원 막대가 이 값을 전달합니다. 기하는 원본 axPos가 아래/왼쪽 모서리와 일치할 때만 추가합니다. 불확실/다른 위치는 `unsupported_position` 진단과 함께 눈금선을 생략하고 자료는 보존합니다.
 
-눈금선의 길이는 5 CSS px이고 cross는 양쪽으로 그립니다. 항목 축의 눈금선은 항목 사이에 있고, 평면 차트의 세로축에는 맨 아래 것만 그립니다. 근거는 [한컴 차트 모양](hancom-chart-layout.md)에 있습니다. 축 교차점과 tick skip의 원본 조판은 미완료이며 exact=false를 유지합니다. [전체 지원 경계](hwpx-chart-layout-coverage.md)를 따릅니다.
+눈금선의 길이는 기본 크기에서 5 CSS px이고 cross는 양쪽으로 그립니다. 항목 축의 눈금선은 항목 사이에 있습니다. 세로축에서도 명시한 눈금선을 각 위치에 그립니다. [한컴 차트 모양](hancom-chart-layout.md)에 평면·입체 차트의 인쇄 대조 근거가 있습니다. 축 교차점과 tick skip의 원본 조판은 미완료이며 exact=false를 유지합니다. [전체 지원 경계](hwpx-chart-layout-coverage.md)를 따릅니다.
 
 ## 짧은 축
 

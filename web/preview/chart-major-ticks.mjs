@@ -76,7 +76,6 @@ export function chartMajorTickSegments(layout, primitives, length = 4) {
       const fraction = point?.fraction;
       if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1)
         return unavailable('InvalidChartTickPositions');
-      if (!bottom && layout.foot_ticks_only && fraction !== 0) continue;
       const position = fraction * (bottom ? p.width : p.height);
       const baseline = axis === 'category' ? p.height * (1 - categoryAxisFraction) : p.height;
       segments.push(

@@ -5,6 +5,8 @@ import { shadeChartColor } from './chart-look.mjs';
 const FLOOR_DEPTH = 0.8;
 const USUAL_DEPTH_GAP = 150;
 const FRONT_RATIO = 1.86;
+// The full-size printed view leaves space on both sides of the floor.
+const LABELLED_FRONT_RATIO = 2.05;
 const LEFT_SHARE = 0.41;
 const BAR_SETBACK = 0.42;
 const CAP_SHADE = 0.72;
@@ -16,22 +18,23 @@ const sine = (degrees) => Math.sin((degrees * Math.PI) / 180);
  * The front plane and the way to the back plane, inside the area of a flat
  * chart. across is true for bars that lie on their side.
  */
-export function chartBar3DRoom({ camera, layers, categories, across }, area) {
+export function chartBar3DRoom({ camera, layers, categories, across, labelEm }, area) {
   const count = Math.max(1, layers ?? 1);
   const share =
     ((FLOOR_DEPTH * count) / Math.max(1, categories)) *
     (camera.depth_percent / 100) *
     ((100 + camera.gap_depth) / (100 + USUAL_DEPTH_GAP));
   const [turn, tilt] = [sine(camera.rotation_y), sine(camera.rotation_x)];
-  const ratio = (FRONT_RATIO * 100) / camera.height_percent;
+  const ratio = ((labelEm ? LABELLED_FRONT_RATIO : FRONT_RATIO) * 100) / camera.height_percent;
   let width, height, depth;
   if (across) {
     height = area.height / (1 + share * Math.abs(tilt));
     depth = share * height;
     width = Math.min(area.width - depth * Math.abs(turn), ratio * height);
   } else {
+    const sideSpace = labelEm ? Math.min(area.width / 4, labelEm * 2.7) : 0;
     width = Math.min(
-      area.width / (1 + share * Math.abs(turn)),
+      (area.width - sideSpace) / (1 + share * Math.abs(turn)),
       (ratio * area.height) / (1 + ratio * share * Math.abs(tilt)),
     );
     depth = share * width;
@@ -41,7 +44,7 @@ export function chartBar3DRoom({ camera, layers, categories, across }, area) {
   const spare = area.width - width - Math.abs(offset.x);
   return {
     plot: {
-      x: area.x + Math.max(0, spare) * LEFT_SHARE + Math.max(0, -offset.x),
+      x: area.x + Math.max(0, spare) * (labelEm ? 0.5 : LEFT_SHARE) + Math.max(0, -offset.x),
       y: area.y + Math.max(0, -offset.y),
       width,
       height,

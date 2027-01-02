@@ -4,6 +4,7 @@ import { inflateSync } from 'node:zlib';
 import { recordPageText } from '../web/preview/page-text-layer.mjs';
 import { paintTabLeader } from '../web/preview/tab-leader-paint.mjs';
 import { createPrintPdf } from '../web/preview/print-pdf.mjs';
+import { createPdfText } from '../web/preview/print-pdf-text.mjs';
 
 const jpeg = new Blob(
   [
@@ -22,6 +23,21 @@ const context = (transform = {}) => ({
   textBaseline: 'top',
 });
 const spoken = (runs) => runs.map(({ letters }) => letters.map(({ text }) => text).join(''));
+test('PDF는 대각선 이름표의 좌표와 글자별 폭을 두고 복사할 문자열을 한 번만 붙인다', () => {
+  const draw = (a, b) => {
+    const ctx = context({ a, b, c: -b, d: a, e: 40, f: 60 });
+    const layer = recordPageText(ctx);
+    layer.drawn('항목 1', 0, 0);
+    const pdf = createPdfText();
+    return pdf.page(layer.runs(), { width: 100, height: 100, pixelWidth: 100, pixelHeight: 100 });
+  };
+  const label = draw(Math.SQRT1_2, -Math.SQRT1_2);
+  assert.equal(label.match(/ActualText/g)?.length, 1);
+  assert.match(label, /\/ActualText <FEFFD56DBAA900200031> >> BDC\n/);
+  assert.match(label, /0\.707 0\.707 -0\.707 0\.707 .* Tm\n\[<0001><0002><0003><0004>\] TJ\nEMC\n/);
+  assert.doesNotMatch(draw(1, 0), /ActualText|EMC/);
+  assert.doesNotMatch(draw(0, 1), /ActualText|EMC/);
+});
 test('탭 점선의 각 점은 그린 자리를 차지하고 원문의 같은 탭 한 칸을 가리킨다', () => {
   const strokes = [];
   const ctx = {

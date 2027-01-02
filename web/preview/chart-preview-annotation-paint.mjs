@@ -7,6 +7,9 @@ const KEY_SQUARE = 0.62;
 const KEY_DROP = 0.1;
 const KEY_CENTER = 0.55;
 const KEY_LINE = 0.98;
+// The middle baseline of the default canvas font puts the ink slightly
+// above the center of the printed Hangul labels.
+const drop = (style) => (style.font === '함초롬돋움' ? style.size * 0.16 : 0);
 
 function rule(ctx, shape) {
   if (shape.line === 'none') return false;
@@ -87,13 +90,29 @@ function paintAxisLabels(ctx, layout, x, y) {
     const room = Math.max(1, right ? plot.width : plot.x - gap);
     for (const row of rows)
       if (row.text !== null)
-        fillPageText(ctx, row.text, at, y + (1 - row.fraction) * plot.height, room);
+        fillPageText(ctx, row.text, at, y + (1 - row.fraction) * plot.height + drop(style), room);
   };
   const below = (rows, style, room) => {
     label(ctx, style, 'center', 'middle');
     const at = onTop ? y - middle : y + plot.height + middle;
-    for (const row of rows)
-      if (row.text !== null) fillPageText(ctx, row.text, x + row.fraction * plot.width, at, room);
+    for (const row of rows) {
+      if (row.text === null) continue;
+      const anchor = x + row.fraction * plot.width;
+      if (!layout.diagonal_label_width) {
+        fillPageText(ctx, row.text, anchor, at + drop(style), room);
+        continue;
+      }
+      ctx.save();
+      try {
+        // Align the right edge of the tilted label with its tick.
+        ctx.translate(anchor - (style.size / 2) * Math.SQRT1_2, at);
+        ctx.rotate(-Math.PI / 4);
+        ctx.textAlign = 'right';
+        fillPageText(ctx, row.text, 0, 0, layout.diagonal_label_width);
+      } finally {
+        ctx.restore();
+      }
+    }
   };
   if (across) {
     beside(layout.categories, styles.category, onRight);
@@ -190,7 +209,7 @@ export function paintChartPreviewLegend(ctx, legend, item, scrollTop, styleOf) {
       if (row.key.marker) paintChartMarker(ctx, row.key.marker, center, y);
     }
     label(ctx, row.style, 'left', 'middle');
-    fillPageText(ctx, row.text, item.x + row.textX, y, row.maxWidth);
+    fillPageText(ctx, row.text, item.x + row.textX, y + drop(row.style), row.maxWidth);
   }
 }
 
@@ -201,7 +220,7 @@ export function paintChartPreviewTitle(ctx, title, item, scrollTop) {
       ctx,
       text,
       item.x + title.x,
-      item.y - scrollTop + title.y + index * title.lineHeight,
+      item.y - scrollTop + title.y + index * title.lineHeight + drop(title.style),
       title.maxWidth,
     );
 }

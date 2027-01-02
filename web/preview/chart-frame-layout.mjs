@@ -1,4 +1,4 @@
-import { shortChartLabel } from './chart-preview-legend-layout.mjs';
+import { chartLabelWidth, shortChartLabel } from './chart-preview-legend-layout.mjs';
 
 /** Distances around the parts of a chart in CSS pixels at the default sizes. */
 const MARGIN = 12;
@@ -71,7 +71,7 @@ function legendRows(rows, style, measure, limit) {
   let shortened = 0;
   for (const row of named.slice(0, LEGEND_ROWS)) {
     const text = shortChartLabel(row.text);
-    const width = measure(text, style);
+    const width = chartLabelWidth(text, style, measure);
     if (!(width >= 0)) return null;
     if (text !== row.text) shortened++;
     shown.push({ ...row, text, width: Math.min(limit, width) });

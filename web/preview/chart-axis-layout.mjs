@@ -1,6 +1,6 @@
 import { chartNumberText } from './chart-number-text.mjs';
 import { chartPreviewTicks } from './chart-preview-ticks.mjs';
-import { shortChartLabel } from './chart-preview-legend-layout.mjs';
+import { chartLabelWidth, shortChartLabel } from './chart-preview-legend-layout.mjs';
 import { createChartValueScale } from './chart-value-scale.mjs';
 import { niceChartAxis } from './chart-nice-scale.mjs';
 import { chartBar3DRoom, validChartBar3D } from './chart-bar-3d-scene.mjs';
@@ -35,7 +35,7 @@ function sourceAxis(ticks, axis, percent) {
  * Ticks for an axis of this length. start and end tell where the ends of the
  * projected data lie on the axis, as shares of its length.
  */
-function valueAxis({ source, look, length, spacing, percent, headroom }) {
+function valueAxis({ source, look, length, spacing, percent, headroom, stackedColumn = false }) {
   const [first, last] = [source[0], source.at(-1)];
   // Some projections keep their data away from the ends, as bubbles need room.
   const inset =
@@ -60,6 +60,7 @@ function valueAxis({ source, look, length, spacing, percent, headroom }) {
       length,
       spacing,
       headroom: headroom && !inset,
+      minimumIntervals: stackedColumn && !inset ? 4 : 0,
     });
   if (!nice) return sourceAxis(source, look, percent);
   const reversed = first.fraction > last.fraction;
@@ -84,6 +85,25 @@ function thinned(rows, length, room) {
   if (rows.length < 2) return rows;
   const step = Math.ceil(((rows.length - 1) * room) / length);
   return step <= 1 ? rows : rows.filter((_, i) => i % step === 0);
+}
+
+/** Refit the floor above tilted category labels only if they can all fit. */
+function columnRoom(view, area, longest) {
+  const straight = chartBar3DRoom(view, area);
+  const { labelEm: em, categories } = view;
+  if (!em || view.across || categories < 2 || longest + em <= straight.plot.width / categories)
+    return straight;
+  const extra = longest * Math.SQRT1_2 - em / 2;
+  if (extra <= 0 || area.height - extra < MINIMUM_PLOT) return straight;
+  const tilted = chartBar3DRoom(view, { ...area, height: area.height - extra });
+  const step = tilted.plot.width / categories;
+  if (
+    tilted.plot.height < MINIMUM_PLOT ||
+    step * Math.SQRT1_2 < em ||
+    tilted.plot.x + step / 2 < (longest + em) * Math.SQRT1_2
+  )
+    return straight;
+  return { ...tilted, slant: longest };
 }
 
 /** Places the axes of a chart with a value axis inside the area left for it. */
@@ -122,7 +142,7 @@ export function chartAxisLayout({ item, look, scale, measure, area, labels }) {
   const widest = (rows, style) => {
     let width = 0;
     for (const row of rows)
-      if (row.text !== null) width = Math.max(width, measure(row.text, style));
+      if (row.text !== null) width = Math.max(width, chartLabelWidth(row.text, style, measure));
     return width;
   };
   let shortened = 0;
@@ -147,11 +167,37 @@ export function chartAxisLayout({ item, look, scale, measure, area, labels }) {
   const levelRoom = hidden[level]
     ? 0
     : labelMiddle + (levelNumbers ? BELOW_NUMBERS : BELOW_NAMES) * levelStyle.size;
-  const top =
+  const solid = validChartBar3D(p.bar_3d);
+  const fullBox =
+    solid &&
+    !hidden.category &&
+    !hidden.value &&
+    !onTop &&
+    !onRight &&
+    !numeric &&
+    !p.right_value_axis &&
+    (p.bar_3d.series_layers?.length ?? 1) === 1 &&
+    area.bottom - area.top >= levelStyle.size * 8 &&
+    area.right - area.left >= levelStyle.size * 12;
+  const view = solid
+    ? {
+        camera: p.bar_3d.camera,
+        layers: p.bar_3d.series_layers?.length,
+        categories: p.categories.length,
+        across,
+        labelEm: fullBox ? levelStyle.size : 0,
+      }
+    : null;
+  let top =
     area.top +
     (onTop ? levelRoom : 0) +
     (!across && !hidden.value && !onTop ? LABEL_HALF * valueStyle.size : 0);
-  const height = area.bottom - (onTop ? 0 : levelRoom) - top;
+  let height = area.bottom - (onTop ? 0 : levelRoom) - top;
+  if (fullBox) {
+    const above = across ? levelStyle.size : scale;
+    top += above;
+    height -= above + (across ? levelStyle.size / 2 : 2 * scale);
+  }
   let left = area.left;
   let right = area.right;
   const headroom = !percent && !p.bar_3d;
@@ -165,6 +211,7 @@ export function chartAxisLayout({ item, look, scale, measure, area, labels }) {
       spacing: TICK_SPACING * valueStyle.size,
       percent,
       headroom,
+      stackedColumn: fullBox && p.grouping === 'stacked',
     });
   }
   let rightAxis = null;
@@ -180,21 +227,37 @@ export function chartAxisLayout({ item, look, scale, measure, area, labels }) {
     right -= sideRoom(widest(rightAxis.ticks, rightStyle));
   }
   if (!hidden[vertical]) {
-    const room = sideRoom(
-      across ? widest(names, categoryStyle) : widest(value?.ticks ?? [], valueStyle),
-    );
+    const width = across ? widest(names, categoryStyle) : widest(value?.ticks ?? [], valueStyle);
+    // Only the outward ticks on a flat, left value axis share this gap.
+    const mark = p.major_tick_marks?.value ?? look.axes.value.tick_mark;
+    const outside = !solid && !across && !onRight && mark?.value === 'out';
+    const room = sideRoom(width) - (outside ? 2 * scale : 0);
     if (onRight) right -= room;
     else left += room;
+    if (fullBox && !across) {
+      // A second digit can use the side margin beside the floor without
+      // moving all the columns to the right. Keep room for wider numbers.
+      const shift = Math.min(valueStyle.size, Math.max(0, width - measure('0', valueStyle))) / 2;
+      left -= shift;
+      right -= shift;
+    }
   }
+  if (fullBox && across) left += 0.75 * categoryStyle.size;
   let levelAxis = null;
   if (levelNumbers && right > left) {
     const source = across ? valueSource : p.category_ticks;
     const axis = across ? look.axes.value : look.axes.category;
+    // With depth, the last tick sits at the end of the front edge.
+    // The receding edges do not contribute room for numbers.
+    const frontWidth = (length) =>
+      fullBox && across
+        ? chartBar3DRoom(view, { x: left, y: top, width: length, height }).plot.width
+        : length;
     const at = (length, room) =>
       valueAxis({
         source,
         look: axis,
-        length,
+        length: frontWidth(length),
         spacing: Math.max(TICK_SPACING * levelStyle.size, room),
         percent: across && percent,
         headroom,
@@ -208,27 +271,25 @@ export function chartAxisLayout({ item, look, scale, measure, area, labels }) {
       const next = widest(levelAxis.ticks, levelStyle);
       if (next === width) break;
       width = next;
-      room = onRight ? 0 : width / 2 + END_LABEL_ROOM * scale;
+      room = onRight
+        ? 0
+        : Math.max(width / 2 + END_LABEL_ROOM * scale, fullBox ? 1.5 * levelStyle.size : 0);
       if (right - left - room <= 0) break;
       levelAxis = at(right - left - room, width + levelStyle.size / 2);
     }
     right -= room;
     if (across) value = levelAxis;
   }
-  let plot = { x: left, y: top, width: right - left, height };
+  const flat = { x: left, y: top, width: right - left, height };
   if (
-    !Object.values(plot).every(Number.isFinite) ||
-    plot.width < MINIMUM_PLOT ||
-    plot.height < MINIMUM_PLOT
+    !Object.values(flat).every(Number.isFinite) ||
+    flat.width < MINIMUM_PLOT ||
+    flat.height < MINIMUM_PLOT
   )
     return refuse('ChartPreviewTextSpaceUnavailable');
 
-  let depth = null;
-  if (validChartBar3D(p.bar_3d)) {
-    const { camera, series_layers: layers } = p.bar_3d;
-    const view = { camera, layers: layers?.length, categories: p.categories.length, across };
-    ({ plot, depth } = chartBar3DRoom(view, plot));
-  }
+  const nameWidth = across ? 1.2 * categoryStyle.size : widest(names, categoryStyle);
+  const { plot, depth, slant } = view ? columnRoom(view, flat, nameWidth) : { plot: flat };
   const levelData = levelAxis ?? { start: 0, end: 1 };
   const box = (upright) => ({
     x: plot.x + plot.width * levelData.start,
@@ -240,10 +301,11 @@ export function chartAxisLayout({ item, look, scale, measure, area, labels }) {
   const categoryNames = numeric ? levelAxis.ticks : names;
   const slot =
     (across ? plot.height : plot.width) / Math.max(1, p.categories.length || categoryNames.length);
-  const nameWidth = across ? 1.2 * categoryStyle.size : widest(names, categoryStyle);
-  const shown = numeric
-    ? thinned(categoryNames, plot.width, nameWidth)
-    : thinned(names, slot * (names.length - 1), nameWidth * (across ? 1 : LEAST_SQUEEZE));
+  const shown = slant
+    ? names
+    : numeric
+      ? thinned(categoryNames, plot.width, nameWidth)
+      : thinned(names, slot * (names.length - 1), nameWidth * (across ? 1 : LEAST_SQUEEZE));
   const step = shown.length < names.length ? Math.ceil(names.length / shown.length) : 1;
   const labelled = (axis, style) =>
     thinned(
@@ -268,6 +330,7 @@ export function chartAxisLayout({ item, look, scale, measure, area, labels }) {
       category: look.axes.category.gridlines && numeric ? levelAxis.ticks : [],
     },
     categories: hidden.category ? [] : shown,
+    ...(slant ? { diagonal_label_width: slant } : {}),
     category_slot: across ? slot : slot * step,
     category_boundaries: numeric
       ? levelAxis.ticks
@@ -283,8 +346,6 @@ export function chartAxisLayout({ item, look, scale, measure, area, labels }) {
     label_gap: gap,
     label_middle: labelMiddle,
     tick_length: TICK_LENGTH * scale,
-    // Hangul marks an upright axis at its foot only, unless the chart has depth.
-    foot_ticks_only: !depth,
     styles: { value: valueStyle, category: categoryStyle, right: rightStyle },
     shortened,
     tick_labels_omitted:

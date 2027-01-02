@@ -33,6 +33,7 @@ export function niceChartAxis({
   length,
   spacing,
   headroom = true,
+  minimumIntervals = 0,
 }) {
   if (![minimum, maximum, length, spacing].every(Number.isFinite)) return null;
   if (minimum >= maximum || length <= 0 || spacing <= 0) return null;
@@ -68,7 +69,21 @@ export function niceChartAxis({
       step = unitAtLeast(step * (1 + 1e-6));
     }
   }
-  const { first, last, count } = ends(step);
+  const { first, last: end, count: intervals } = ends(step);
+  // Leave a full top interval for stacked columns when the axis has room.
+  // A step or endpoint supplied by the document takes precedence.
+  const extend =
+    !fixedMinimum &&
+    !fixedMaximum &&
+    unit === null &&
+    first === 0 &&
+    Number.isInteger(minimumIntervals) &&
+    minimumIntervals < MAX_TICKS &&
+    minimumIntervals > intervals + NEARLY &&
+    minimumIntervals * spacing <= length &&
+    Number.isFinite(minimumIntervals * step);
+  const count = extend ? minimumIntervals : intervals;
+  const last = extend ? count * step : end;
   if (!Number.isFinite(count) || first + step === first || !(last > first)) return null;
   const digits = Math.min(20, Math.max(digitsOf(step), digitsOf(first)));
   const ticks = [];
