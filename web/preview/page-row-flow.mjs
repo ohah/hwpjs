@@ -742,7 +742,11 @@ export function paginateBodyRows(
         columnOrdinal === current.columns.length - 1 &&
         previous === key &&
         result.at(-1)?.pageOrdinal === current.ordinal &&
-        result.at(-1).columnOrdinal === columnOrdinal &&
+        // The paragraph may end in the preceding column while the
+        // bottom-right table is the first item in this one.
+        (result.at(-1).columnOrdinal === columnOrdinal ||
+          (result.at(-1).columnOrdinal === columnOrdinal - 1 &&
+            cursor === current.columns[columnOrdinal].y)) &&
         row.bandOrdinal === 0 &&
         !row.cutMargins &&
         row.tableVerticalSource.vertical_relative === 1 &&

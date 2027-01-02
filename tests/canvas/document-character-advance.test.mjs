@@ -408,14 +408,15 @@ test('대체 지정이 없는 돋움체의 한글과 숫자 폭은 한컴 인쇄
   assert.equal(width('hwp5', { defaultName: 'Other' })('한'), 16);
 });
 
-test('compressed Sinmyeong medium HFT syllables take whole steps before character spacing', () => {
+test('신명 중명조의 한글과 구두점은 인쇄 폭을 4단위로 맞춘 다음 자간을 적용한다', () => {
   const name = '신명 중명조';
-  const measure = (ratio, extra = {}, text = '글', bold = false, format = 'hwpx') => {
+  const content = (format, ratio, extra, height = 1150, spacing = 0) => {
     const face = { language: 'hangul', id: 0 };
-    const width = createMeasuredFontWidth({
+    return {
       format,
+      characterShapes: [{ id: 1, height, bold: false, italic: false }],
       characterFontReferences: [{ id: 1, fontIds: [0, 0, 0, 0, 0, 0, 0] }],
-      characterFontMetrics: [{ id: 1, values: { ratio: [ratio, 100, 100, 100, 100, 100, 100] } }],
+      characterFontMetrics: [{ id: 1, values: { ratio: [ratio], spacing: [spacing] } }],
       fontFaces: [{ ...face, name }],
       fontFaceMetadata: [
         format === 'hwpx'
@@ -429,7 +430,51 @@ test('compressed Sinmyeong medium HFT syllables take whole steps before characte
               ...extra,
             },
       ],
-    });
+    };
+  };
+  const paragraph = { text: '가. ,()?가', characterRanges: [{ start: 0, end: 8, charShapeId: 1 }] };
+  for (const format of ['hwpx', 'hwp5']) {
+    for (const [height, ratio, spacing, expected] of [
+      [1150, 95, -4, [1012, 336, 524, 336, 336, 336, 572]],
+      [1150, 95, -5, [1004, 332, 516, 332, 332, 332, 568]],
+      [1150, 100, 0, [1112, 368]],
+      [1000, 100, -4, [932]],
+      [1000, 95, -11, [820]],
+      [1200, 95, -4, [1060]],
+    ]) {
+      const style = createTextStyle(content(format, ratio, {}, height, spacing), '16px serif');
+      const advances = expected.map((_, unit) => {
+        const width = style.measuredWidth(paragraph, unit, 'text', paragraph.text[unit]);
+        const scaled = width * style.horizontalScale(paragraph, unit);
+        return Math.round(style.characterAdvance(paragraph, unit, 'text', scaled) * 75);
+      });
+      assert.deepEqual(advances, expected, [format, height, ratio, spacing].join(' '));
+    }
+    const cell = { ...paragraph, tableCell: true };
+    const style = createTextStyle(content(format, 95, {}, 1150, -5), '16px serif');
+    for (const [unit, width, advance] of [
+      [0, 1056, 1004],
+      [2, 544, 516],
+    ]) {
+      const ch = cell.text[unit];
+      const scaled =
+        style.measuredWidth(cell, unit, 'text', ch) * style.horizontalScale(cell, unit);
+      assert.ok(Math.abs(scaled * 75 - width) < 1e-8);
+      const spacing = style.cellSpacing(cell, unit, ch, scaled);
+      assert.equal(spacing?.preventWidening, true);
+      assert.equal(Math.round(spacing.advance * 75), advance);
+    }
+    for (const [ratio, spacing] of [
+      [100, -5],
+      [95, 0],
+      [95, 5],
+    ]) {
+      const normal = createTextStyle(content(format, ratio, {}, 1150, spacing), '16px serif');
+      assert.equal(normal.cellSpacing(cell, 0, '가', 14)?.preventWidening, undefined);
+    }
+  }
+  const measure = (ratio, extra = {}, text = '글', bold = false, format = 'hwpx') => {
+    const width = createMeasuredFontWidth(content(format, ratio, extra));
     return width(
       { id: 1, height: 1150, italic: false, bold },
       { text },
@@ -447,10 +492,9 @@ test('compressed Sinmyeong medium HFT syllables take whole steps before characte
     assert.ok(Math.abs(binary(extra) - unscaled) < 1e-8);
   }
   assert.equal(binary({ attributes: 65 }), null);
-  assert.ok(Math.abs(measure(95) * 0.95 * 75 - 1088) < 1e-8);
-  assert.ok(Math.abs(measure(80) * 0.8 * 75 - 916) < 1e-8);
-  for (const value of [100, 105, 0, undefined])
-    assert.ok(Math.abs(measure(value) - unscaled) < 1e-8);
+  assert.ok(Math.abs(measure(95) * 0.95 * 75 - 1056) < 1e-8);
+  assert.ok(Math.abs(measure(80) * 0.8 * 75 - 888) < 1e-8);
+  for (const value of [105, 0, undefined]) assert.ok(Math.abs(measure(value) - unscaled) < 1e-8);
   for (const extra of [
     { substitute: {} },
     { font: { face: name, type: 'HFT', isEmbedded: '1' } },

@@ -78,6 +78,7 @@ export function layoutAroundObjects(body, objects, measure, layoutBody) {
     {
       measure,
       placeholders: true,
+      paragraphFlows: body.paragraphFlows,
       resolveReservations(layout) {
         const reservation = resolveComponentWrapReservations(
           objects.map((object) => ({ ...object, state: 'located' })),

@@ -38,6 +38,7 @@ import {
   gulimCellLabel,
   malgunCellStar,
   malgunListGlyph,
+  mediumBatangEm,
   printedBatangCell,
   usesGulimCheFallback,
   usesKoPubDotum,
@@ -246,6 +247,18 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
         preventWidening: true,
       };
     const syllable = /^[가-힣]$/.test(text) ? sourceAt(shape.id, glyph.text, glyph.unit) : null;
+    // A saved height can still include an extra line from the original
+    // font. Preserve both the syllables and the spaces used for wrapping.
+    const source = text === ' ' ? sourceAt(shape.id, glyph.text, glyph.unit) : syllable;
+    if (
+      !paragraph.drawingText &&
+      mediumBatangEm(content.format, source, shape, paragraph, text) !== null &&
+      metrics.horizontalScale(shape.id, glyph.text, glyph.unit) < 1
+    ) {
+      const percent = metrics.spacingPercent(shape.id, glyph.text, glyph.unit);
+      const advance = percent < 0 ? printedAdvance(width, percent) : null;
+      if (advance !== null) return { width, advance, preventWidening: true };
+    }
     const gulimSyllable = usesGulimCheFallback(content.format, syllable);
     if (
       !paragraph.drawingText &&
@@ -294,12 +307,15 @@ export function createTextStyle(content, baseFont, { projectionMemo = false } = 
       !paragraph.tableCell &&
       !paragraph.drawingText &&
       shape?.italic === false &&
-      (lower || /^[가-힣0-9.,() ]$/.test(ch))
+      (lower || /^[가-힣0-9.,()? ]$/.test(ch))
     ) {
       const source = sourceAt(shape.id, glyph.text, glyph.unit);
       if (
-        (!lower && bodySinmyeongjo(content.format, sourceAt, source, shape)) ||
-        (source?.name === '바탕' && externalGothicTtf(content.format, source, 0))
+        (mediumBatangEm(content.format, source, shape, paragraph, ch) !== null &&
+          metrics.horizontalScale(shape.id, glyph.text, glyph.unit, Infinity) <= 1) ||
+        (ch !== '?' &&
+          ((!lower && bodySinmyeongjo(content.format, sourceAt, source, shape)) ||
+            (source?.name === '바탕' && externalGothicTtf(content.format, source, 0))))
       ) {
         const advance = printedAdvance(
           width,

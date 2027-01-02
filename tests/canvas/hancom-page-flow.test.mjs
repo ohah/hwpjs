@@ -569,7 +569,7 @@ test('HWPX 넓은 표 앞의 제어가 쓰는 글자 모양은 표 본문의 모
 });
 
 test('오른쪽 마지막 단의 하단 표 위로 이어지는 본문은 표 윗변을 넘지 않는다', () => {
-  const place = (height, patch = {}, before = {}, after = {}) => {
+  const place = (height, patch = {}, before = {}, after = {}, lead = 10) => {
     const source = {
       geometry: {
         treat_as_character: false,
@@ -597,7 +597,7 @@ test('오른쪽 마지막 단의 하단 표 위로 이어지는 본문은 표 �
       sizes: [],
     };
     const result = paginateBodyRows(
-      [line(0, 10), line(1, 10), table, line(2, height, height)],
+      [line(0, lead), line(1, 10), table, line(2, height, height)],
       setting,
       [flow(0), flow(1, { column_break: true, ...before }), flow(2, after)],
       { columnDeclaration: columns },
@@ -613,6 +613,17 @@ test('오른쪽 마지막 단의 하단 표 위로 이어지는 본문은 표 �
   assert.equal(place(71).at(-1).pageOrdinal, 1);
   assert.equal(place(1, {}, {}, { page_break: true }).at(-1).pageOrdinal, 1);
   assert.equal(place(1, {}, { column_break: false }).at(-1).columnOrdinal, 1);
+  // The question fits at the foot of column one, but its bottom-right
+  // table starts column two. The full area above the table remains free.
+  const across = (height, patch) => place(height, patch, { column_break: false }, {}, 80);
+  const [, left, foot, right] = across(80);
+  assert.equal(left.columnOrdinal, 0);
+  assert.equal(foot.columnOrdinal, 1);
+  assert.equal(right.pageOrdinal, 0);
+  assert.equal(right.columnOrdinal, 1);
+  assert.equal(right.y, foot.y);
+  assert.equal(right.y + right.height, foot.y + foot.verticalReservationGap);
+  assert.equal(across(81).at(-1).pageOrdinal, 1);
   for (const other of [
     { horizontal_alignment: 0 },
     { text_wrap: 0 },
@@ -632,8 +643,10 @@ test('오른쪽 마지막 단의 하단 표 위로 이어지는 본문은 표 �
         width: 18000,
       },
     },
-  ])
+  ]) {
     assert.equal(place(10, other).at(-1).pageOrdinal, 1);
+    assert.equal(across(10, other).at(-1).pageOrdinal, 1);
+  }
 });
 
 test('a floating table after the opening HWP section and column marks leaves its title above', () => {

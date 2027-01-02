@@ -15,7 +15,7 @@ export function layoutDrawingWrapBody(
   drawings,
   paragraphs,
   layoutBody,
-  { maxIterations = 32, measure, resolveReservations, placeholders = false } = {},
+  { maxIterations = 32, measure, resolveReservations, placeholders = false, paragraphFlows } = {},
 ) {
   const unavailable = (error) => ({ state: 'unavailable', error });
   if (!Number.isSafeInteger(maxIterations) || maxIterations < 1 || maxIterations > 1000)
@@ -61,6 +61,11 @@ export function layoutDrawingWrapBody(
   };
   const signature = (value) => JSON.stringify(value.reservations);
   const anchorPages = new Map();
+  const columnStarts = new Set(
+    paragraphFlows
+      ?.filter((flow) => flow.column_break === true && flow.page_break === false)
+      .map((flow) => `${flow.section}:${flow.paragraph}`),
+  );
   const deferred = new Set();
   const suffixPages = new Map();
   const bareHosts = new Set(
@@ -148,6 +153,19 @@ export function layoutDrawingWrapBody(
           anchorPages.delete(key);
           return;
         }
+        // The last line before an explicit column break can temporarily
+        // spill into the next column while earlier wraps settle. Keep the
+        // original floor for an object tied to the start of that column.
+        if (
+          placeholders &&
+          columnStarts.has(key) &&
+          drawing.anchorUnit === 0 &&
+          drawing.source.flow.text_wrap === 0 &&
+          drawing.source.position?.relations?.[0] === 2 &&
+          drawing.source.position.relations[1] === 2 &&
+          anchorPages.has(key)
+        )
+          return;
         anchorPages.set(
           key,
           Math.max(anchorPages.get(key) ?? 0, reserved.reservations[index].pageOrdinal),

@@ -62,6 +62,47 @@ function fixture() {
   return { setting, paragraphs, flows, rows, drawings };
 }
 
+test('단 첫머리에 매단 어울림 개체가 일시적으로 넘쳐도 다음 쪽에 고정되지 않는다', () => {
+  const run = ({ columnBreak = true, horizontal = 2, unit = 0, fits = true } = {}) => {
+    const { drawings, paragraphs, flows } = fixture();
+    const drawing = drawings[0];
+    drawing.source.position.relations = [2, horizontal, 0, 2];
+    drawing.source.flow.text_wrap = 0;
+    drawing.anchorUnit = unit;
+    if (unit) paragraphs[0].text = '글\ufffc';
+    flows[0] = { ...flows[0], single_column: false, column_break: columnBreak };
+    const pages = [];
+    const result = layoutDrawingWrapBody(
+      drawings,
+      paragraphs,
+      ({ minimumRowPage }) => {
+        // The first pass with a reservation sends the last line of the preceding
+        // paragraph to the next column. Its final measured width can free that line.
+        const natural = pages.length === 1 || (!fits && pages.length > 0) ? 2 : 1;
+        const page = Math.max(natural, minimumRowPage?.(paragraphs[0]) ?? 0);
+        pages.push(page);
+        return { state: 'paginated', rows: [], page };
+      },
+      {
+        measure: () => 10,
+        placeholders: true,
+        paragraphFlows: flows,
+        resolveReservations: ({ page }) => ({
+          state: 'reserved',
+          reservations: [{ section: 0, hostParagraph: 0, drawingNode: 8, pageOrdinal: page }],
+        }),
+      },
+    );
+    assert.equal(result.state, 'paginated', result.error);
+    assert.equal(result.drawingWrapReservations[0].pageOrdinal, result.page);
+    return pages;
+  };
+  assert.deepEqual(run(), [1, 2, 1, 1]);
+  assert.deepEqual(run({ fits: false }), [1, 2, 2]);
+  for (const change of [{ columnBreak: false }, { horizontal: 3 }, { unit: 1 }])
+    assert.deepEqual(run(change), [1, 2, 2]);
+});
+
 test('drawing top-bottom flow excludes the full line without moving the source anchor', () => {
   const f = fixture(),
     before = structuredClone(f);

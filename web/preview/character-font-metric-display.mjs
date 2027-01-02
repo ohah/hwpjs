@@ -27,9 +27,9 @@ export function createCharacterFontMetricDisplay(content) {
         return height;
       return roundedMulDiv(height, relative, 100) ?? height;
     },
-    horizontalScale(id, text, unit) {
+    horizontalScale(id, text, unit, fallback = 1) {
       const ratio = value('ratio', id, text, unit);
-      return Number.isInteger(ratio) && ratio >= 50 && ratio <= 200 ? ratio / 100 : 1;
+      return Number.isInteger(ratio) && ratio >= 50 && ratio <= 200 ? ratio / 100 : fallback;
     },
     /** How far the letter stands below its line, as a part of its size. Above it is negative. */
     position(id, text, unit) {

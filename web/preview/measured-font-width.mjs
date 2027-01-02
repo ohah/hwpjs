@@ -331,6 +331,22 @@ export function printedBatangCell(format, sourceAt, shape) {
   return matches(sourceAt(shape.id, '가', 0)) && matches(sourceAt(shape.id, '0', 0));
 }
 
+// The Mac Viewer prints this external HFT with Batang advances. A mark
+// belongs here only when it inherits Hangul from the surrounding text.
+export function mediumBatangEm(format, source, shape, paragraph, ch) {
+  if (
+    source?.name !== '신명 중명조' ||
+    source.language !== 'hangul' ||
+    shape.bold !== false ||
+    shape.italic !== false ||
+    !externalHft(format, source)
+  )
+    return null;
+  if (/^[가-힣]$/.test(ch)) return hcrBatangWidth(ch);
+  if ((paragraph.tableCell && ch !== ' ') || paragraph.drawingText) return null;
+  return /^[.,()? ]$/.test(ch) ? hcrBatangWidth(ch) : null;
+}
+
 export function createMeasuredFontWidth(
   content,
   metrics = createCharacterFontMetricDisplay(content),
@@ -687,24 +703,21 @@ export function createMeasuredFontWidth(
       advance = documentCharacterAdvance(text, source);
     if (source?.name === 'HCI Poppy' && /^[0-9]$/.test(text) && plainHft(content.format, source))
       return pixels() * 0.55 || null;
-    if (
-      source?.name === '신명 중명조' &&
-      externalHft(content.format, source) &&
-      /^[가-힣]$/.test(text) &&
-      advance === 1 &&
-      !bold
-    ) {
+    const em = mediumBatangEm(content.format, source, shape, paragraph, text);
+    if (em !== null) {
       const ratio = metrics.horizontalScale(
         shape.id,
         glyph?.text ?? paragraph.text,
         glyph?.unit ?? unit,
+        Infinity,
       );
-      if (ratio < 1) {
-        // Compressed HFT syllables use whole 4-HWPUNIT steps both before
-        // and after scaling. Canvas still applies the horizontal scale once.
+      if (ratio <= 1) {
+        // Count 4-HWPUNIT steps. Only uncompressed glyphs round to the
+        // nearest step. Return the unscaled width for Canvas.
         const steps = Math.floor((pixels() * 75) / 4 + 1e-8);
-        const compressed = Math.floor(steps * ratio + 1e-8);
-        if (compressed > 0) return (compressed * 4) / 75 / ratio;
+        const scaled = steps * em * ratio;
+        const width = ratio === 1 && text !== ' ' ? Math.round(scaled) : Math.floor(scaled + 1e-8);
+        if (width > 0) return (width * 4) / 75 / ratio;
       }
     }
     if (advance !== null) return pixels() * (advance + bold) || null;
