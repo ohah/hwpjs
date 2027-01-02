@@ -23160,26 +23160,27 @@ function createParagraphBreakApi({ wasm, memory, check, uint, prefix, endAsCount
 }
 var init_paragraph_break_api = __esmMin((() => {}));
 // ../../js/character-shapes-wire.mjs
-/** HCS1 read-only resources; signed native height, not CSS pixels. */
-function decodeCharacterShapes(bytes) {
+/** HCS2 adds optional font spacing to HCS1's signed native height and style. */
+function decodeCharacterShapes(bytes, includeFontSpace = false) {
 	const fail = () => {
 		throw new Error("InvalidCharacterShapes");
 	};
 	if (!(bytes instanceof Uint8Array) || bytes.length < 8) return fail();
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	if (view.getUint32(0, true) !== 827540296) return fail();
+	if (view.getUint32(0, true) !== (includeFontSpace ? 844317512 : 827540296)) return fail();
 	const count = view.getUint32(4, true);
 	if (count > 1e6 || bytes.length !== 8 + count * 12) return fail();
 	let previous = -1;
 	return Array.from({ length: count }, (_, index) => {
 		const offset = 8 + index * 12, id = view.getUint32(offset, true), rawHeight = view.getInt32(offset + 4, true), flags = view.getUint32(offset + 8, true);
-		if (id <= previous || flags > 7 || !(flags & 1) && rawHeight !== 0) return fail();
+		if (id <= previous || flags > (includeFontSpace ? 31 : 7) || flags & 16 && !(flags & 8) || !(flags & 1) && rawHeight !== 0) return fail();
 		previous = id;
 		return {
 			id,
 			height: flags & 1 ? rawHeight : null,
 			bold: Boolean(flags & 2),
-			italic: Boolean(flags & 4)
+			italic: Boolean(flags & 4),
+			...flags & 8 ? { useFontSpace: Boolean(flags & 16) } : {}
 		};
 	});
 }
@@ -27439,8 +27440,9 @@ async function createExperimentalHwp5Editor(source, input, { distribution = fals
 			if (typeof query !== "function") return null;
 			return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(output(query).bytes));
 		},
-		characterShapes() {
+		characterShapes(options) {
 			check();
+			if (options?.includeFontSpace === true && typeof wasm.hwp5_edit_character_shapes_with_font_space === "function") return decodeCharacterShapes(output(() => wasm.hwp5_edit_character_shapes_with_font_space()).bytes, true);
 			if (typeof wasm.hwp5_edit_character_shapes !== "function") throw new Error("Hwp5CharacterShapesAbiUnavailable");
 			return decodeCharacterShapes(output(() => wasm.hwp5_edit_character_shapes()).bytes);
 		},
@@ -34100,12 +34102,14 @@ async function createHwpxEditor(source) {
 				wasm.hwpx_edit_output_free();
 			}
 		},
-		characterShapes() {
+		characterShapes(options) {
 			ready();
-			if (typeof wasm.hwpx_edit_character_shapes !== "function") throw new Error("HwpxCharacterShapesAbiUnavailable");
+			const withSpace = options?.includeFontSpace === true && typeof wasm.hwpx_edit_character_shapes_with_font_space === "function";
+			const read = withSpace ? wasm.hwpx_edit_character_shapes_with_font_space : wasm.hwpx_edit_character_shapes;
+			if (typeof read !== "function") throw new Error("HwpxCharacterShapesAbiUnavailable");
 			try {
-				if (!wasm.hwpx_edit_character_shapes()) throw memory.error();
-				return decodeCharacterShapes(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()));
+				if (!read()) throw memory.error();
+				return decodeCharacterShapes(memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()), withSpace);
 			} finally {
 				wasm.hwpx_edit_output_free();
 			}
