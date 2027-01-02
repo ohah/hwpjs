@@ -1,5 +1,9 @@
 # HWPX 차트의 명시 주 눈금선
 
+## 혼합 차트 보조축 검사
+
+`tests/canvas/hwpx-combo-fixture.py`의 오른쪽 축은 900부터 1700까지 200 간격으로 바깥 눈금을 지정합니다. `tests/canvas/hwpx-combo-preview.test.mjs`에서 Reader Worker가 전달한 두 가지 혼합 차트 모두 다섯 위치에 각각 한 번씩 오른쪽으로 눈금이 그려지는지 검사합니다. 이 검사는 합성 문서의 Canvas 좌표를 다룹니다. 실제 이중 축 문서를 한컴 뷰어와 대조한 결과는 별도로 확인해야 합니다.
+
 ## 원값과 표시 계약
 
 `chart_axis_values.Axis.major_tick_mark`는 기존 축 owner에서 읽는 선택적 `Field(TickMark)`입니다. `cross`/`in`/`none`/`out`을 구분하며 직접 child·namespace·중복·정수 node·할당자 정리는 기존 공통 계층을 재사용합니다. 미지 enum은 명시 오류, 원소 부재는 null, val 없는 원소는 value=null입니다. 저장 모델과 편집 권한을 만들지 않습니다.

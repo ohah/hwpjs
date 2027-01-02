@@ -383,11 +383,15 @@ for (const variant of ['dual', 'dual-reversed']) {
     const rightEdge = right[1] - 14.1;
     assert.ok(rightEdge > Math.max(...columns.map(({ args }) => args[0] + args[2])));
     const rightLabels = labels.filter(([, x]) => x === right[1]);
-    assert.ok(rightLabels.length > 2);
+    assert.equal(byId.get(3).major_tick_mark.value, 'out');
+    assert.deepEqual(
+      rightLabels.map(([text]) => Number(text)),
+      [900, 1100, 1300, 1500, 1700],
+    );
     for (const [text, , y] of rightLabels) {
       const value = Number(text);
       close(y, rightY(value));
-      const mark = calls.findIndex(
+      const marks = calls.filter(
         ({ name, stroke, args }, i) =>
           name === 'moveTo' &&
           stroke === '#868686' &&
@@ -397,8 +401,8 @@ for (const variant of ['dual', 'dual-reversed']) {
           Math.abs(calls[i + 1].args[0] - (rightEdge + 5)) < 1e-8 &&
           Math.abs(calls[i + 1].args[1] - rightY(value)) < 1e-8,
       );
-      // An upright axis is marked at its foot only.
-      assert.equal(mark >= 0, value === 900, `right tick at ${value}`);
+      // The fixture requests one outward mark per major tick on the right.
+      assert.equal(marks.length, 1, `right tick at ${value}`);
     }
   });
 }
