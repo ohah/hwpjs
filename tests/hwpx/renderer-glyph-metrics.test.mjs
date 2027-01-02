@@ -597,6 +597,30 @@ test('한컴 기호는 대체 모양으로 그려도 PDF에는 원문의 UTF-16 
   );
 });
 
+test('본문의 한컴 원숫자 0~9는 해당 기호로 그리되 PDF 글자와 위치는 원문을 따른다', (t) => {
+  const h = rendererFixture(t);
+  const painted = [];
+  h.raw.getTransform = () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+  h.raw.fillText = (text) => painted.push(text);
+  const layer = recordPageText(h.canvas.getContext('2d'));
+  const { c, p } = hancomSymbolFixture(0xf0288);
+  const source = Array.from({ length: 10 }, (_, i) => String.fromCodePoint(0xf0288 + i));
+  p.text = source.join('');
+  h.renderer.show(c);
+  while (h.frames.length) h.frames.shift()();
+  assert.ok(painted.join('').includes('⓪①②③④⑤⑥⑦⑧⑨'));
+  const letters = layer.runs().flatMap((r) => r.letters);
+  assert.deepEqual(
+    letters.map((q) => q.text),
+    source,
+  );
+  assert.deepEqual(
+    letters.map((q) => q.unit),
+    source.map((_, i) => 2 * i),
+  );
+  assert.equal(p.text, source.join(''));
+});
+
 test('HWPX에서 제어 하이픈과 입력 문자가 섞여도 제어 위치만 옮기고 숨긴다', async () => {
   const { displayRunText } = await import('../../web/preview/text-measurement.mjs');
   const events = [
@@ -735,6 +759,51 @@ test('명조 9pt 가로선과 이중선은 UTF-16 두 단위를 보존하고 폭
     assert.equal(!!createTextStyle(c, '9pt serif').displayGlyph(p, 0, 'text', p.text), count === 1);
     c.fontFaceMetadata[0].substitute = '기타';
     assert.equal(createTextStyle(c, '9pt serif').displayGlyph(p, 0, 'text', p.text), null);
+  }
+});
+
+test('명조 괘선의 오른쪽 모서리는 수평선과 같은 폭으로 위나 아래로 꺾인다', async () => {
+  const { canvasGlyphGeometry, paintCanvasGlyph } =
+    await import('../../web/preview/canvas-glyph-geometry.mjs');
+  for (const code of [0xf0808, 0xf080e]) {
+    const { c, p } = hancomSymbolFixture(0xf080f);
+    c.fontFaces[0].name = '명조';
+    Object.assign(c.fontFaceMetadata[0], { attributes: 0x42, defaultName: null });
+    p.text += String.fromCodePoint(code);
+    const ctx = context();
+    const segments = [];
+    ctx.fillRect = (...args) => segments.push(args);
+    const glyph = (unit) =>
+      canvasGlyphGeometry(
+        ctx,
+        createTextStyle(c, '10pt serif'),
+        p,
+        unit,
+        'text',
+        p.text.slice(unit, unit + 2),
+      );
+    const rule = glyph(0),
+      corner = glyph(2);
+    assert.equal(rule.width, corner.width);
+    assert.equal(Math.sign(corner.dots.turn), code === 0xf0808 ? 1 : -1);
+    paintCanvasGlyph(ctx, corner, 0, 0, () => assert.fail());
+    assert.equal(segments.length, 2);
+    const [horizontal, vertical] = segments;
+    assert.equal(horizontal[2], vertical[0] + vertical[2]);
+    assert.equal(horizontal[3], vertical[2]);
+    assert.equal(corner.metrics.actualBoundingBoxRight, horizontal[2]);
+    assert.ok(
+      Math.abs(Math.min(horizontal[1], vertical[1]) + corner.metrics.actualBoundingBoxAscent) <
+        1e-8,
+    );
+    assert.ok(
+      Math.abs(
+        Math.max(horizontal[1] + horizontal[3], vertical[1] + vertical[3]) -
+          corner.metrics.actualBoundingBoxDescent,
+      ) < 1e-8,
+    );
+    p.text = p.text.slice(2);
+    assert.equal(glyph(0).dots, undefined);
   }
 });
 

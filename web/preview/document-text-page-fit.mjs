@@ -77,6 +77,33 @@ export function plainDocumentTextInkHeight(row) {
   return textInkHeight(row, false);
 }
 
+// 빈 줄 다음에 더 큰 글자로 시작하는 문단의 첫 줄이 본문 아래 경계와
+// 정확히 맞닿으면 다음 쪽에서 시작한다. 표와 개체의 맞춤에는 관여하지 않는다.
+export function largerLineAtPageEdge(row, previous, column, cursor, bottom, required) {
+  return (
+    row.kind === 'text' &&
+    row.startUnit === 0 &&
+    row.textHeight === required &&
+    row.height > required &&
+    Math.abs(cursor + required - bottom) < 1e-7 &&
+    previous?.kind === 'text' &&
+    previous.referenceBoxes?.column === column &&
+    previous.section === row.section &&
+    previous.paragraph !== row.paragraph &&
+    previous.text === '' &&
+    previous.height > 0 &&
+    previous.textHeight > 0 &&
+    previous.textHeight < required &&
+    Math.abs(previous.y + previous.height - cursor) < 1e-7 &&
+    typeof row.text === 'string' &&
+    row.text.trim().length > 0 &&
+    !row.text.includes('\ufffc') &&
+    !row.positionedFragments &&
+    row.pageFitHeight === undefined &&
+    documentTextPageFitHeight(row) === required
+  );
+}
+
 export function hwp5ZeroAdvanceInkHeight(row) {
   if (row?.height !== 0 || row.paragraphShape?.spacingFormat !== 'hwp5' || !row.text) return null;
   const spacing = currentParagraphSpacing(row.paragraphShape);

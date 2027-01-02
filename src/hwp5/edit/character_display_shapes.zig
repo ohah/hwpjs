@@ -1,11 +1,12 @@
 //! Read-only display projection; original DocInfo remains authoritative.
 const std = @import("std");
 const info = @import("../docinfo/reader.zig");
-pub const Shape = struct { id: u32, height: i32, bold: bool, italic: bool, effects: @import("../../model/character_effect_flags.zig").Flags = .{}, outline_kind_raw: u3 = 0, strike_kind_raw: u3 = 0, strike_style_raw: u4 = 0, strike_color_raw: ?u32 = null, underline_kind_raw: u2 = 0, underline_style_raw: u4 = 0, underline_color_raw: u32 = 0, text_color_raw: u32 = 0, shade_color_raw: u32 = 0xffffffff, font_ids: [7]u16 = @splat(0), shadow: ?@import("../../model/character_shadow.zig").Value = null, font_metrics: @import("character_font_metrics.zig").Values = .{}, emphasis: @import("../../model/character_emphasis_mark.zig").Mark = .none };
+pub const Shape = struct { use_font_space: ?bool = null, id: u32, height: i32, bold: bool, italic: bool, effects: @import("../../model/character_effect_flags.zig").Flags = .{}, outline_kind_raw: u3 = 0, strike_kind_raw: u3 = 0, strike_style_raw: u4 = 0, strike_color_raw: ?u32 = null, underline_kind_raw: u2 = 0, underline_style_raw: u4 = 0, underline_color_raw: u32 = 0, text_color_raw: u32 = 0, shade_color_raw: u32 = 0xffffffff, font_ids: [7]u16 = @splat(0), shadow: ?@import("../../model/character_shadow.zig").Value = null, font_metrics: @import("character_font_metrics.zig").Values = .{}, emphasis: @import("../../model/character_emphasis_mark.zig").Mark = .none };
 
 /// 원시 모양의 기존 표시 투영만 공유한다. payload를 변경하지 않는다.
 pub fn fromRaw(id: u32, shape: info.CharShape) Shape {
     var output: Shape = .{ .id = id, .height = shape.size, .bold = shape.attributes & 2 != 0, .italic = shape.attributes & 1 != 0, .underline_kind_raw = shape.underlineKindRaw(), .underline_style_raw = shape.underlineStyleRaw(), .underline_color_raw = shape.underline_color, .text_color_raw = shape.text_color };
+    output.use_font_space = shape.attributes & (1 << 25) != 0;
     output.font_ids = shape.font_ids;
     output.font_metrics = @import("character_font_metrics.zig").Values.fromRaw(shape);
     output.outline_kind_raw = shape.outlineKindRaw();
@@ -65,6 +66,17 @@ fn allocationCase(a: std.mem.Allocator) !void {
     try std.testing.expectEqualDeep(@import("../../model/character_effect_flags.zig").Flags{}, result[0].effects);
     try std.testing.expectEqualDeep(@import("../../model/character_effect_flags.zig").Flags{ .emboss = true, .engrave = true, .superscript = true, .subscript = true }, result[1].effects);
 }
+test "HWP5 display shapes 글꼴 빈칸은 속성 비트 25에만 따른다" {
+    const a = std.testing.allocator;
+    var bytes = fixture();
+    std.mem.writeInt(u32, bytes[50..54], 1 << 25, .little);
+    std.mem.writeInt(u32, bytes[122..126], (1 << 24) | (1 << 26), .little);
+    const result = try read(a, &bytes, .{ .raw = 0x05000000 }, 2);
+    defer a.free(result);
+    try std.testing.expectEqual(@as(?bool, true), result[0].use_font_space);
+    try std.testing.expectEqual(@as(?bool, false), result[1].use_font_space);
+}
+
 test "HWP5 display shapes preserve raw height and flags with allocation failure" {
     try @import("../../testing/allocation_failures.zig").check(allocationCase, .{});
 }

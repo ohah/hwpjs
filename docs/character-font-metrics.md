@@ -10,6 +10,14 @@ HWP5/HWPX editor의 선택적 `characterFontMetrics()`는 `[{id,values:{ratio,sp
 
 HWP5 values의 각 필드는 숫자 7개입니다. 장평·상대 크기의 원래 unsigned 바이트와 자간·위치의 signed 바이트를 구분하며 명세 권장 범위를 벗어나도 임의로 clamp하지 않습니다. JSON 숫자 배열이 문자열로 바뀌지 않도록 projection에는 i16을 사용합니다. HWPX는 각 요소가 없으면 null, 존재하면 언어별 정수 또는 null 7개입니다. 빈 요소와 부재 요소, 명시적 0과 속성 부재를 구분합니다. schema default를 원문 값처럼 만들어 넣지 않습니다. HWPX 수치 파싱은 signed32 범위이며 범위 초과·중복 요소는 선택적 조회의 오류입니다.
 
+## 글꼴에 따른 빈칸
+
+`characterShapes({ includeFontSpace: true })`는 글자 모양별 `useFontSpace`를 읽습니다. HWP5는 글자 모양 속성의 비트 25, HWPX는 머리 정보 `charPr`에 붙은 네임스페이스 없는 같은 이름의 속성입니다. 명시된 거짓과 값이 없거나 해석할 수 없는 경우를 구분합니다. 부가 속성을 해석할 수 없어도 크기와 굵기는 유지합니다. 원본과 저장 방식은 그대로 둡니다.
+
+`hwp5_edit_character_shapes_with_font_space`와 `hwpx_edit_character_shapes_with_font_space`는 HCS2를 반환합니다. HCS1의 12바이트 행에서 플래그 3번 비트가 속성 유무, 4번이 참 여부입니다. 유무 비트가 꺼졌는데 값 비트만 켜진 행과 알 수 없는 비트는 거부합니다. 인자 없는 조회는 HCS1을 유지합니다. 확장 내보내기가 없는 엔진에서도 기존 조회를 사용합니다. 편집기에서 두 조회의 캐시를 분리하고 새 서식 적용과 실행 취소 시 같은 세대 기준으로 무효화합니다.
+
+2027년 1월 2일, 비교 대상 504쌍에서 XML의 글자 모양 29,481개와 HWP5 DocInfo의 글자 모양 레코드 29,196개를 별도 파서로 확인했습니다. 각각 143개와 138개가 참이었고, 값과 ID의 불일치는 없었습니다. 원본을 복구해야 하는 HWP 47·59·72번은 직접 조회가 거부되어 HWP5 합계에서 제외했습니다. [한컴 인쇄 대조](hancom-line-layout.md)에서 실측한 글꼴과 장평에 한해 빈칸 폭을 조절합니다.
+
 ## SSOT와 소유권
 
 HWP5 원시 CharShape 파서를 다시 구현하지 않습니다. 기존 현재 DocInfo materialization과 `character_display_shapes.zig`를 거쳐 `character_font_metrics.zig`가 scalar projection·직렬화를 소유합니다. HWPX 전용 모듈은 현재 편집 리소스를 적용한 헤더에서 같은 namespace의 직접 자식을 읽고 실제 리소스 ID 목록과 대조합니다. 기존 shape 조회에 새 XML 파싱 오류를 전파하지 않도록 선택적 경로를 분리합니다. 결과는 호출자 소유이며 중간 실패에도 해제합니다.

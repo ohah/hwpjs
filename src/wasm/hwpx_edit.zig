@@ -2186,11 +2186,17 @@ export fn hwpx_edit_paragraph_numbering_source() u32 {
     return 1;
 }
 export fn hwpx_edit_character_shapes() u32 {
+    return characterShapesOutput(false);
+}
+export fn hwpx_edit_character_shapes_with_font_space() u32 {
+    return characterShapesOutput(true);
+}
+fn characterShapesOutput(comptime include_font_space: bool) u32 {
     hwpx_edit_output_free();
     const session = if (active) |*value| value else return fail(error.EditorNotOpen);
     const shapes = @import("../hwpx/character_style_resources.zig").displayShapes(session) catch |err| return fail(err);
     defer a.free(shapes);
-    output = @import("character_shapes_wire.zig").encode(a, shapes) catch |err| return fail(err);
+    output = @import("character_shapes_wire.zig").encodeShapes(a, shapes, include_font_space) catch |err| return fail(err);
     return 1;
 }
 export fn hwpx_edit_font_faces() u32 {

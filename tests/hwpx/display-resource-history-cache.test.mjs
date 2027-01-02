@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDisplayResourceCache } from '../../web/preview/display-resource-cache.mjs';
+
+test('글꼴 빈칸을 포함한 조회는 기존 글자 모양 캐시와 분리해서 재사용한다', () => {
+  let calls = 0;
+  const editor = {
+    characterShapes(options) {
+      calls++;
+      return [{ id: 1, ...(options?.includeFontSpace && { useFontSpace: false }) }];
+    },
+  };
+  const cache = createDisplayResourceCache();
+  const view = cache.view(editor);
+  const options = { includeFontSpace: true };
+  assert.deepEqual(view.characterShapes(), [{ id: 1 }]);
+  view.characterShapes(options)[0].useFontSpace = true;
+  assert.deepEqual(view.characterShapes(options), [{ id: 1, useFontSpace: false }]);
+  assert.deepEqual(view.characterShapes(), [{ id: 1 }]);
+  assert.equal(calls, 2);
+  cache.beginRequest({ kind: 'format' }, { format: 'hwpx', editor, historyEnabled: false });
+  view.characterShapes(options);
+  view.characterShapes();
+  assert.equal(calls, 4);
+});
 function setup() {
   let version = 1,
     calls = 0,

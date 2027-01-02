@@ -4,6 +4,7 @@ import { placedTabContext } from './tab-line-context.mjs';
 import { isHardLineBreak } from './hard-line-break.mjs';
 import { alignPictureFragment } from './picture-fragment-alignment.mjs';
 import { paragraphLineOpening } from './paragraph-line-opening.mjs';
+import { paragraphMarginPixels } from './paragraph-geometry.mjs';
 import { selectPicturePageReservations } from './picture-page-selection.mjs';
 import { equationPaintAt } from './equation-render-content.mjs';
 import { paragraphLineProbeHeight } from './paragraph-line-probe-height.mjs';
@@ -53,6 +54,23 @@ export function measurePicturePageTextLine(
     return { state: 'unavailable', error: 'UnsupportedPictureLineNumberPrefix' };
   const selected = selectPicturePageReservations(line, pageOrdinal, reservations);
   if (selected === null) return { state: 'unavailable', error: 'InvalidPicturePageTextLine' };
+  // 첫 줄 들여쓰기의 기준은 표를 제외한 본문 왼쪽이다. 다음 줄과 충돌
+  // 판정에는 원래 표 너비를 쓰도록 현재 줄의 예약만 바꾼다.
+  const indent = paragraphMarginPixels(paragraph.paragraphShape?.indent);
+  if (startUnit === 0 && !numberPrefix && indent > 0) {
+    for (const [i, item] of selected.entries()) {
+      if (
+        item.leftBodyTable &&
+        item.section === paragraph.section &&
+        item.hostParagraph === paragraph.paragraph &&
+        item.rectangle
+      )
+        selected[i] = {
+          ...item,
+          rectangle: { ...item.rectangle, width: item.rectangle.width + indent },
+        };
+    }
+  }
   const equation = equationPaintAt(paragraph, startUnit);
   const owners = paragraph.equations?.filter((source) => source.unit === startUnit) ?? [];
   const object =

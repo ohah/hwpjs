@@ -119,6 +119,27 @@ function gothicAscii(format, source, text) {
     : source.metadata.attributes === 0x42 && info[0] === 2 && info[2] === 0 && info[3] === 0;
 }
 
+// Mac 한글 Viewer가 외부 고딕 HFT 대신 인쇄한 HCRDotum의 ASCII 폭.
+// 기존 영문 폭 표에 없는 기호만 보충한다.
+const gothicSigns = {
+  '!': 0.333,
+  '"': 0.339,
+  '#': 0.686,
+  $: 0.626,
+  '&': 0.761,
+  "'": 0.26,
+  '<': 0.6,
+  '=': 0.534,
+  '>': 0.6,
+  '@': 0.865,
+  '\\': 0.373,
+  '^': 0.562,
+  '`': 0.373,
+  '{': 0.372,
+  '|': 0.342,
+  '}': 0.372,
+};
+
 // These unembedded TTF faces print in HCRDotum in Mac Hancom Viewer.
 // A declared substitute or a different classification uses its own policy.
 export function usesKoPubDotum(format, source) {
@@ -566,6 +587,43 @@ export function createMeasuredFontWidth(
       gothicAscii(content.format, source, text)
     ) {
       const gulim = source.name === '굴림체';
+      if (
+        source.name === '고딕' &&
+        !paragraph.tableCell &&
+        !paragraph.drawingText &&
+        shape.height === 1000 &&
+        !shape.bold &&
+        !shape.italic &&
+        metrics.horizontalScale(shape.id, paragraph.text, unit) === 1 &&
+        metrics.spacingPercent(shape.id, paragraph.text, unit) === 0
+      ) {
+        const em = text === ' ' && shape.useFontSpace === true ? 0.3 : gothicSigns[text];
+        if (em !== undefined) {
+          const steps = Math.round((pixels() * 75 * em) / 4 + 1e-8);
+          if (steps > 0) return (steps * 4) / 75;
+        }
+      }
+      // 일반 빈칸과 글꼴 빈칸의 폭은 각각 0.5 em과 0.3 em이다.
+      // 인쇄할 때 장평을 적용한 폭을 4 HWPUNIT 단위로 반올림한다.
+      if (
+        source.name === 'KoPubWorld바탕체 Light' &&
+        !paragraph.tableCell &&
+        !paragraph.drawingText &&
+        shape.height === 1000 &&
+        !shape.bold &&
+        !shape.italic &&
+        metrics.horizontalScale(shape.id, paragraph.text, unit) === 0.95 &&
+        metrics.spacingPercent(shape.id, paragraph.text, unit) === 0
+      ) {
+        let advance = hcrDotumWidth(text);
+        if (text === ' ') advance = shape.useFontSpace === true ? 0.3 : 0.5;
+        else if (/^[①-⑳㉠-㉭]$/u.test(text)) advance = 0.97;
+        if (advance !== null) {
+          const steps = Math.round((pixels() * 75 * 0.95 * advance) / 4 + 1e-8);
+          // 실제 장평은 호출자가 적용한다.
+          if (steps > 0) return (steps * 4) / 75 / 0.95;
+        }
+      }
       const em = hcrDotumWidth(text) ?? (gulim ? (gulimMarks[text] ?? null) : null);
       if (
         (label || dotumStar || (gulim && !shape.bold)) &&

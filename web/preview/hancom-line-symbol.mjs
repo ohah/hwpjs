@@ -13,6 +13,9 @@ const SIGNS = new Map([
   [0xf0853, '”'],
   [0xf0854, '『'],
   [0xf0855, '』'],
+  // Standalone signs. Inside a compose control these codes are digit pieces
+  // with a different numbering, handled by compositionPlan instead.
+  ...[...'⓪①②③④⑤⑥⑦⑧⑨'].map((digit, index) => [0xf0288 + index, digit]),
   ...[...'한글과컴퓨터'].map((letter, index) => [0xf03ef + index, letter]),
 ]);
 // The end of a text, and the key that ends a line.
@@ -130,8 +133,12 @@ export function createHancomLineSymbol(content) {
     }
     const seal = code === 0xf012b;
     const doubleRule = code === 0xf0827;
+    const corner =
+      (code === 0xf0808 || code === 0xf080e) &&
+      unit >= 2 &&
+      paragraph.text.codePointAt(unit - 2) === 0xf080f;
     if (
-      (!seal && !doubleRule && code !== 0xf080f && code !== 0xf081c) ||
+      (!seal && !doubleRule && !corner && code !== 0xf080f && code !== 0xf081c) ||
       text !== String.fromCodePoint(code)
     )
       return null;
@@ -148,7 +155,10 @@ export function createHancomLineSymbol(content) {
       metadata = source?.metadata;
     if (doubleRule && !smallRule) return null;
     if (smallRule && source?.name !== '명조') return null;
-    const rule = smallRule || (code === 0xf080f && ['명조', '한양신명조'].includes(source?.name));
+    const rule =
+      smallRule ||
+      (code === 0xf080f && ['명조', '한양신명조'].includes(source?.name)) ||
+      (corner && source?.name === '명조');
     if (seal || rule || code === 0xf081c) {
       const simpleCell = paragraph.tableCell?.rowSpan === 1 && paragraph.tableCell.columnSpan === 1;
       if (
@@ -171,6 +181,9 @@ export function createHancomLineSymbol(content) {
         // In the two Hancom PDFs a run of 85 rules spans 411.35 pt at 10 pt.
         // Paint the adjoining marks continuously, without changing model units.
         const width = 0.484 * size.pixels;
+        // 연결한 괘선의 오른쪽 위·아래 모서리도 한 칸을 차지한다.
+        // 수평선은 칸의 가운데에서 수직선과 만난다.
+        const stroke = 0.042 * size.pixels;
         return {
           width,
           dots: {
@@ -179,8 +192,9 @@ export function createHancomLineSymbol(content) {
             step: 0,
             ...(doubleRule && { verticalStep: 0.135 * size.pixels }),
             top: (doubleRule ? 0.3925 : 0.46) * size.pixels,
-            size: 0.042 * size.pixels,
-            span: width,
+            size: stroke,
+            span: corner ? (width + stroke) / 2 : width,
+            ...(corner && { turn: (code === 0xf0808 ? 0.5 : -0.46) * size.pixels }),
           },
         };
       }

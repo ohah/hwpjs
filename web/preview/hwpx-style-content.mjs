@@ -23,7 +23,7 @@ export function attachHwpxStyles(editor, content, available) {
   content.characterShapesError = null;
   if (available) {
     try {
-      content.characterShapes = editor.characterShapes();
+      content.characterShapes = editor.characterShapes({ includeFontSpace: true });
     } catch (error) {
       content.characterShapesError = error.message;
     }

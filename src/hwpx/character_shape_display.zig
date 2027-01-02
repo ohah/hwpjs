@@ -3,7 +3,7 @@ const std = @import("std");
 const Tree = @import("xml_part_tree.zig").Tree;
 const uri = @import("document_xml.zig").head_uri;
 
-pub const Shape = struct { id: ?u32, height: ?i32, bold: bool = false, italic: bool = false, effects: @import("character_effect_flags.zig").Flags = .{}, outline: ?@import("character_outline_display.zig").Value = null, text_color: ?u32 = null, shade: ?@import("../model/shade_color.zig").Value = null, font_ids: ?@import("character_font_references.zig").Values = null, shadow: @import("../model/character_shadow.zig").Patch = .{}, emphasis: @import("../model/character_emphasis_mark.zig").Mark = .none };
+pub const Shape = struct { use_font_space: ?bool = null, id: ?u32, height: ?i32, bold: bool = false, italic: bool = false, effects: @import("character_effect_flags.zig").Flags = .{}, outline: ?@import("character_outline_display.zig").Value = null, text_color: ?u32 = null, shade: ?@import("../model/shade_color.zig").Value = null, font_ids: ?@import("character_font_references.zig").Values = null, shadow: @import("../model/character_shadow.zig").Patch = .{}, emphasis: @import("../model/character_emphasis_mark.zig").Mark = .none };
 
 pub fn read(a: std.mem.Allocator, tree: *const Tree, index: usize, attribute_limit: usize) !Shape {
     if (tree.part_kind != .header) return error.InvalidPartKind;
@@ -11,6 +11,13 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, index: usize, attribute_lim
     const element = tree.elements[index];
     if (!element.is(uri, "charPr")) return error.InvalidCharacterShapeElement;
     var result: Shape = .{ .id = null, .height = null };
+    // A malformed optional spacing hint must not hide the rest of the style.
+    if (try tree.attributeValue(a, index, "", "useFontSpace")) |raw| {
+        if (raw.toUtf8(a, attribute_limit)) |decoded| {
+            defer a.free(decoded);
+            result.use_font_space = @import("xml_values.zig").boolean(decoded) catch null;
+        } else |err| if (err == error.OutOfMemory) return err;
+    }
     result.effects = try @import("character_effect_flags.zig").read(tree, index);
     result.outline = try @import("character_outline_display.zig").read(a, tree, index, attribute_limit);
     // A shadow that cannot be read is not shown. It does not keep the letters from being shown.
@@ -55,6 +62,17 @@ pub fn read(a: std.mem.Allocator, tree: *const Tree, index: usize, attribute_lim
         }
     }
     return result;
+}
+
+test "HWPX character display 글꼴 빈칸은 값 없음 및 외부 속성을 구별한다" {
+    const a = std.testing.allocator;
+    const source = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head' xmlns:f='urn:foreign'><h:charPr useFontSpace='&#49;'/><h:charPr useFontSpace='false'/><h:charPr f:useFontSpace='1'/><h:charPr useFontSpace='2' height='1000'/></h:head>";
+    var tree = try @import("xml_part_tree.zig").parse(a, source, .header, null, 0, .{});
+    defer tree.deinit(a);
+    for ([_]?bool{ true, false, null, null }, 1..) |expected, i|
+        try std.testing.expectEqual(expected, (try read(a, &tree, i, 64)).use_font_space);
+    try std.testing.expectEqual(@as(?i32, 1000), (try read(a, &tree, 4, 64)).height);
+    try std.testing.expectEqualStrings(source, tree.source);
 }
 
 test "HWPX character display values preserve absence zero namespace and signed height" {

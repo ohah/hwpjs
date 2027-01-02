@@ -1,5 +1,7 @@
 import { paginateReservedBodyRows } from '../../web/preview/reserved-body-pagination.mjs';
 import { columnAnchorLines } from '../../web/preview/column-anchor-lines.mjs';
+import { columnSideTables } from '../../web/preview/column-side-tables.mjs';
+import { measurePicturePageTextLine } from '../../web/preview/picture-page-text-line.mjs';
 import { bodyRowSources } from '../../web/preview/body-row-sources.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -433,6 +435,108 @@ test('a paragraph-relative picture without a body limit starts at the anchor lin
     { ...picture, position: { ...picture.position, flags: [false, false, true, false] } },
   ])
     assert.equal(columnAnchorLines([paragraph], [other]).size, 0);
+});
+
+test('한 단에서는 별도 본문 그림이 있는 구역의 왼쪽 표 옆에서만 본문을 잇는다', () => {
+  const { paragraphs, picture, flows } = fixture();
+  const sourceGeometry = {
+    geometry: { treat_as_character: false, width_relative: 4, height_relative: 2 },
+    text_wrap: 0,
+    text_flow: 0,
+    flow_with_text: true,
+    allow_overlap: false,
+    vertical_relative: 2,
+    horizontal_relative: 2,
+    vertical_alignment: 0,
+    horizontal_alignment: 0,
+  };
+  const table = { section: 0, tableNode: 42, hostParagraph: 0, anchorUnit: 0, sourceGeometry };
+  paragraphs[0].text += '가나다';
+  const content = { paragraphs, paragraphFlows: flows, tables: [table], pictures: [picture] };
+  assert.deepEqual(columnSideTables(content), [table]);
+  for (const changes of [
+    { pictures: [] },
+    { pictures: [{ ...picture, section: 1 }] },
+    { paragraphs: [paragraphs[0], { ...paragraphs[1], tableCell: {} }] },
+    { paragraphs: [{ ...paragraphs[0], text: '\ufffc' }, paragraphs[1]] },
+    { tables: [{ ...table, sourceCaption: {} }] },
+    { tables: [{ ...table, anchorUnit: 1 }] },
+    { tables: [{ ...table, sourceGeometry: { ...sourceGeometry, horizontal_alignment: 2 } }] },
+  ])
+    assert.deepEqual(columnSideTables({ ...content, ...changes }), []);
+});
+
+test('표 옆 첫 줄 들여쓰기는 다음 줄과 원래 표 영역에 남지 않는다', () => {
+  const paragraph = {
+    section: 0,
+    paragraph: 0,
+    text: '가'.repeat(40),
+    paragraphShape: { indent: 1500 },
+  };
+  const table = {
+    section: 0,
+    hostParagraph: 0,
+    leftBodyTable: true,
+    pageOrdinal: 0,
+    rectangle: { x: 0, y: 0, width: 25, height: 80 },
+    flow: { textWrap: 0, textFlow: 0, outsideMargins: [0, 0, 0, 0] },
+  };
+  const before = structuredClone(table);
+  const line = (unit, source = table) =>
+    measurePicturePageTextLine(
+      paragraph,
+      unit,
+      { x: 0, y: 0, width: 120, height: 20 },
+      0,
+      [source],
+      () => ({ width: 8, height: 20 }),
+    );
+  const first = line(0);
+  assert.equal(first.state, 'available');
+  assert.equal(first.rows[0].x, 35);
+  assert.equal(line(first.rows[0].endUnit).rows[0].x, 25);
+  assert.equal(line(0, { ...table, hostParagraph: 1 }).rows[0].x, 25);
+  assert.deepEqual(table, before);
+});
+
+test('한 단에서 왼쪽 표와 별도 그림을 함께 피하고 다른 예약의 결합은 거부한다', () => {
+  const { rows, flows, paragraphs, picture, setting, measure } = fixture();
+  const table = {
+    section: 0,
+    drawingNode: 42,
+    hostParagraph: 0,
+    pageOrdinal: 0,
+    rectangle: { x: 0, y: 40, width: 15, height: 100 },
+    flow: { textWrap: 0, textFlow: 0, zOrder: 1, outsideMargins: [0, 0, 0, 0] },
+  };
+  const join = (leftBodyTable, replace = false) =>
+    paginateReservedBodyRows(
+      rows,
+      setting,
+      flows,
+      paragraphs,
+      [{ ...table, leftBodyTable }],
+      measure,
+      { x: 0, y: 0 },
+      (sources, current, layout, options) =>
+        paginateReservedPictureRows(
+          sources,
+          current,
+          layout,
+          [picture],
+          paragraphs,
+          measure,
+          replace ? { ...options, measurePositionedRow: () => null } : options,
+        ),
+    );
+  const result = join(true);
+  assert.equal(result.state, 'paginated');
+  const body = result.rows.filter((r) => r.kind === 'text');
+  assert.equal(rowLeft(body[0]), 15);
+  assert.equal(body.map((r) => r.text).join(''), paragraphs[1].text);
+  assert.equal(result.pictureReservations.length, 1);
+  assert.equal(join(false).error, 'InvalidReservedPictureFlow');
+  assert.equal(join(true, true).error, 'InvalidReservedPictureFlow');
 });
 
 test('a side table and a picture share one measure pass without losing either margin', () => {

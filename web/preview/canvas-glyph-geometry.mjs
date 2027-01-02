@@ -93,9 +93,16 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
         ctx.fill();
         return true;
       }
-      const { verticalStep = 0 } = geometry.dots;
+      const { verticalStep = 0, turn = 0 } = geometry.dots;
       for (let i = 0; i < count; i++)
         ctx.fillRect(px + left + i * step, py + top + i * verticalStep, span, size);
+      if (turn)
+        ctx.fillRect(
+          px + left + span - size,
+          py + top + (turn < 0 ? turn : size),
+          size,
+          Math.abs(turn),
+        );
       return true;
     }
     if (geometry.seal) return paintSeal(ctx, px, py, geometry.seal);
@@ -116,14 +123,14 @@ export function paintCanvasGlyph(ctx, geometry, x, y, paint) {
 
 function dottedInkMetrics({
   width,
-  dots: { count, left, top, size, step, span = size, verticalStep = 0 },
+  dots: { count, left, top, size, step, span = size, verticalStep = 0, turn = 0 },
 }) {
   return {
     width,
     actualBoundingBoxLeft: -left,
     actualBoundingBoxRight: left + (count - 1) * step + span,
-    actualBoundingBoxAscent: -top,
-    actualBoundingBoxDescent: top + (count - 1) * verticalStep + size,
+    actualBoundingBoxAscent: -(top + Math.min(0, turn)),
+    actualBoundingBoxDescent: top + (count - 1) * verticalStep + size + Math.max(0, turn),
   };
 }
 

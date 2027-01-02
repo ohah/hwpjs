@@ -12,7 +12,7 @@ import { isHardLineBreak } from './hard-line-break.mjs';
 import { pageFlowAnchorIdentity } from './page-flow-anchor-identity.mjs';
 import { positionedRowFragments, positionedRowOwnerMatches } from './positioned-row-fragments.mjs';
 import { isZeroAdvanceTextAnchor } from './row-geometry.mjs';
-import { hwp5ZeroAdvanceInkHeight } from './document-text-page-fit.mjs';
+import { hwp5ZeroAdvanceInkHeight, largerLineAtPageEdge } from './document-text-page-fit.mjs';
 import {
   pageRowFitHeight,
   pageRowRequiredHeight,
@@ -618,7 +618,13 @@ export function paginateBodyRows(
       if (
         fits &&
         !(aboveFoot && row.tableVerticalSource) &&
-        cursor + hiddenSpace + requiredHeight <= bottom
+        cursor + hiddenSpace + requiredHeight <= bottom &&
+        !(
+          current.columns.length === 1 &&
+          bottom === fullBottom &&
+          !hiddenSpace &&
+          largerLineAtPageEdge(row, result.at(-1), column, cursor, bottom, requiredHeight)
+        )
       )
         break;
       const hides = (candidate) =>

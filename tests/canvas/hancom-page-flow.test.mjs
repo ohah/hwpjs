@@ -60,6 +60,26 @@ const pages = (rows, flows) => {
   return result.rows.map((row) => [row.paragraph, row.kind, row.pageOrdinal, Math.round(top(row))]);
 };
 
+test('빈 줄 다음의 더 큰 첫 줄이 본문 하단과 정확히 만나면 다음 쪽에서 시작한다', () => {
+  for (const spacingFormat of ['hwpx', 'hwp5']) {
+    const page = ({ first = 60, blank = '', height = 10, startUnit = 0 } = {}) => {
+      const rows = [
+        line(0, first),
+        line(1, 20, height, blank),
+        { ...line(2, 30, 20, '제목'), startUnit, endUnit: startUnit + 2 },
+      ];
+      for (const r of rows) r.paragraphShape = { spacingFormat };
+      return pages(rows, [flow(0), flow(1), flow(2)]).at(-1)[2];
+    };
+    assert.equal(page(), 1);
+    assert.equal(page({ first: 59 }), 0);
+    assert.equal(page({ first: 61 }), 1);
+    assert.equal(page({ blank: '본문' }), 0);
+    assert.equal(page({ height: 20 }), 0);
+    assert.equal(page({ startUnit: 1 }), 0);
+  }
+});
+
 test('an inline table fits the paper even when the following line spacing extends past it', () => {
   const paragraph = {
     section: 0,

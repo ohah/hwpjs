@@ -207,6 +207,7 @@ export function resolveComponentWrapReservations(
       section: component.section,
       node: component.node,
       hostParagraph: component.paragraph ?? component.hostParagraph,
+      ...(component.source.leftBodyTable && { leftBodyTable: true }),
       pageOrdinal: placed.pageOrdinal,
       rectangle: placed.rectangle,
       ...(placed.offsetShifted && { offsetShifted: true }),

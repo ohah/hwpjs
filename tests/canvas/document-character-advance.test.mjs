@@ -1457,7 +1457,8 @@ test('외부 굴림체의 HCR Batang 대체와 KoPubWorld바탕체 Light는 확�
   const typeInfo = [0, 0, 3, 0, 0, 0, 0, 0, 0, 0];
   const xml = { format: 'hwpx', font, substitute, typeInfo: null };
   const binary = { attributes: 0x81, substitute: { kind: 1, name: 'HCR Batang' }, typeInfo: null };
-  const measure = (metadata, text = '한', family = name) => {
+  const measure = (metadata, text = '한', family = name, options = {}) => {
+    const { height = 1200, ratio = 100, spacing = 0, paragraph, ...style } = options;
     const fontFaces = ['hangul', 'latin', 'symbol', 'other'].map((language) => ({
       language,
       id: 0,
@@ -1467,9 +1468,20 @@ test('외부 굴림체의 HCR Batang 대체와 KoPubWorld바탕체 Light는 확�
       format: metadata.format ?? 'hwp5',
       fontFaces,
       characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      characterFontMetrics:
+        options.ratio === undefined
+          ? undefined
+          : [{ id: 1, values: { ratio: Array(7).fill(ratio), spacing: Array(7).fill(spacing) } }],
       fontFaceMetadata: fontFaces.map((face) => ({ ...face, ...metadata })),
     });
-    return resolve({ id: 1, height: 1200 }, { text }, 0, 'text', text, '16px serif');
+    return resolve(
+      { id: 1, height, ...style },
+      { text, ...paragraph },
+      0,
+      'text',
+      text,
+      `${height / 75}px serif`,
+    );
   };
   const gulim = { ...xml, font: { ...font, face: '굴림체' } };
   for (const face of [gulim, binary]) {
@@ -1502,6 +1514,27 @@ test('외부 굴림체의 HCR Batang 대체와 KoPubWorld바탕체 Light는 확�
       assert.equal(measure(metadata, text), 16 * em, text);
     assert.equal(measure({ ...metadata, defaultName: 'Other' }), 14.88);
     assert.equal(measure(metadata, '한', 'KoPubWorld바탕체_Pro Light'), 14.88);
+    const compressed = (ch, options) =>
+      measure(metadata, ch, name, { height: 1000, ratio: 95, ...options }) * 75 * 0.95;
+    for (const [ch, units] of [
+      ['한', 920],
+      ['①', 920],
+      ['㉡', 920],
+      [',', 244],
+      [' ', 476],
+    ])
+      assert.ok(Math.abs(compressed(ch, { useFontSpace: false }) - units) < 1e-6, ch);
+    assert.ok(Math.abs(compressed(' ', { useFontSpace: true }) - 284) < 1e-6);
+    for (const other of [
+      { ratio: 100 },
+      { spacing: 1 },
+      { height: 1200 },
+      { bold: true },
+      { italic: true },
+      { paragraph: { tableCell: {} } },
+      { paragraph: { drawingText: true } },
+    ])
+      assert.equal(compressed(' ', { ...other, useFontSpace: true }), compressed(' ', other));
   }
   for (const metadata of [
     { ...xml, font: { ...font, isEmbedded: '1' } },
@@ -1527,7 +1560,14 @@ test('분류가 고딕인 외부 고딕 HFT의 ASCII는 가변폭이고 한글�
     typeInfo: { familyType: 'FCAT_GOTHIC', weight: '0', proportion: '0' },
   };
   const bin = { attributes: 0x42, substitute: null, typeInfo: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
-  const width = (metadata, text, other = name) => {
+  const width = (
+    metadata,
+    text,
+    other = name,
+    printMetrics = false,
+    style = {},
+    paragraph = {},
+  ) => {
     const fontFaces = ['hangul', 'latin'].map((language, i) => ({
       language,
       id: 0,
@@ -1537,9 +1577,19 @@ test('분류가 고딕인 외부 고딕 HFT의 ASCII는 가변폭이고 한글�
       format: metadata.format ?? 'hwp5',
       fontFaces,
       characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
+      characterFontMetrics: printMetrics
+        ? [{ id: 1, values: { ratio: Array(7).fill(100), spacing: Array(7).fill(0) } }]
+        : undefined,
       fontFaceMetadata: fontFaces.map((face) => ({ ...face, ...metadata })),
     });
-    return resolve({ id: 1, height: 1000 }, { text }, 0, 'text', text, '10px serif');
+    return resolve(
+      { id: 1, height: 1000, ...style },
+      { text, ...paragraph },
+      0,
+      'text',
+      text,
+      printMetrics ? '13.333333333333334px serif' : '10px serif',
+    );
   };
   for (const meta of [xml, bin]) {
     for (const [text, em] of [
@@ -1551,6 +1601,24 @@ test('분류가 고딕인 외부 고딕 HFT의 ASCII는 가변폭이고 한글�
     ])
       assert.equal(width(meta, text), 10 * em, text);
     assert.equal(width(meta, 'n', '명조'), 5);
+    for (const [ch, units] of [
+      ['=', 536],
+      ['|', 344],
+      ['&', 760],
+      [' ', 500],
+    ])
+      assert.ok(Math.abs(width(meta, ch, name, true) * 75 - units) < 1e-6, ch);
+    assert.equal(width(meta, ' ', name, true, { useFontSpace: true }), 4);
+    for (const style of [{ bold: true }, { italic: true }, { height: 900 }])
+      assert.equal(
+        width(meta, ' ', name, true, { ...style, useFontSpace: true }),
+        width(meta, ' ', name, true, style),
+      );
+    for (const paragraph of [{ tableCell: {} }, { drawingText: true }])
+      assert.equal(
+        width(meta, ' ', name, true, { useFontSpace: true }, paragraph),
+        width(meta, ' ', name, true, {}, paragraph),
+      );
     assert.equal(width({ ...meta, defaultName: 'Gothic' }, 'n'), 5);
     assert.equal(width({ ...meta, substitute: { kind: 1, name: 'Other' } }, 'n'), 5);
   }

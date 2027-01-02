@@ -64,7 +64,7 @@ export function attachHwp5Styles(editor, preview, content, openError = null) {
   content.characterShapesError = openError;
   if (editor) {
     try {
-      content.characterShapes = editor.characterShapes();
+      content.characterShapes = editor.characterShapes({ includeFontSpace: true });
       content.characterShapesError = null;
     } catch (error) {
       content.characterShapesError = error.message;

@@ -1,6 +1,9 @@
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { bodyRowSources } from './body-row-sources.mjs';
-import { createReservedBodyCallbacks } from './reserved-body-callbacks.mjs';
+import {
+  canCombinePictureReservations,
+  createReservedBodyCallbacks,
+} from './reserved-body-callbacks.mjs';
 
 /**
  * The lines that come in know the size of every object that stands in them. The measure of the caller
@@ -60,7 +63,7 @@ export function paginateReservedBodyRows(
       },
     }),
     // Include the outer regions in a single pass around a table and its pictures.
-    ...(options.columnZones && {
+    ...(canCombinePictureReservations(options.columnZones, reservations) && {
       reservedBody: { reservations, rowY: options.rowY, callbacks },
     }),
     rowY: callbacks.rowY,

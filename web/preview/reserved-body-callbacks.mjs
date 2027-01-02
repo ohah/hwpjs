@@ -2,6 +2,14 @@ import { sharesOwnLine } from './object-own-line.mjs';
 import { measureReservedBodyRow } from './reserved-body-row.mjs';
 import { isPositionedBodySource } from './positioned-row-fragments.mjs';
 
+export function canCombinePictureReservations(columnZones, reservations) {
+  return (
+    Array.isArray(reservations) &&
+    (columnZones ||
+      (reservations.length > 0 && reservations.every((item) => item?.leftBodyTable === true)))
+  );
+}
+
 // A prefix rebuild has new row carriers. Only reuse the relative fragments
 // of a plain paragraph. Inline object sizes can depend on the prefix.
 function freeLine(cache, row, context, measure) {

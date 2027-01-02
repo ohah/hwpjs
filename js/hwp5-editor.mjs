@@ -647,8 +647,16 @@ export async function createExperimentalHwp5Editor(
       if (typeof query !== 'function') return null;
       return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(output(query).bytes));
     },
-    characterShapes() {
+    characterShapes(options) {
       check();
+      if (
+        options?.includeFontSpace === true &&
+        typeof wasm.hwp5_edit_character_shapes_with_font_space === 'function'
+      )
+        return decodeCharacterShapes(
+          output(() => wasm.hwp5_edit_character_shapes_with_font_space()).bytes,
+          true,
+        );
       if (typeof wasm.hwp5_edit_character_shapes !== 'function')
         throw new Error('Hwp5CharacterShapesAbiUnavailable');
       return decodeCharacterShapes(output(() => wasm.hwp5_edit_character_shapes()).bytes);

@@ -1,6 +1,7 @@
 // Header and table attribute values only. The owning native session remains authoritative.
 const HEADER_READS = new Set([
   'characterShapes',
+  'characterShapes:fontSpace',
   'characterUnderlines',
   'characterUnderlineStyles',
   'characterStrikes',
@@ -188,14 +189,19 @@ export function createDisplayResourceCache(given) {
             if (!HEADER_READS.has(key)) return method.bind(editor);
             return (...args) => {
               if (owner !== editor) throw new Error('StaleDisplayResourceOwner');
-              if (args.length) return method.apply(editor, args);
+              const fontSpace =
+                key === 'characterShapes' &&
+                args.length === 1 &&
+                args[0]?.includeFontSpace === true;
+              if (args.length && !fontSpace) return method.apply(editor, args);
+              const id = fontSpace ? 'characterShapes:fontSpace' : key;
               try {
-                if (!values.has(key)) {
-                  const known = given && untouched ? opened.get(key) : undefined;
-                  values.set(key, known ?? structuredClone(method.call(editor)));
-                  if (untouched) opened.set(key, values.get(key));
+                if (!values.has(id)) {
+                  const known = given && untouched ? opened.get(id) : undefined;
+                  values.set(id, known ?? structuredClone(method.apply(editor, args)));
+                  if (untouched) opened.set(id, values.get(id));
                 }
-                return structuredClone(values.get(key));
+                return structuredClone(values.get(id));
               } catch (error) {
                 failed = true;
                 invalidate();

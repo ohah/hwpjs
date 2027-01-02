@@ -1,7 +1,10 @@
 import { columnAnchorLines, columnOwner, columnPictureBreaks } from './column-anchor-lines.mjs';
 import { paginateBodyRows } from './page-row-flow.mjs';
 import { bodyRowSources } from './body-row-sources.mjs';
-import { createReservedBodyCallbacks } from './reserved-body-callbacks.mjs';
+import {
+  canCombinePictureReservations,
+  createReservedBodyCallbacks,
+} from './reserved-body-callbacks.mjs';
 import { picturePageReservations } from './picture-page-reservations.mjs';
 import { pictureCaptionPageFit } from './picture-caption-page-fit.mjs';
 
@@ -40,8 +43,7 @@ export function paginateReservedPictureRows(
     maxIterations < 1 ||
     maxIterations > 1000 ||
     (reservedBody
-      ? !options.columnZones ||
-        !Array.isArray(reservedBody.reservations) ||
+      ? !canCombinePictureReservations(options.columnZones, reservedBody.reservations) ||
         typeof options.measurePositionedRow !== 'function' ||
         reservedBody.callbacks?.measurePositionedRow !== options.measurePositionedRow ||
         reservedBody.callbacks.rowY !== options.rowY

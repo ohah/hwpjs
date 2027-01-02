@@ -1330,14 +1330,20 @@ export async function createHwpxEditor(source) {
         wasm.hwpx_edit_output_free();
       }
     },
-    characterShapes() {
+    characterShapes(options) {
       ready();
-      if (typeof wasm.hwpx_edit_character_shapes !== 'function')
-        throw new Error('HwpxCharacterShapesAbiUnavailable');
+      const withSpace =
+        options?.includeFontSpace === true &&
+        typeof wasm.hwpx_edit_character_shapes_with_font_space === 'function';
+      const read = withSpace
+        ? wasm.hwpx_edit_character_shapes_with_font_space
+        : wasm.hwpx_edit_character_shapes;
+      if (typeof read !== 'function') throw new Error('HwpxCharacterShapesAbiUnavailable');
       try {
-        if (!wasm.hwpx_edit_character_shapes()) throw memory.error();
+        if (!read()) throw memory.error();
         return decodeCharacterShapes(
           memory.copy(wasm.hwpx_edit_output_ptr(), wasm.hwpx_edit_output_len()),
+          withSpace,
         );
       } finally {
         wasm.hwpx_edit_output_free();

@@ -1,11 +1,11 @@
-/** HCS1 read-only resources; signed native height, not CSS pixels. */
-export function decodeCharacterShapes(bytes) {
+/** HCS2 adds optional font spacing to HCS1's signed native height and style. */
+export function decodeCharacterShapes(bytes, includeFontSpace = false) {
   const fail = () => {
     throw new Error('InvalidCharacterShapes');
   };
   if (!(bytes instanceof Uint8Array) || bytes.length < 8) return fail();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(0, true) !== 0x31534348) return fail();
+  if (view.getUint32(0, true) !== (includeFontSpace ? 0x32534348 : 0x31534348)) return fail();
   const count = view.getUint32(4, true);
   if (count > 1000000 || bytes.length !== 8 + count * 12) return fail();
   let previous = -1;
@@ -14,13 +14,20 @@ export function decodeCharacterShapes(bytes) {
       id = view.getUint32(offset, true),
       rawHeight = view.getInt32(offset + 4, true),
       flags = view.getUint32(offset + 8, true);
-    if (id <= previous || flags > 7 || (!(flags & 1) && rawHeight !== 0)) return fail();
+    if (
+      id <= previous ||
+      flags > (includeFontSpace ? 31 : 7) ||
+      (flags & 16 && !(flags & 8)) ||
+      (!(flags & 1) && rawHeight !== 0)
+    )
+      return fail();
     previous = id;
     return {
       id,
       height: flags & 1 ? rawHeight : null,
       bold: Boolean(flags & 2),
       italic: Boolean(flags & 4),
+      ...(flags & 8 ? { useFontSpace: Boolean(flags & 16) } : {}),
     };
   });
 }
