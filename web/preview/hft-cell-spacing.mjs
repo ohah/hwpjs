@@ -334,14 +334,15 @@ function myeongjoFamily(format, source, englishName = 'HY Sinmyeongjo') {
   );
 }
 
-// The two faces share a name, but only the Latin TTF names a substitute.
-// In the Viewer PDF, syllables use HCRBatang and ASCII uses HCRDotum.
+// The faces share a name. In the Viewer PDF the HFT syllables use HCRBatang
+// and the TTF ASCII and one dot leader use HCRDotum.
 export function humanMyeongjoWidth(format, sourceAt, source, shape, ch) {
+  const leader = ch === '․' && source?.language === 'other' && shape.bold === false;
   if (
     source?.name !== '휴먼명조' ||
     shape.italic !== false ||
     typeof shape.bold !== 'boolean' ||
-    (source.language !== 'hangul' && source.language !== 'latin')
+    (source.language !== 'hangul' && source.language !== 'latin' && !leader)
   )
     return null;
   const hangul = source.language === 'hangul' ? source : sourceAt(shape.id, '가', 0);
@@ -351,10 +352,11 @@ export function humanMyeongjoWidth(format, sourceAt, source, shape, ch) {
     latin?.name !== '휴먼명조' ||
     !plainHft(format, hangul) ||
     !myeongjoFamily(format, hangul, 'Human Myeongjo') ||
-    !latinHumanSubstitute(format, latin)
+    !latinHumanSubstitute(format, latin) ||
+    (leader && !latinHumanSubstitute(format, source))
   )
     return null;
-  return hcrDotumWidth(ch);
+  return leader ? 0.288 : hcrDotumWidth(ch);
 }
 
 function latinHumanSubstitute(format, { name, metadata }) {

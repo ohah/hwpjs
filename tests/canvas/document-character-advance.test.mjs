@@ -1899,13 +1899,15 @@ test('본문과 셀의 휴먼명조 HFT와 한컴바탕을 지정한 영문 TTF�
             substitute: { name: '한컴바탕', kind: 1 },
           },
     };
-    const measure = (ko = hangul.metadata, en = latin.metadata) => {
+    const other = { ...latin, language: 'other' };
+    const measure = (ko = hangul.metadata, en = latin.metadata, mark = other.metadata) => {
       const width = createMeasuredFontWidth({
         format,
-        fontFaces: [hangul, latin],
+        fontFaces: [hangul, latin, other],
         fontFaceMetadata: [
           { ...hangul, ...ko },
           { ...latin, ...en },
+          { ...other, ...mark },
         ],
         characterFontReferences: [{ id: 1, fontIds: Array(7).fill(0) }],
       });
@@ -1944,6 +1946,15 @@ test('본문과 셀의 휴먼명조 HFT와 한컴바탕을 지정한 영문 TTF�
     );
     assert.equal(spacing.width, 972 / 75);
     assert.equal(spacing.advance, 876 / 75);
+    assert.equal(cell('․'), 16 * 0.288);
+    assert.equal(cell('․', false, null), 16 * 0.288);
+    assert.notEqual(cell('․', true), 16 * 0.288);
+    assert.notEqual(cell('·'), 16 * 0.288);
+    assert.notEqual(
+      measure(undefined, undefined, { ...other.metadata, substitute: null })('․'),
+      16 * 0.288,
+    );
+    assert.notEqual(measure(undefined, { ...latin.metadata, substitute: null })('․'), 16 * 0.288);
     assert.equal(cell('가', false, null, true), 16);
     assert.equal(
       measure(undefined, { ...latin.metadata, substitute: null })('가', false, null),
