@@ -6393,7 +6393,7 @@ export function createCanvasEditor({
           }
           committed = paragraph.text;
           input.value = committed;
-          renderer.preview(null);
+          clearDraft();
           const unit = snapUnit(committed, Math.min(next.unit ?? 0, committed.length));
           setSelection({ ...target, unit }, { ...target, unit });
           reveal();

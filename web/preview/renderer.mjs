@@ -4587,12 +4587,8 @@ export function createRenderer(
     },
     formula: (point) => formulaAtParagraph(content, point),
     preview(value) {
-      // Nothing was drafted, and nothing is now. The pages show the saved text already.
-      if (!value && draft === null && !projectionDeferred) {
-        layoutGeneration++;
-        schedule();
-        return;
-      }
+      // An explicit preview(null) also refreshes a caller's mutable model.
+      // Acknowledgements of already published content use clearDraft instead.
       if (value && patchDraft(value)) return;
       draft = value;
       try {
