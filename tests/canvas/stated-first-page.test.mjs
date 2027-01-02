@@ -75,6 +75,82 @@ test('a high cell goes on without text, and its text stays on the first page', (
   assert.ok(2 + 3 + row.y + 10 <= first.end - 3 + 1e-6);
 });
 
+test('반복 제목 아래 저장된 경계가 마지막 글줄을 가르면 온전히 들어가는 행을 유지한다', () => {
+  const cells = [0, 1].map((row) => ({
+    row,
+    column: 0,
+    rowSpan: 1,
+    columnSpan: 1,
+    listNode: row + 1,
+    paragraphs: [row + 1],
+  }));
+  const measured = {
+    state: 'measured',
+    grid: {
+      height: 84,
+      rows: [40, 40],
+      cells: cells.map(({ listNode, row }) => ({
+        listNode,
+        x: 0,
+        y: 2 + row * 40,
+        width: 60,
+        height: 40,
+      })),
+    },
+    flows: new Map(
+      cells.map(({ listNode }) => [
+        listNode,
+        {
+          height: 34,
+          rows: [0, 20].map((y) => ({
+            kind: 'text',
+            section: 0,
+            paragraph: listNode,
+            text: '두 줄',
+            y,
+            height: 14,
+            textHeight: 10,
+            textTop: 0,
+          })),
+        },
+      ]),
+    ),
+  };
+  function first({ part = 28, headerHeight = 10, noAdjust = false, room = 48 } = {}) {
+    const table = {
+      section: 0,
+      tableNode: 9,
+      rows: 2,
+      columns: 1,
+      cells,
+      pagination: { page_break: 'cell', no_adjust: noAdjust },
+      stated: { height: part + headerHeight, number: () => 1 },
+    };
+    const cuts = planPageableCellCuts(table, measured, 60, {
+      firstCapacity: room,
+      headerHeight,
+      origin: { x: 0, y: 0 },
+      padding: 3,
+      frameInsets: { top: 2, bottom: 2 },
+      repeatedMargins: { top: 2, bottom: 2 },
+    });
+    assert.equal(cuts.state, 'planned', cuts.error);
+    const end = cuts.fragments[0].end;
+    const lastStart = 2 + 3 + (cuts.measured ?? measured).flows.get(1).rows[1].y;
+    return { end, lastStart };
+  }
+  // The last line occupies [25,35]. The row ends at 42.
+  assert.deepEqual(first(), { end: 42, lastStart: 25 });
+  for (const options of [{ part: 20 }, { headerHeight: 0 }, { noAdjust: true }, { room: 37 }]) {
+    const { end, lastStart } = first(options);
+    near(end, 2 + (options.part ?? 28) - 3);
+    assert.ok(lastStart >= end, JSON.stringify(options));
+  }
+  cells[0].paragraphs.push(3);
+  measured.flows.get(1).rows[1].paragraph = 3;
+  near(first().end, 2 + 28 - 3);
+});
+
 test('rounding the first table edge does not lift centered text out of the following row', () => {
   // The XML measurement and the stated height differ by one floating point step.
   const top = 1.88,

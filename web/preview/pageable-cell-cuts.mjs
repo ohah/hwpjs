@@ -238,11 +238,51 @@ function toldFirstEnd(table, measured, capacity, options, ruled) {
     first = ruled.firstPageSkipped || ruled.pageOffsets?.[0] > 0 ? 0 : ruled.fragments[0].end;
   if (end + repeatedMargins.bottom > firstCapacity + 1 || first - end > NEARBY) return null;
   if (
+    headerHeight > 0 &&
+    table.pagination?.page_break === 'cell' &&
+    table.pagination.no_adjust === false &&
+    first > end &&
+    cutsLastWrap(table, measured, options, end, first)
+  )
+    return null;
+  if (
     fixedMergedRows(table, measured, options) &&
     completesMergedRow(table, measured, part, first - top)
   )
     return null;
   return end;
+}
+
+// After the repeated header is reserved, a saved first height can land in
+// the ink of a wrapped line. Keep a complete row only when the ordinary
+// cut already fits it. A break in the space between lines remains valid.
+function cutsLastWrap(table, measured, options, end, first) {
+  const padding = resolveTablePadding(table, options.padding);
+  if (padding == null) return false;
+  return table.cells.some((cell, index) => {
+    if (cell.rowSpan !== 1) return false;
+    const box = measured.grid.cells[index],
+      top = box.y - options.origin.y;
+    if (top >= end || top + box.height > first + EPSILON || top + box.height <= end) return false;
+    const flow = measured.flows.get(cell.listNode);
+    if (!flow || flow.boxes?.length || anchored(flow)) return false;
+    const last = flow.rows.at(-1),
+      previous = flow.rows.at(-2);
+    if (
+      last?.kind !== 'text' ||
+      previous?.kind !== 'text' ||
+      !Number.isInteger(last.paragraph) ||
+      last.paragraph !== previous.paragraph ||
+      !last.text ||
+      last.inlineTables?.length
+    )
+      return false;
+    // A cell cut through its contents is aligned to the top by raiseText.
+    const insets = tableCellInsets(padding, cell),
+      start = top + insets.top + last.y - flow.rows[0].y,
+      limit = end - insets.bottom;
+    return start + EPSILON < limit && limit < start + tableCellRowInk(last) - EPSILON;
+  });
 }
 
 /** The space below the last line of a page stays behind with that page, as far as there is room. */
