@@ -1,5 +1,11 @@
 # 할당 실패 검증
 
+## HWPX 글자 크기 변경
+
+2027년 1월 2일 Debug 검사에서 `character_size_patch.zig`의 직접 실패 주입이 `NondeterministicMemoryUsage`로 끝났습니다. Zig가 기준 실행으로 정한 할당 지점에 도달하기 전에 콜백이 성공을 반환한 경우입니다. 테스트의 호출부를 아래 공통 검사로 바꿨습니다. 인용부호와 주석을 유지한 변경, 높이의 기본값 생략, 높이 0 삽입, 원문 보존 단언을 그대로 실행합니다. 변경 후 집중 검사 4건을 통과했고 같은 실행 파일로 25회 반복했습니다. 반복 실행은 고유 테스트 수에 더하지 않습니다.
+
+## 공통 검사 방식
+
 `src/testing/allocation_failures.zig`는 별도 safety-enabled DebugAllocator를 소유하고 종료 시 누수를 검사합니다. 실제 할당기의 정상 resize/remap 경로를 checked control로 먼저 실행하고, 실패 주입은 `no_resize_allocator.zig`의 allocate/copy/free 대체 경로에 std의 `checkAllAllocationFailures`를 적용합니다. 이 결정적 경로의 모든 alloc 실패 지점·OOM 삼킴·비결정적 할당을 검사하며 실패 지점 수를 샘플링하거나 줄이지 않습니다. 실제 할당기의 정상 성공 경로를 대체 경로 검사로 바꾸지 않습니다.
 
 대형 실파일의 일반 실행에는 `src/testing/checked_allocator.zig`의 run을 사용합니다. 이 모듈이 safety-enabled 무추적 Debug 타입을 단일 소유하며 실패 주입 도우미도 같은 타입을 재사용합니다. run은 callback 성공/오류 뒤 allocator를 해제하고 누수가 있으면 TestAllocatorLeak, 없으면 원래 callback 오류를 전달합니다. 일반 실행을 실패 주입 전수 실행으로 잘못 표시하지 않습니다.

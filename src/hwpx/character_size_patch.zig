@@ -19,7 +19,7 @@ test "HWPX character size patch preserves quotes defaults and allocation failure
     const input = "<h:head xmlns:h='http://www.hancom.co.kr/hwpml/2011/head'><h:charPr id='9' height = '1000' opaque='keep'><h:bold/><!--keep--></h:charPr><h:charPr id='10'/></h:head>";
     var tree = try @import("xml_part_tree.zig").parse(a, input, .header, null, 0, .{});
     defer tree.deinit(a);
-    try std.testing.checkAllAllocationFailures(a, struct {
+    try @import("../testing/allocation_failures.zig").check(struct {
         fn run(allocator: std.mem.Allocator, source: *const Tree) !void {
             const output = try write(allocator, source, 1, 2400, 4096);
             defer allocator.free(output);
