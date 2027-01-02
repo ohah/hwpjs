@@ -597,6 +597,71 @@ test('한컴 기호는 대체 모양으로 그려도 PDF에는 원문의 UTF-16 
   );
 });
 
+test('겹침 글자를 한 칸에 그리고 PDF에 조각과 명시한 사각 틀을 한 번만 기록한다', (t) => {
+  const h = rendererFixture(t);
+  const painted = [];
+  h.raw.getTransform = () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+  h.raw.fillText = (text) => painted.push(text);
+  const layer = recordPageText(h.canvas.getContext('2d'));
+  const c = simple();
+  const p = c.paragraphs[0];
+  c.paragraphFlows = [
+    {
+      section: 0,
+      paragraph: 0,
+      host: 'body',
+      top_level: true,
+      single_column: true,
+      page_break: false,
+      column_break: false,
+      column_declaration: null,
+    },
+  ];
+  c.pageSettings = [
+    {
+      section_ordinal: 0,
+      width: 45000,
+      height: 60000,
+      orientation: 'widely',
+      gutter_type: 'left_only',
+      duplicate_margins: 0,
+      margin: { left: 1500, right: 1500, top: 1500, bottom: 1500, gutter: 0, header: 0, footer: 0 },
+    },
+  ];
+  const pieces = String.fromCodePoint(0xf02ba, 0xf02c3);
+  // The last marker is unowned. Neither that nor the empty control is text.
+  p.text = '\ufffc'.repeat(6) + '끝';
+  p.compositions = [
+    [pieces, 'CHAR'],
+    ['③', 'CHAR'],
+    ['1', 'SHAPE_RECTANGLE'],
+    ['2', 'SHAPE_REVERSAL_RECTANGLE'],
+    ['', 'CHAR'],
+  ].map(([text, frame], unit) => ({
+    unit,
+    text,
+    frame,
+    sizeSteps: -3,
+    overlap: frame === 'CHAR',
+  }));
+  h.renderer.show(c);
+  while (h.frames.length) h.frames.shift()();
+  assert.ok(h.output.pages?.length, h.output.pageLayoutError);
+  assert.deepEqual(painted, ['10', '③', '1', '2', '끝']);
+  const letters = layer.runs().flatMap((r) => r.letters);
+  assert.deepEqual(
+    letters.map(({ text, unit }) => [text, unit]),
+    [
+      [pieces, 0],
+      ['③', 1],
+      ['□1', 2],
+      ['■2', 3],
+      ['끝', 6],
+    ],
+  );
+  assert.ok(letters.every((letter) => letter.width > 0));
+});
+
 test('본문의 한컴 원숫자 0~9는 해당 기호로 그리되 PDF 글자와 위치는 원문을 따른다', (t) => {
   const h = rendererFixture(t);
   const painted = [];

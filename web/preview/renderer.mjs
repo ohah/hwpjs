@@ -295,6 +295,7 @@ import { createOlePreviews } from './ole-previews.mjs';
 import { createMasterPageUnderlay } from './master-page-underlay.mjs';
 import { paintPageNumberGlyphs } from './page-number-glyphs.mjs';
 import { pageTextLayer } from './page-text-layer.mjs';
+import { compositionAt, compositionCopyText } from './character-composition-content.mjs';
 import { checkBoxProxyBoxes, hitCheckBoxProxy } from './checkbox-proxy-geometry.mjs';
 import { paintCheckBoxProxy } from './checkbox-proxy-paint.mjs';
 import { rowPageClipContains } from './row-page-clip.mjs';
@@ -2010,11 +2011,15 @@ export function createRenderer(
               )
             )
               continue;
-            // On a page Hangul shows nothing in the place of an object, and what cannot be drawn has a
-            // box of its own.
+            // A known composition owns the placeholder as one printed letter.
+            // Suppress only the unresolved object mark or a line already drawn.
+            const objectMark =
+              row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc';
+            const composition =
+              objectMark && text === '◇' ? compositionAt(paragraph, start.unit) : null;
             const paintedLine =
-              row.text.slice(start.unit - row.startUnit, end.unit - row.startUnit) === '\ufffc' &&
-              ((text === '◇' && layout.pages?.length > 0 && !pictureCell) ||
+              objectMark &&
+              ((text === '◇' && !composition && layout.pages?.length > 0 && !pictureCell) ||
                 paintedLineAnchors.has(picturePositionKey(row.section, row.paragraph, start.unit)));
             const checkBoxKey = checkBoxPositionKey(row.section, row.paragraph, start.unit);
             const checkBox = inlineCheckBoxes.get(checkBoxKey);
@@ -2106,6 +2111,7 @@ export function createRenderer(
                 'text',
                 text,
               );
+              if (composition && !geometry.composed) continue;
               if (
                 pictureCell &&
                 (geometry.seal || geometry.dots || geometry.boxed || geometry.composed)
@@ -2156,7 +2162,7 @@ export function createRenderer(
                 );
               else
                 textLayer?.inline(
-                  text,
+                  composition ? compositionCopyText(composition) : text,
                   x,
                   glyphY,
                   end.x - start.x,

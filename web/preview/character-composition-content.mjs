@@ -46,3 +46,13 @@ function readCompositions(editor, section) {
 
 export const compositionAt = (paragraph, unit) =>
   paragraph?.compositions?.find((item) => item.unit === unit) ?? null;
+
+/** A composition occupies one source unit. Keep its original characters,
+ * including both halves of a Hancom number. An explicit square is separate
+ * from those pieces and is read before its contents in the Viewer PDF. */
+export function compositionCopyText({ text, frame }) {
+  if (!text) return '';
+  if (frame === 'SHAPE_RECTANGLE') return '□' + text;
+  if (frame === 'SHAPE_REVERSAL_RECTANGLE') return '■' + text;
+  return text;
+}
