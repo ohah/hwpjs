@@ -34,9 +34,62 @@ test('PDF는 대각선 이름표의 좌표와 글자별 폭을 두고 복사할 
   const label = draw(Math.SQRT1_2, -Math.SQRT1_2);
   assert.equal(label.match(/ActualText/g)?.length, 1);
   assert.match(label, /\/ActualText <FEFFD56DBAA900200031> >> BDC\n/);
-  assert.match(label, /0\.707 0\.707 -0\.707 0\.707 .* Tm\n\[<0001><0002><0003><0004>\] TJ\nEMC\n/);
+  assert.match(
+    label,
+    /0\.707107 0\.707107 -0\.707107 0\.707107 .* Tm\n\[<0001><0002><0003><0004>\] TJ\nEMC\n/,
+  );
   assert.doesNotMatch(draw(1, 0), /ActualText|EMC/);
   assert.doesNotMatch(draw(0, 1), /ActualText|EMC/);
+});
+test('같은 표 행의 미세한 좌표 오차는 줄의 시작점을 분리하지 않는다', () => {
+  const layer = recordPageText(context());
+  layer.letter('가', 10.00001, 20.00001, 12, 12);
+  layer.letter('나', 80.00002, 19.99999, 12, 12);
+  const ops = createPdfText().page(layer.runs(), {
+    width: 100,
+    height: 100,
+    pixelWidth: 100,
+    pixelHeight: 100,
+  });
+  assert.deepEqual(ops.match(/^.* Tm$/gm), ['1 0 0 1 10 69.8 Tm', '1 0 0 1 80 69.8 Tm']);
+});
+test('긴 점선을 지나도 PDF에서 쪽 번호의 시작 위치가 같은 탭 자리에 남는다', () => {
+  const layer = recordPageText(context());
+  const size = 44 / 3;
+  const tab = 646.24;
+  for (const [line, count] of [120, 92, 95].entries()) {
+    const step = size * [0.25031, 0.25144, 0.25203][line];
+    const left = tab - size / 4 - count * step;
+    const y = line * 24;
+    layer.tab({ count, left, step }, left, y, tab - left, size, { unit: 0 });
+    layer.letter('3', tab, y, 7, size);
+    layer.letter('5', tab + 7, y, 8, size);
+  }
+  const pdf = createPdfText();
+  const runs = layer.runs();
+  const ops = pdf.page(runs, { width: 600, height: 600, pixelWidth: 800, pixelHeight: 800 });
+  const widths = pdf.widths().match(/\d+/g).map(Number);
+  const lines = [
+    ...ops.matchAll(/\/T ([\d.]+) Tf\n([\d.]+) 0 0 [\d.]+ ([\d.]+) [\d.]+ Tm\n\[(.*)\] TJ/g),
+  ];
+  assert.equal(lines.length, 3);
+  // Read the actual PDF operators. Each TJ adjustment is subtracted from the advance.
+  for (const [index, [, font, scale, origin, tokens]] of lines.entries()) {
+    let pen = 0,
+      position = 0;
+    for (const [, code, shift] of tokens.matchAll(/<([0-9A-F]+)>|(-?\d+)/g)) {
+      if (!code) {
+        pen -= Number(shift);
+        continue;
+      }
+      const x = Number(origin) + (pen * Number(font) * Number(scale)) / 1000;
+      const run = runs[index];
+      const expected = 0.75 * (run.matrix[4] + run.letters[position++].x);
+      assert.ok(Math.abs(x - expected) < 0.006, [index, position, x, expected].join(' '));
+      pen += widths[parseInt(code, 16)];
+    }
+    assert.equal(position, runs[index].letters.length);
+  }
 });
 test('탭 점선의 각 점은 그린 자리를 차지하고 원문의 같은 탭 한 칸을 가리킨다', () => {
   const strokes = [];

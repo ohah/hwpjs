@@ -11,8 +11,8 @@ const widest = (text) => (text.trim() ? 2 : 1);
 /** The share of a letter that stands above its base line. */
 const ASCENT = 0.85;
 
-const number = (value) => {
-  const text = (Math.round(value * 1000) / 1000).toString();
+const number = (value, precision = 1000) => {
+  const text = (Math.round(value * precision) / precision).toString();
   if (!Number.isFinite(value) || text.includes('e')) throw Error('InvalidPrintPdfText');
   return text;
 };
@@ -56,19 +56,21 @@ export function createPdfText() {
           y = d * size * ASCENT + f;
         const shown = [];
         let complete = true;
-        for (const [index, letter] of letters.entries()) {
-          const next = letters[index + 1],
-            em = Math.min(widest(letter.text), Math.max(0, letter.width / size)),
+        let pen = 0;
+        for (const letter of letters) {
+          const em = Math.min(widest(letter.text), Math.max(0, letter.width / size)),
             code = codeOf(letter.text, em);
           if (code === null) {
             complete = false;
             continue;
           }
+          // TJ subtracts a displacement in thousandths of an em. Target
+          // each painted origin so rounding cannot accumulate across a line.
+          const target = Math.round((letter.x / size) * 1000);
+          if (!Number.isSafeInteger(target)) throw Error('InvalidPrintPdfText');
+          if (pen !== target) shown.push(pen - target);
           shown.push(`<${hex(code)}>`);
-          const rest = next
-            ? Math.round(widths[code - 1] - ((next.x - letter.x) / size) * 1000)
-            : 0;
-          if (Math.abs(rest) > 1) shown.push(rest);
+          pen = target + widths[code - 1];
         }
         if (!shown.length) continue;
         // A reader can otherwise split a diagonal label into one line per
@@ -80,12 +82,15 @@ export function createPdfText() {
             : '';
         const grouped = word.length > 0 && word.length <= 1024;
         if (grouped) parts.push(`/Span << /ActualText <FEFF${utf16(word)}> >> BDC\n`);
+        // Only factors multiply the error along the line. Keep origins on
+        // the same 0.001 pt grid so aligned table cells retain their order.
+        const factors = [a * across, -b * down, -c * across, d * down]
+          .map((factor) => number(factor, 1e6))
+          .join(' ');
         parts.push(
-          `/T ${number(size)} Tf\n` +
-            [a * across, -b * down, -c * across, d * down, x * across, height - y * down]
-              .map(number)
-              .join(' ') +
-            ` Tm\n[${shown.join('')}] TJ\n`,
+          `/T ${number(size, 1e6)} Tf\n` +
+            `${factors} ${number(x * across)} ${number(height - y * down)} Tm\n` +
+            `[${shown.join('')}] TJ\n`,
         );
         if (grouped) parts.push('EMC\n');
       }
