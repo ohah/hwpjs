@@ -33560,7 +33560,191 @@ function chartPreviewTicks(source, percent = false) {
 	});
 }
 var init_chart_preview_ticks = __esmMin((() => {}));
+// ../../js/font-face-identity.mjs
+/** IDs are ordered within language partitions, never globally. */
+function validFontFaceOrder(rows) {
+	let previousLanguage = -1, previousId = -1;
+	for (const row of rows) {
+		const language = FONT_LANGUAGES.indexOf(row?.language);
+		if (language < 0 || language < previousLanguage || !Number.isInteger(row.id) || row.id < 0 || row.id > 4294967295 || language === previousLanguage && row.id <= previousId) return false;
+		previousLanguage = language;
+		previousId = row.id;
+	}
+	return true;
+}
+var FONT_LANGUAGES;
+var init_font_face_identity = __esmMin((() => {
+	FONT_LANGUAGES = Object.freeze([
+		"hangul",
+		"latin",
+		"hanja",
+		"japanese",
+		"other",
+		"symbol",
+		"user"
+	]);
+}));
+// ../../js/font-faces.mjs
+function decodeFontFaces(bytes) {
+	const fail = () => {
+		throw new Error("InvalidFontFaces");
+	};
+	if (!(bytes instanceof Uint8Array)) return fail();
+	let rows;
+	try {
+		rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+	} catch {
+		return fail();
+	}
+	if (!Array.isArray(rows) || rows.length > 1e6) return fail();
+	for (const row of rows) {
+		if (!row || typeof row !== "object" || Array.isArray(row) || Object.keys(row).length !== 3 || ![
+			"language",
+			"id",
+			"name"
+		].every((key) => Object.hasOwn(row, key))) return fail();
+		if (row.name !== null && (typeof row.name !== "string" || !row.name.isWellFormed() || new TextEncoder().encode(row.name).length > 4096)) return fail();
+	}
+	if (!validFontFaceOrder(rows)) return fail();
+	return rows;
+}
+var init_font_faces = __esmMin((() => {
+	init_font_face_identity();
+}));
+// ../../web/preview/character-font-display.mjs
+function quoteCssFontFamily(name) {
+	return `"${name.replace(/["\\\x00-\x1f\x7f]/g, (character) => `\\${character.codePointAt(0).toString(16)} `)}"`;
+}
+var batang;
+var init_character_font_display = __esmMin((() => {
+	init_font_faces();
+	batang = [
+		"함초롬바탕",
+		"HCR Batang",
+		"AppleMyungjo",
+		"Batang",
+		"Noto Serif CJK KR"
+	];
+	batang.map(quoteCssFontFamily).join(", ");
+}));
+// ../../web/preview/integer-mul-div.mjs
+function roundedMulDiv(a, b, divisor) {
+	if (!isInt32(a) || !isInt32(b) || !isInt32(divisor) || divisor <= 0) return null;
+	const product = BigInt(a) * BigInt(b), half = BigInt(divisor) / 2n;
+	const result = Number((product + (product < 0n ? -half : half)) / BigInt(divisor));
+	return isInt32(result) ? result : null;
+}
+var isInt32;
+var init_integer_mul_div = __esmMin((() => {
+	isInt32 = (value) => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
+}));
+// ../../web/preview/hft-cell-spacing.mjs
+function hcrDotumWidth(text) {
+	if (/^[가-힣]$/.test(text)) return .97;
+	if (/^[A-Z]$/.test(text)) return dotumUpper[text.charCodeAt(0) - 65] / 1e3;
+	if (/^[a-z]$/.test(text)) return dotumLower[text.charCodeAt(0) - 97] / 1e3;
+	if (/^[0-9]$/.test(text)) return .55;
+	return hcrDotumMarks[text] ?? null;
+}
+var dotumNumericMarks, dotumPunctuation, dotumUpper, dotumLower, hcrDotumMarks;
+var init_hft_cell_spacing = __esmMin((() => {
+	init_character_font_display();
+	dotumNumericMarks = Object.freeze({
+		"-": .466,
+		",": .258,
+		".": .27
+	});
+	dotumPunctuation = {
+		"(": .313,
+		")": .313,
+		"*": .498,
+		",": dotumNumericMarks[","],
+		".": dotumNumericMarks["."],
+		"/": .374
+	};
+	dotumUpper = [
+		654,
+		664,
+		633,
+		701,
+		625,
+		609,
+		645,
+		694,
+		317,
+		515,
+		664,
+		584,
+		826,
+		728,
+		676,
+		660,
+		681,
+		683,
+		617,
+		573,
+		702,
+		594,
+		897,
+		607,
+		581,
+		584
+	];
+	dotumLower = [
+		563,
+		581,
+		513,
+		578,
+		567,
+		336,
+		563,
+		594,
+		271,
+		268,
+		559,
+		258,
+		919,
+		595,
+		582,
+		552,
+		552,
+		427,
+		513,
+		349,
+		595,
+		469,
+		760,
+		483,
+		466,
+		479
+	];
+	hcrDotumMarks = {
+		...dotumPunctuation,
+		":": .312,
+		";": .312,
+		"+": .548,
+		"-": dotumNumericMarks["-"],
+		"%": .853,
+		"[": .338,
+		"]": .329,
+		"?": .57,
+		_: .532,
+		"·": .294,
+		"~": .546
+	};
+}));
 // ../../web/preview/chart-preview-legend-layout.mjs
+/** Keep a whole number or a numbered name wide enough for tabular digits.
+* A proportional fallback can make "10" or "계열 1" narrower than its peers.
+* Never squeeze wider ink to the tabular advance. */
+function chartLabelWidth(text, style, measure) {
+	const width = measure(text, style);
+	if (style.font !== "함초롬돋움" || !(width > 0)) return width;
+	const digits = /(?:^|\s)(\d+)$/.exec(text)?.[1];
+	if (!digits) return width;
+	const prefix = digits === text ? 0 : measure(text.slice(0, -digits.length), style);
+	return Math.max(width, prefix + digits.length * style.size * hcrDotumWidth("0"));
+}
 function shortChartLabel(value) {
 	let result = "", length = 0;
 	for (const character of value) {
@@ -33569,7 +33753,9 @@ function shortChartLabel(value) {
 	}
 	return result;
 }
-var init_chart_preview_legend_layout = __esmMin((() => {}));
+var init_chart_preview_legend_layout = __esmMin((() => {
+	init_hft_cell_spacing();
+}));
 // ../../web/preview/chart-nice-scale.mjs
 function unitAtLeast(size) {
 	const power = 10 ** Math.floor(Math.log10(size));
@@ -33590,7 +33776,7 @@ function digitsOf(value) {
 * spacing is the least distance between two ticks. Returns null when the
 * numbers are too close together to tell their ticks apart.
 */
-function niceChartAxis({ minimum, maximum, fixedMinimum = false, fixedMaximum = false, unit = null, length, spacing, headroom = true }) {
+function niceChartAxis({ minimum, maximum, fixedMinimum = false, fixedMaximum = false, unit = null, length, spacing, headroom = true, minimumIntervals = 0 }) {
 	if (![
 		minimum,
 		maximum,
@@ -33622,7 +33808,10 @@ function niceChartAxis({ minimum, maximum, fixedMinimum = false, fixedMaximum = 
 			step = unitAtLeast(step * (1 + 1e-6));
 		}
 	}
-	const { first, last, count } = ends(step);
+	const { first, last: end, count: intervals } = ends(step);
+	const extend = !fixedMinimum && !fixedMaximum && unit === null && first === 0 && Number.isInteger(minimumIntervals) && minimumIntervals < MAX_TICKS$1 && minimumIntervals > intervals + NEARLY && minimumIntervals * spacing <= length && Number.isFinite(minimumIntervals * step);
+	const count = extend ? minimumIntervals : intervals;
+	const last = extend ? count * step : end;
 	if (!Number.isFinite(count) || first + step === first || !(last > first)) return null;
 	const digits = Math.min(20, Math.max(digitsOf(step), digitsOf(first)));
 	const ticks = [];
@@ -35033,73 +35222,6 @@ var init_chart_stock_primitives = __esmMin((() => {
 		reason
 	});
 }));
-// ../../js/font-face-identity.mjs
-/** IDs are ordered within language partitions, never globally. */
-function validFontFaceOrder(rows) {
-	let previousLanguage = -1, previousId = -1;
-	for (const row of rows) {
-		const language = FONT_LANGUAGES.indexOf(row?.language);
-		if (language < 0 || language < previousLanguage || !Number.isInteger(row.id) || row.id < 0 || row.id > 4294967295 || language === previousLanguage && row.id <= previousId) return false;
-		previousLanguage = language;
-		previousId = row.id;
-	}
-	return true;
-}
-var FONT_LANGUAGES;
-var init_font_face_identity = __esmMin((() => {
-	FONT_LANGUAGES = Object.freeze([
-		"hangul",
-		"latin",
-		"hanja",
-		"japanese",
-		"other",
-		"symbol",
-		"user"
-	]);
-}));
-// ../../js/font-faces.mjs
-function decodeFontFaces(bytes) {
-	const fail = () => {
-		throw new Error("InvalidFontFaces");
-	};
-	if (!(bytes instanceof Uint8Array)) return fail();
-	let rows;
-	try {
-		rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-	} catch {
-		return fail();
-	}
-	if (!Array.isArray(rows) || rows.length > 1e6) return fail();
-	for (const row of rows) {
-		if (!row || typeof row !== "object" || Array.isArray(row) || Object.keys(row).length !== 3 || ![
-			"language",
-			"id",
-			"name"
-		].every((key) => Object.hasOwn(row, key))) return fail();
-		if (row.name !== null && (typeof row.name !== "string" || !row.name.isWellFormed() || new TextEncoder().encode(row.name).length > 4096)) return fail();
-	}
-	if (!validFontFaceOrder(rows)) return fail();
-	return rows;
-}
-var init_font_faces = __esmMin((() => {
-	init_font_face_identity();
-}));
-// ../../web/preview/character-font-display.mjs
-function quoteCssFontFamily(name) {
-	return `"${name.replace(/["\\\x00-\x1f\x7f]/g, (character) => `\\${character.codePointAt(0).toString(16)} `)}"`;
-}
-var batang;
-var init_character_font_display = __esmMin((() => {
-	init_font_faces();
-	batang = [
-		"함초롬바탕",
-		"HCR Batang",
-		"AppleMyungjo",
-		"Batang",
-		"Noto Serif CJK KR"
-	];
-	batang.map(quoteCssFontFamily).join(", ");
-}));
 // ../../web/preview/chart-look.mjs
 function textLook(row, points, base) {
 	return {
@@ -35967,7 +36089,6 @@ function chartMajorTickSegments(layout, primitives, length = 4) {
 		for (const point of points) {
 			const fraction = point?.fraction;
 			if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) return unavailable("InvalidChartTickPositions");
-			if (!bottom && layout.foot_ticks_only && fraction !== 0) continue;
 			const position = fraction * (bottom ? p.width : p.height);
 			const baseline = axis === "category" ? p.height * (1 - categoryAxisFraction) : p.height;
 			segments.push(bottom ? {
@@ -36008,18 +36129,19 @@ var init_chart_major_ticks = __esmMin((() => {
 * The front plane and the way to the back plane, inside the area of a flat
 * chart. across is true for bars that lie on their side.
 */
-function chartBar3DRoom({ camera, layers, categories, across }, area) {
+function chartBar3DRoom({ camera, layers, categories, across, labelEm }, area) {
 	const count = Math.max(1, layers ?? 1);
 	const share = FLOOR_DEPTH * count / Math.max(1, categories) * (camera.depth_percent / 100) * ((100 + camera.gap_depth) / 250);
 	const [turn, tilt] = [sine(camera.rotation_y), sine(camera.rotation_x)];
-	const ratio = FRONT_RATIO * 100 / camera.height_percent;
+	const ratio = (labelEm ? LABELLED_FRONT_RATIO : FRONT_RATIO) * 100 / camera.height_percent;
 	let width, height, depth;
 	if (across) {
 		height = area.height / (1 + share * Math.abs(tilt));
 		depth = share * height;
 		width = Math.min(area.width - depth * Math.abs(turn), ratio * height);
 	} else {
-		width = Math.min(area.width / (1 + share * Math.abs(turn)), ratio * area.height / (1 + ratio * share * Math.abs(tilt)));
+		const sideSpace = labelEm ? Math.min(area.width / 4, labelEm * 2.7) : 0;
+		width = Math.min((area.width - sideSpace) / (1 + share * Math.abs(turn)), ratio * area.height / (1 + ratio * share * Math.abs(tilt)));
 		depth = share * width;
 		height = area.height - depth * Math.abs(tilt);
 	}
@@ -36030,7 +36152,7 @@ function chartBar3DRoom({ camera, layers, categories, across }, area) {
 	const spare = area.width - width - Math.abs(offset.x);
 	return {
 		plot: {
-			x: area.x + Math.max(0, spare) * LEFT_SHARE + Math.max(0, -offset.x),
+			x: area.x + Math.max(0, spare) * (labelEm ? .5 : LEFT_SHARE) + Math.max(0, -offset.x),
 			y: area.y + Math.max(0, -offset.y),
 			width,
 			height
@@ -36155,11 +36277,12 @@ function paintChartBar3D(ctx, value, layout, x, y, color) {
 		ctx.restore();
 	}
 }
-var FLOOR_DEPTH, FRONT_RATIO, LEFT_SHARE, BAR_SETBACK, CAP_SHADE, SIDE_SHADE, sine;
+var FLOOR_DEPTH, FRONT_RATIO, LABELLED_FRONT_RATIO, LEFT_SHARE, BAR_SETBACK, CAP_SHADE, SIDE_SHADE, sine;
 var init_chart_bar_3d_scene = __esmMin((() => {
 	init_chart_look();
 	FLOOR_DEPTH = .8;
 	FRONT_RATIO = 1.86;
+	LABELLED_FRONT_RATIO = 2.05;
 	LEFT_SHARE = .41;
 	BAR_SETBACK = .42;
 	CAP_SHADE = .72;
@@ -36182,7 +36305,7 @@ function sourceAxis(ticks, axis, percent) {
 * Ticks for an axis of this length. start and end tell where the ends of the
 * projected data lie on the axis, as shares of its length.
 */
-function valueAxis({ source, look, length, spacing, percent, headroom }) {
+function valueAxis({ source, look, length, spacing, percent, headroom, stackedColumn = false }) {
 	const [first, last] = [source[0], source.at(-1)];
 	const inset = Math.min(first.fraction, last.fraction) > 0 || Math.max(first.fraction, last.fraction) < 1;
 	const slope = (last.value - first.value) / (last.fraction - first.fraction);
@@ -36196,7 +36319,8 @@ function valueAxis({ source, look, length, spacing, percent, headroom }) {
 		unit: look.unit,
 		length,
 		spacing,
-		headroom: headroom && !inset
+		headroom: headroom && !inset,
+		minimumIntervals: stackedColumn && !inset ? 4 : 0
 	});
 	if (!nice) return sourceAxis(source, look, percent);
 	const reversed = first.fraction > last.fraction;
@@ -36220,6 +36344,24 @@ function thinned(rows, length, room) {
 	if (rows.length < 2) return rows;
 	const step = Math.ceil((rows.length - 1) * room / length);
 	return step <= 1 ? rows : rows.filter((_, i) => i % step === 0);
+}
+/** Refit the floor above tilted category labels only if they can all fit. */
+function columnRoom(view, area, longest) {
+	const straight = chartBar3DRoom(view, area);
+	const { labelEm: em, categories } = view;
+	if (!em || view.across || categories < 2 || longest + em <= straight.plot.width / categories) return straight;
+	const extra = longest * Math.SQRT1_2 - em / 2;
+	if (extra <= 0 || area.height - extra < MINIMUM_PLOT) return straight;
+	const tilted = chartBar3DRoom(view, {
+		...area,
+		height: area.height - extra
+	});
+	const step = tilted.plot.width / categories;
+	if (tilted.plot.height < MINIMUM_PLOT || step * Math.SQRT1_2 < em || tilted.plot.x + step / 2 < (longest + em) * Math.SQRT1_2) return straight;
+	return {
+		...tilted,
+		slant: longest
+	};
 }
 /** Places the axes of a chart with a value axis inside the area left for it. */
 function chartAxisLayout({ item, look, scale, measure, area, labels }) {
@@ -36247,7 +36389,7 @@ function chartAxisLayout({ item, look, scale, measure, area, labels }) {
 	const rightStyle = sized((look.axes.right ?? look.axes.value).text, scale);
 	const widest = (rows, style) => {
 		let width = 0;
-		for (const row of rows) if (row.text !== null) width = Math.max(width, measure(row.text, style));
+		for (const row of rows) if (row.text !== null) width = Math.max(width, chartLabelWidth(row.text, style, measure));
 		return width;
 	};
 	let shortened = 0;
@@ -36271,8 +36413,22 @@ function chartAxisLayout({ item, look, scale, measure, area, labels }) {
 	const onRight = p.axis_positions?.value === "r";
 	const labelMiddle = gap + BELOW_MIDDLE * levelStyle.size;
 	const levelRoom = hidden[level] ? 0 : labelMiddle + (levelNumbers ? BELOW_NUMBERS : BELOW_NAMES) * levelStyle.size;
-	const top = area.top + (onTop ? levelRoom : 0) + (!across && !hidden.value && !onTop ? LABEL_HALF * valueStyle.size : 0);
-	const height = area.bottom - (onTop ? 0 : levelRoom) - top;
+	const solid = validChartBar3D(p.bar_3d);
+	const fullBox = solid && !hidden.category && !hidden.value && !onTop && !onRight && !numeric && !p.right_value_axis && (p.bar_3d.series_layers?.length ?? 1) === 1 && area.bottom - area.top >= levelStyle.size * 8 && area.right - area.left >= levelStyle.size * 12;
+	const view = solid ? {
+		camera: p.bar_3d.camera,
+		layers: p.bar_3d.series_layers?.length,
+		categories: p.categories.length,
+		across,
+		labelEm: fullBox ? levelStyle.size : 0
+	} : null;
+	let top = area.top + (onTop ? levelRoom : 0) + (!across && !hidden.value && !onTop ? LABEL_HALF * valueStyle.size : 0);
+	let height = area.bottom - (onTop ? 0 : levelRoom) - top;
+	if (fullBox) {
+		const above = across ? levelStyle.size : scale;
+		top += above;
+		height -= above + (across ? levelStyle.size / 2 : 2 * scale);
+	}
 	let left = area.left;
 	let right = area.right;
 	const headroom = !percent && !p.bar_3d;
@@ -36283,7 +36439,8 @@ function chartAxisLayout({ item, look, scale, measure, area, labels }) {
 		length: height,
 		spacing: TICK_SPACING * valueStyle.size,
 		percent,
-		headroom
+		headroom,
+		stackedColumn: fullBox && p.grouping === "stacked"
 	});
 	let rightAxis = null;
 	if (p.right_value_axis && height > 0) {
@@ -36298,18 +36455,33 @@ function chartAxisLayout({ item, look, scale, measure, area, labels }) {
 		right -= sideRoom(widest(rightAxis.ticks, rightStyle));
 	}
 	if (!hidden[vertical]) {
-		const room = sideRoom(across ? widest(names, categoryStyle) : widest(value?.ticks ?? [], valueStyle));
+		const width = across ? widest(names, categoryStyle) : widest(value?.ticks ?? [], valueStyle);
+		const mark = p.major_tick_marks?.value ?? look.axes.value.tick_mark;
+		const outside = !solid && !across && !onRight && mark?.value === "out";
+		const room = sideRoom(width) - (outside ? 2 * scale : 0);
 		if (onRight) right -= room;
 		else left += room;
+		if (fullBox && !across) {
+			const shift = Math.min(valueStyle.size, Math.max(0, width - measure("0", valueStyle))) / 2;
+			left -= shift;
+			right -= shift;
+		}
 	}
+	if (fullBox && across) left += .75 * categoryStyle.size;
 	let levelAxis = null;
 	if (levelNumbers && right > left) {
 		const source = across ? valueSource : p.category_ticks;
 		const axis = across ? look.axes.value : look.axes.category;
+		const frontWidth = (length) => fullBox && across ? chartBar3DRoom(view, {
+			x: left,
+			y: top,
+			width: length,
+			height
+		}).plot.width : length;
 		const at = (length, room) => valueAxis({
 			source,
 			look: axis,
-			length,
+			length: frontWidth(length),
 			spacing: Math.max(TICK_SPACING * levelStyle.size, room),
 			percent: across && percent,
 			headroom
@@ -36321,31 +36493,22 @@ function chartAxisLayout({ item, look, scale, measure, area, labels }) {
 			const next = widest(levelAxis.ticks, levelStyle);
 			if (next === width) break;
 			width = next;
-			room = onRight ? 0 : width / 2 + END_LABEL_ROOM * scale;
+			room = onRight ? 0 : Math.max(width / 2 + END_LABEL_ROOM * scale, fullBox ? 1.5 * levelStyle.size : 0);
 			if (right - left - room <= 0) break;
 			levelAxis = at(right - left - room, width + levelStyle.size / 2);
 		}
 		right -= room;
 		if (across) value = levelAxis;
 	}
-	let plot = {
+	const flat = {
 		x: left,
 		y: top,
 		width: right - left,
 		height
 	};
-	if (!Object.values(plot).every(Number.isFinite) || plot.width < MINIMUM_PLOT || plot.height < MINIMUM_PLOT) return refuse$1("ChartPreviewTextSpaceUnavailable");
-	let depth = null;
-	if (validChartBar3D(p.bar_3d)) {
-		const { camera, series_layers: layers } = p.bar_3d;
-		const view = {
-			camera,
-			layers: layers?.length,
-			categories: p.categories.length,
-			across
-		};
-		({plot, depth} = chartBar3DRoom(view, plot));
-	}
+	if (!Object.values(flat).every(Number.isFinite) || flat.width < MINIMUM_PLOT || flat.height < MINIMUM_PLOT) return refuse$1("ChartPreviewTextSpaceUnavailable");
+	const nameWidth = across ? 1.2 * categoryStyle.size : widest(names, categoryStyle);
+	const { plot, depth, slant } = view ? columnRoom(view, flat, nameWidth) : { plot: flat };
 	const levelData = levelAxis ?? {
 		start: 0,
 		end: 1
@@ -36362,8 +36525,7 @@ function chartAxisLayout({ item, look, scale, measure, area, labels }) {
 	} : value;
 	const categoryNames = numeric ? levelAxis.ticks : names;
 	const slot = (across ? plot.height : plot.width) / Math.max(1, p.categories.length || categoryNames.length);
-	const nameWidth = across ? 1.2 * categoryStyle.size : widest(names, categoryStyle);
-	const shown = numeric ? thinned(categoryNames, plot.width, nameWidth) : thinned(names, slot * (names.length - 1), nameWidth * (across ? 1 : LEAST_SQUEEZE));
+	const shown = slant ? names : numeric ? thinned(categoryNames, plot.width, nameWidth) : thinned(names, slot * (names.length - 1), nameWidth * (across ? 1 : LEAST_SQUEEZE));
 	const step = shown.length < names.length ? Math.ceil(names.length / shown.length) : 1;
 	const labelled = (axis, style) => thinned(axis.ticks, across ? plot.width : plot.height, across ? widest(axis.ticks, style) + style.size / 2 : 1.2 * style.size);
 	const tickLabels = hidden.value ? [] : labelled(value, valueStyle);
@@ -36385,6 +36547,7 @@ function chartAxisLayout({ item, look, scale, measure, area, labels }) {
 			category: look.axes.category.gridlines && numeric ? levelAxis.ticks : []
 		},
 		categories: hidden.category ? [] : shown,
+		...slant ? { diagonal_label_width: slant } : {},
 		category_slot: across ? slot : slot * step,
 		category_boundaries: numeric ? levelAxis.ticks : Array.from({ length: p.categories.length + 1 }, (_, i) => ({ fraction: i / p.categories.length })),
 		category_axis_fraction: crossing,
@@ -36396,7 +36559,6 @@ function chartAxisLayout({ item, look, scale, measure, area, labels }) {
 		label_gap: gap,
 		label_middle: labelMiddle,
 		tick_length: TICK_LENGTH * scale,
-		foot_ticks_only: !depth,
 		styles: {
 			value: valueStyle,
 			category: categoryStyle,
@@ -36480,7 +36642,7 @@ function legendRows(rows, style, measure, limit) {
 	let shortened = 0;
 	for (const row of named.slice(0, LEGEND_ROWS)) {
 		const text = shortChartLabel(row.text);
-		const width = measure(text, style);
+		const width = chartLabelWidth(text, style, measure);
 		if (!(width >= 0)) return null;
 		if (text !== row.text) shortened++;
 		shown.push({
@@ -36818,12 +36980,28 @@ function paintAxisLabels(ctx, layout, x, y) {
 		label(ctx, style, right ? "left" : "right", "middle");
 		const at = right ? x + plot.width + gap : x - gap;
 		const room = Math.max(1, right ? plot.width : plot.x - gap);
-		for (const row of rows) if (row.text !== null) fillPageText(ctx, row.text, at, y + (1 - row.fraction) * plot.height, room);
+		for (const row of rows) if (row.text !== null) fillPageText(ctx, row.text, at, y + (1 - row.fraction) * plot.height + drop(style), room);
 	};
 	const below = (rows, style, room) => {
 		label(ctx, style, "center", "middle");
 		const at = onTop ? y - middle : y + plot.height + middle;
-		for (const row of rows) if (row.text !== null) fillPageText(ctx, row.text, x + row.fraction * plot.width, at, room);
+		for (const row of rows) {
+			if (row.text === null) continue;
+			const anchor = x + row.fraction * plot.width;
+			if (!layout.diagonal_label_width) {
+				fillPageText(ctx, row.text, anchor, at + drop(style), room);
+				continue;
+			}
+			ctx.save();
+			try {
+				ctx.translate(anchor - style.size / 2 * Math.SQRT1_2, at);
+				ctx.rotate(-Math.PI / 4);
+				ctx.textAlign = "right";
+				fillPageText(ctx, row.text, 0, 0, layout.diagonal_label_width);
+			} finally {
+				ctx.restore();
+			}
+		}
 	};
 	if (across) {
 		beside(layout.categories, styles.category, onRight);
@@ -36892,14 +37070,14 @@ function paintChartPreviewLegend(ctx, legend, item, scrollTop, styleOf) {
 			if (row.key.marker) paintChartMarker(ctx, row.key.marker, center, y);
 		}
 		label(ctx, row.style, "left", "middle");
-		fillPageText(ctx, row.text, item.x + row.textX, y, row.maxWidth);
+		fillPageText(ctx, row.text, item.x + row.textX, y + drop(row.style), row.maxWidth);
 	}
 }
 function paintChartPreviewTitle(ctx, title, item, scrollTop) {
 	label(ctx, title.style, "center", "middle");
-	for (const [index, text] of title.lines.entries()) fillPageText(ctx, text, item.x + title.x, item.y - scrollTop + title.y + index * title.lineHeight, title.maxWidth);
+	for (const [index, text] of title.lines.entries()) fillPageText(ctx, text, item.x + title.x, item.y - scrollTop + title.y + index * title.lineHeight + drop(title.style), title.maxWidth);
 }
-var KEY_SQUARE, KEY_DROP, KEY_CENTER, KEY_LINE;
+var KEY_SQUARE, KEY_DROP, KEY_CENTER, KEY_LINE, drop;
 var init_chart_preview_annotation_paint = __esmMin((() => {
 	init_chart_look();
 	init_chart_marker_paint();
@@ -36908,6 +37086,7 @@ var init_chart_preview_annotation_paint = __esmMin((() => {
 	KEY_DROP = .1;
 	KEY_CENTER = .55;
 	KEY_LINE = .98;
+	drop = (style) => style.font === "함초롬돋움" ? style.size * .16 : 0;
 }));
 // ../../web/preview/chart-pie-paint.mjs
 function validChartPie(pie) {
@@ -37383,7 +37562,7 @@ function validChartStock(stock) {
 	].every(Number.isFinite) && row.rectangle.x >= 0 && row.rectangle.width >= 0 && row.rectangle.x + row.rectangle.width <= 1 && row.rectangle.height >= 0);
 }
 /** High-low lines and the bars between the first and the last price. */
-function paintChartStock(ctx, stock, plot, x, y) {
+function paintChartStock(ctx, stock, plot, x, y, bounds = null) {
 	if (!validChartStock(stock) || ![
 		x,
 		y,
@@ -37393,7 +37572,8 @@ function paintChartStock(ctx, stock, plot, x, y) {
 	ctx.save();
 	try {
 		ctx.beginPath();
-		ctx.rect(x, y, plot.width, plot.height);
+		if (bounds) ctx.rect(bounds.x, bounds.y, bounds.width, bounds.height);
+		else ctx.rect(x, y, plot.width, plot.height);
 		ctx.clip();
 		ctx.strokeStyle = STROKE;
 		ctx.lineWidth = 1;
@@ -37712,7 +37892,12 @@ function paintChartPreview(ctx, item, scrollTop, report = () => {}, { requireTit
 			const area = presentation.right_data ?? data;
 			paintChartLines(ctx, lines, area, item.x + area.x, item.y - scrollTop + area.y, style);
 		}
-		if (stock && !paintChartStock(ctx, stock, data, left, top)) return false;
+		if (stock && !paintChartStock(ctx, stock, data, left, top, {
+			x: item.x + plot.x,
+			y: item.y - scrollTop + plot.y,
+			width: plot.width,
+			height: plot.height
+		})) return false;
 		if (scatter && !paintChartScatter(ctx, scatter, data, left, top, style)) return false;
 		if (pie && !paintChartPie(ctx, pie, plot, left, top, point)) return false;
 		if (pie3d && !paintChartPie3D(ctx, pie3d, plot, left, top, point)) return false;
@@ -41934,17 +42119,6 @@ function registerStrictLayoutTransport(editor, transport) {
 var transports;
 var init_hwp5_strict_layout_transport = __esmMin((() => {
 	transports = /* @__PURE__ */ new WeakMap();
-}));
-// ../../web/preview/integer-mul-div.mjs
-function roundedMulDiv(a, b, divisor) {
-	if (!isInt32(a) || !isInt32(b) || !isInt32(divisor) || divisor <= 0) return null;
-	const product = BigInt(a) * BigInt(b), half = BigInt(divisor) / 2n;
-	const result = Number((product + (product < 0n ? -half : half)) / BigInt(divisor));
-	return isInt32(result) ? result : null;
-}
-var isInt32;
-var init_integer_mul_div = __esmMin((() => {
-	isInt32 = (value) => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
 }));
 // ../../web/preview/hwp5-line-spacing.mjs
 function hwp5LineSpacing(kind, value, height, { basisHeight = height, relativeBase } = {}) {
